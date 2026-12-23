@@ -2,6 +2,7 @@
 
 import { CoachAvatar } from "@/components/coach-photo";
 import { CoachInviteForm } from "@/components/coach-invite";
+import { CountBadge } from "@/components/count-badge";
 import { FormError } from "@/components/form-error";
 import { PageLoading } from "@/components/page-loading";
 
@@ -45,6 +46,7 @@ function Tile({
   label,
   Icon,
   badge,
+  badgeKind = "count",
   dot,
   locale,
 }: {
@@ -52,12 +54,14 @@ function Tile({
   label: string;
   Icon: typeof Inbox;
   badge?: number;
+  // バッジの読み上げ。"count" は「（n件）」、"unread" は「（未読n件）」（感想タイル、本体 #2384）。
+  badgeKind?: "count" | "unread";
   // 要対応の点。true は従来のオレンジ（口座）、"red" は赤丸（プレミアム価格の未設定、本体 #1233）。どちらも数字は付けない。
   dot?: boolean | "red";
   locale: Locale;
 }) {
   const count = badge ?? 0;
-  const ariaLabel = count > 0 ? t(locale, "coach.tile.count", { label, count }) : dot ? t(locale, "coach.tile.attention", { label }) : label;
+  const ariaLabel = count > 0 ? t(locale, badgeKind === "unread" ? "coach.tile.unread" : "coach.tile.count", { label, count }) : dot ? t(locale, "coach.tile.attention", { label }) : label;
   // タイル先は全てログイン必須の動的画面で、通常の先読みでは中身が用意されず、タップ後に
   // サーバー往復が始まるまで無反応に見えていた（#2102）。全体を先読みし、タップした瞬間に
   // 読み込み表示（ScreenLoader とタイルの色）が出る入口にする。先読みはコーチ本人の画面だけ。
@@ -71,14 +75,7 @@ function Tile({
     >
       <Icon className="size-6" aria-hidden />
       <span className="coach-tile-label max-w-full text-center text-[11px] font-semibold leading-tight [overflow-wrap:break-word]">{label}</span>
-      {count > 0 ? (
-        <span
-          aria-hidden
-          className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold text-white"
-        >
-          {count}
-        </span>
-      ) : null}
+      <CountBadge count={count} />
       {count === 0 && dot ? (
         <span aria-hidden className={`absolute -right-1 -top-1 size-3 rounded-full ${dot === "red" ? "bg-red-500" : "bg-amber-400"}`} />
       ) : null}
@@ -149,6 +146,8 @@ export function CoachDashboard() {
   const [prices, setPrices] = useState<CoachPrices | null>(null);
   const [offers, setOffers] = useState<CoachRequests | null>(null);
   const [earnings, setEarnings] = useState<CoachEarnings | null>(null);
+  // 未読の感想の件数（「感想」タイルの赤バッジ、本体 #2384）。取れないときは 0 のままでバッジを出さない。
+  const [feedbackUnread, setFeedbackUnread] = useState(0);
   const [error, setError] = useState("");
   const { pending, acquire, release } = useActionLock();
 
@@ -185,6 +184,14 @@ export function CoachDashboard() {
         apiFetch<CoachPrices>("/v1/coach/me/prices", { token })
           .then((d) => {
             if (!cancelled) setPrices(d);
+          })
+          .catch(() => {});
+        // 未読の感想は、感想一覧を開いたときの既読化と同じ条件で数えた件数（本体 #2384）。
+        // 一覧を開いて戻るとこの初期表示で読み直され、既読になった分は消える。
+        apiFetch<{ coach_feedback_unread_count?: unknown }>("/v1/me/coaching/action-counts", { token })
+          .then((d) => {
+            const n = d?.coach_feedback_unread_count;
+            if (!cancelled) setFeedbackUnread(typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
           })
           .catch(() => {});
       } catch {
@@ -305,8 +312,10 @@ export function CoachDashboard() {
         <Tile locale={locale} href="/coach/payouts" label={t(locale, "coach.tile.payouts")} Icon={Wallet} dot={payoutsDot} />
         <Tile locale={locale} href="/coach/profile" label={t(locale, "coach.tile.profile")} Icon={UserRound} />
         <Tile locale={locale} href="/me/push" label={t(locale, "coach.tile.push")} Icon={BellRing} />
-        {/* 選手からの匿名の感想（本体 #911）。件数バッジは付けない（届いた時期から特定されないように）。 */}
-        <Tile locale={locale} href="/coach/feedback" label={t(locale, "coach.feedback")} Icon={MessageSquareText} />
+        {/* 選手からの感想（本体 #911）。未読の感想の件数を赤バッジで出す（本体 #2384、運営者指示）。
+            件数は感想が届いたときのコーチング通知の未読数で、旧匿名分の通知は表示開始後に作られるので、
+            バッジだけ先に出て開いても見えない形にはならない。 */}
+        <Tile locale={locale} href="/coach/feedback" label={t(locale, "coach.feedback")} Icon={MessageSquareText} badge={feedbackUnread} badgeKind="unread" />
         {/* 返却済みの添削を見返す履歴（本体 #1014）。件数は履歴ページの上に出すので、バッジは付けない（本体 #1233）。 */}
         <Tile locale={locale} href="/coach/history" label={t(locale, "coach.tile.history")} Icon={History} />
         {isForeignCoach(coach.country_code) ? (

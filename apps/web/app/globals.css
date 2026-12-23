@@ -688,6 +688,22 @@ body:has(a[data-screen-loader][data-boot-pending]) .screen-loader {
 body:has(.page-loading-screen) [data-coaching-faq] {
   visibility: hidden;
 }
+/* JavaScript 無効時は、React がストリームした一覧を loading.tsx と入れ替えられない。
+   一覧が届いたときだけその格納先を表示し、準備中の表示を外す。 */
+@media (scripting: none) {
+  @layer base {
+    body > [hidden]:has([data-coaching-preview]) {
+      display: block !important;
+      padding: 0 1rem;
+    }
+  }
+  body:has([data-coaching-preview]) .page-loading-screen {
+    display: none;
+  }
+  body:has([data-coaching-preview]) [data-coaching-faq] {
+    visibility: visible;
+  }
+}
 @keyframes screen-loader-in {
   from { opacity: 0; }
   to { opacity: 1; }

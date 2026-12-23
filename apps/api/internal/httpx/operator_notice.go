@@ -16,12 +16,17 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/jst"
 	"github.com/hinata/track-talk/apps/api/internal/mail"
+	"github.com/hinata/track-talk/apps/api/internal/push"
 )
 
-// コーチ応募・問い合わせの運営者メール通知（#624、運営者決定 2026-11-13）。
-// 宛先は設定値 OPERATOR_NOTICE_EMAIL（config.OperatorNoticeEmail）で、コードに固定しない（本体 #2180）。
-// 各メールの組み立てでは宛先を入れず、送る直前（notifyOperatorNotice・operatorNoticeRecipient）で設定値を入れる。
-// 問い合わせ本文・応募の実績文はメールに入れない。未ログインの /contact の mailto は対象外。
+// 運営者通知（#624、運営者決定 2026-11-13）。
+// 管理画面で見て対応まで完結する6種（問い合わせ・通報・価格申請・コーチ応募・プロフィール変更・
+// 口座登録完了）は、メールではなく管理者全員へのアプリ内通知（ベル＋プッシュ）で知らせる（本体 #2385、
+// 運営者決定 2026-12-24）。組み立ては operatorInAppNotice、届けるのは notifyOperatorInApp。
+// 支払い・返金・送金系など外部確認が要る通知は従来どおりメールで、宛先は設定値 OPERATOR_NOTICE_EMAIL
+// （config.OperatorNoticeEmail）。コードに固定しない（本体 #2180）。各メールの組み立てでは宛先を入れず、
+// 送る直前（notifyOperatorNotice・operatorNoticeRecipient）で設定値を入れる。
+// 問い合わせ本文・応募の実績文は通知に入れない。未ログインの /contact の mailto は対象外。
 const (
 	coachApplicationNoticeSubject   = "コーチ応募がありました"
 	coachProfileUpdateNoticeSubject = "コーチがプロフィールを変更しました"
@@ -46,20 +51,36 @@ func operatorNoticeTime(t time.Time) string {
 	return t.In(jst.Zone).Format(operatorNoticeTimeLayout) + " JST"
 }
 
-func coachApplicationNoticeMail(name, tier string, events []string, desiredPriceLines []string, appliedAt time.Time, adminLink string) mail.Message {
+// operatorAdminPath・operatorCoachPricesPath は、アプリ内通知の行き先（相対パス）。
+// 管理画面のタブは URL で直接開けないため、問い合わせ・通報・コーチ系は /admin へ送り、赤バッジで該当タブへ誘導する。
+const (
+	operatorAdminPath       = "/admin"
+	operatorCoachPricesPath = "/admin/coaching/prices"
+)
+
+// operatorInAppNotice は、管理者へのアプリ内通知（ベル＋プッシュ）1件分。
+// Title は従来のメール件名と同じ文言。Body は最小限（問い合わせ本文・件名・連絡先・通報本文・口座情報・
+// プロフィール変更前後の内容・当事者の個人情報は入れない）。URL は押したときの行き先。
+type operatorInAppNotice struct {
+	Title string
+	Body  string
+	URL   string
+	Tag   string
+}
+
+func coachApplicationNotice(name, tier string, events []string, desiredPriceLines []string, appliedAt time.Time) operatorInAppNotice {
 	lines := []string{
-		"コーチの応募がありました。",
 		"応募者名：" + name,
 		"枠：" + tier,
 		"担当種目：" + strings.Join(events, "、"),
 	}
 	lines = append(lines, desiredPriceLines...)
-	lines = append(lines,
-		"応募時刻："+operatorNoticeTime(appliedAt),
-		"管理画面："+adminLink)
-	return mail.Message{
-		Subject: coachApplicationNoticeSubject,
-		Text:    strings.Join(lines, "\n"),
+	lines = append(lines, "応募時刻："+operatorNoticeTime(appliedAt))
+	return operatorInAppNotice{
+		Title: coachApplicationNoticeSubject,
+		Body:  strings.Join(lines, "\n"),
+		URL:   operatorAdminPath,
+		Tag:   "operator-coach-application",
 	}
 }
 
@@ -119,27 +140,25 @@ func desiredPriceLines(wanted map[string]*int64, bases map[string]baseprice.Pric
 	return lines
 }
 
-func inquiryNoticeMail(source, category, subject, userID string, contactEmail *string, receivedAt time.Time, adminLink string) mail.Message {
-	lines := []string{
-		"お問い合わせがありました。",
-		"送信元：" + source,
-		"種類：" + category,
-		"件名：" + subject,
-		"ユーザーID：" + userID,
-	}
-	if contactEmail != nil && strings.TrimSpace(*contactEmail) != "" {
-		lines = append(lines, "連絡先メール："+strings.TrimSpace(*contactEmail))
-	}
-	lines = append(lines, "受付時刻："+operatorNoticeTime(receivedAt), "管理画面："+adminLink)
-	return mail.Message{
-		Subject: inquiryNoticeSubject,
-		Text:    strings.Join(lines, "\n"),
+// inquiryNotice は問い合わせのアプリ内通知。送信元と種類だけを載せ、件名・本文・連絡先メール・
+// 送信者のユーザーIDは入れない（管理画面で見る）。
+func inquiryNotice(source, category string, receivedAt time.Time) operatorInAppNotice {
+	return operatorInAppNotice{
+		Title: inquiryNoticeSubject,
+		Body: strings.Join([]string{
+			"送信元：" + source,
+			"種類：" + category,
+			"受付時刻：" + operatorNoticeTime(receivedAt),
+		}, "\n"),
+		URL: operatorAdminPath,
+		Tag: "operator-inquiry",
 	}
 }
 
 // operatorNoticeMailFailed・operatorNoticeRetryAbandoned は、運営者通知の欠落を
 // ログベースのアラートで拾うための定数メッセージ（本体 #1992、docs/cloud-run-deploy.md）。
-// 文言を変えるとアラートが外れるので変えない。
+// 文言を変えるとアラートが外れるので変えない。アプリ内通知へ移した6種（本体 #2385）が届けられなかった
+// ときも、同じ operatorNoticeMailFailed を出す（文言に mail が残るのはアラートとの互換のため）。
 const (
 	operatorNoticeMailFailed     = "operator notice mail failed"
 	operatorNoticeRetryAbandoned = "operator notice retry abandoned"
@@ -179,6 +198,67 @@ func (s *Server) operatorNoticeRecipient() (string, error) {
 	return to, nil
 }
 
+// errOperatorNoticeNoAdmins は、アプリ内通知の宛先になる管理者が1人もいないとき。送信失敗と同じ扱いにする。
+var errOperatorNoticeNoAdmins = errors.New("operator notice: no admin recipients")
+
+// operatorNoticePushTTL は、管理者へのプッシュの有効期間。ベルには残るので、古いプッシュは送らない。
+const operatorNoticePushTTL = 24 * time.Hour
+
+// notifyOperatorInApp は、アプリ内へ移した運営者通知（本体 #2385）を管理者全員（requireAdmin と同じ
+// is_admin の判定）へ届ける。ベル通知は kind=message・coaching_role なしで、同じ見出し・同じ行き先の未読が
+// あれば新しく足さずに最新化される（量産でベルが溢れない）。プッシュは push outbox 経由で、
+// 運営者通知は利用者向けの通知設定の対象外（notifyImportant）なので設定 OFF でも止まらない。
+// 管理者がいない・ベルを作れないときは、メール送信失敗と同じく ERROR の定数ログを残してエラーを返す。
+// 呼び出し側は従来どおり、印を使うものは印を戻し、集約対象は保留に戻して再送する。メールへの
+// フォールバックはしない。ログに本文は出さない。
+func (s *Server) notifyOperatorInApp(ctx context.Context, n operatorInAppNotice, dedupKey, idKey, idValue string) error {
+	if err := s.deliverOperatorInApp(ctx, n, dedupKey); err != nil {
+		slog.Error(operatorNoticeMailFailed, idKey, idValue, "channel", "in_app", "err", err)
+		return err
+	}
+	return nil
+}
+
+func (s *Server) deliverOperatorInApp(ctx context.Context, n operatorInAppNotice, dedupKey string) error {
+	ids, err := s.q.ListAdminProfileIDs(ctx)
+	if err != nil {
+		return err
+	}
+	if len(ids) == 0 {
+		return errOperatorNoticeNoAdmins
+	}
+	url := n.URL
+	if url == "" {
+		url = operatorAdminPath
+	}
+	var failed error
+	var delivered []uuid.UUID
+	for _, id := range ids {
+		if err := s.q.InsertMessageNotification(ctx, db.InsertMessageNotificationParams{
+			ID:          uuid.New(),
+			RecipientID: id,
+			Title:       &n.Title,
+			Body:        &n.Body,
+			Url:         &url,
+		}); err != nil {
+			failed = err
+			continue
+		}
+		delivered = append(delivered, id)
+	}
+	// ベルを作れた管理者にはプッシュも送る。一部が失敗して再送になっても、ベルは同じ見出し・行き先の
+	// 未読へ最新化されるだけで増えない。
+	if len(delivered) > 0 && s.push.Configured() {
+		msg := push.Message{Title: n.Title, Body: n.Body, URL: url, Tag: n.Tag}
+		expiresAt := s.now().Add(operatorNoticePushTTL)
+		for _, id := range delivered {
+			s.enqueuePushOutbox(ctx, id, notifyImportant, msg, operatorNoticePushTTL, expiresAt, dedupKey+"-"+id.String())
+		}
+		s.sendPendingOutbox(ctx, int32(len(delivered)))
+	}
+	return failed
+}
+
 // releaseOperatorNotice は送信に失敗した通知の印を戻す。戻せなくても（DB エラー）ログに残して続ける。
 // 戻せなかった印は送信済みのまま残るため、ERROR で知らせる。
 func releaseOperatorNotice(kind, ref string, err error) {
@@ -197,27 +277,28 @@ func inquiryNoticeKey(inquiryID string) string {
 	return "inquiry-notice-" + inquiryID
 }
 
-// notifyCoachApplication はコーチ応募の保存成功後に運営者へ1通送る。応答を失敗させない。
-// 希望価格（source='coach_apply' の価格申請）は別メールにせず、このメールに載せる。
+// notifyCoachApplication はコーチ応募の保存成功後に管理者へアプリ内通知を送る。応答を失敗させない。
+// 希望価格（source='coach_apply' の価格申請）は別通知にせず、この通知に載せる。
+// 即時送信のみで再送はしない（失敗は ERROR ログ。審査待ちの件数は管理画面の赤バッジでも分かる）。
 func (s *Server) notifyCoachApplication(ctx context.Context, profileID, name, tier string, events []string, desiredPriceLines []string, appliedAt time.Time) {
-	s.notifyOperatorNotice(ctx,
-		coachApplicationNoticeMail(name, tier, events, desiredPriceLines, appliedAt, s.operatorAdminLink()),
+	s.notifyOperatorInApp(ctx,
+		coachApplicationNotice(name, tier, events, desiredPriceLines, appliedAt),
 		coachApplicationNoticeKey(profileID, appliedAt),
 		"profile_id", profileID)
 }
 
-// coachProfileUpdateNoticeMail は、承認済みコーチの自己編集の変更通知。
-// 変更した項目の名前だけを載せ、変更前後の内容（実績文など）はメールに入れない。
-func coachProfileUpdateNoticeMail(name string, fields []string, updatedAt time.Time, adminLink string) mail.Message {
-	return mail.Message{
-		Subject: coachProfileUpdateNoticeSubject,
-		Text: strings.Join([]string{
-			"コーチがプロフィールを変更しました。",
+// coachProfileUpdateNotice は、承認済みコーチの自己編集の変更通知。
+// 変更した項目の名前だけを載せ、変更前後の内容（実績文など）は入れない。
+func coachProfileUpdateNotice(name string, fields []string, updatedAt time.Time) operatorInAppNotice {
+	return operatorInAppNotice{
+		Title: coachProfileUpdateNoticeSubject,
+		Body: strings.Join([]string{
 			"コーチ名：" + name,
 			"変更した項目：" + strings.Join(fields, "、"),
 			"変更時刻：" + operatorNoticeTime(updatedAt),
-			"管理画面：" + adminLink,
 		}, "\n"),
+		URL: operatorAdminPath,
+		Tag: "operator-coach-profile-update",
 	}
 }
 
@@ -226,47 +307,47 @@ func coachProfileUpdateNoticeKey(profileID string, updatedAt time.Time) string {
 	return "coach-profile-update-notice-" + profileID + "-" + updatedAt.UTC().Format(time.RFC3339Nano)
 }
 
-// notifyCoachProfileUpdate は自己編集の保存成功後、実際に変わった項目があるときだけ運営者へ1通送る。応答を失敗させない。
+// notifyCoachProfileUpdate は自己編集の保存成功後、実際に変わった項目があるときだけ管理者へ知らせる。応答を失敗させない。
 func (s *Server) notifyCoachProfileUpdate(ctx context.Context, profileID, name string, fields []string, updatedAt time.Time) {
-	s.notifyOperatorNotice(ctx,
-		coachProfileUpdateNoticeMail(name, fields, updatedAt, s.operatorAdminLink()),
+	s.notifyOperatorInApp(ctx,
+		coachProfileUpdateNotice(name, fields, updatedAt),
 		coachProfileUpdateNoticeKey(profileID, updatedAt),
 		"profile_id", profileID)
 }
 
-// notifyInquiry は問い合わせの保存成功後に運営者へ知らせる。応答を失敗させない。
+// notifyInquiry は問い合わせの保存成功後に管理者へ知らせる。応答を失敗させない。
 // 量産対策として15分集約＋全体上限を通す（本体 #1963）。脆弱性報告
 // （category=disclosure）は集約せず即時送信する。
-func (s *Server) notifyInquiry(ctx context.Context, inquiryID, source, category, subject, userID string, contactEmail *string, receivedAt time.Time) {
+func (s *Server) notifyInquiry(ctx context.Context, inquiryID, source, category string, receivedAt time.Time) {
 	s.notifyAggregatedOperatorNotice(ctx, operatorNoticeInquiry, category == "disclosure",
-		inquiryNoticeMail(source, category, subject, userID, contactEmail, receivedAt, s.operatorAdminLink()),
+		inquiryNotice(source, category, receivedAt),
 		inquiryNoticeKey(inquiryID),
 		"inquiry_id", inquiryID)
 }
 
-// coachPriceNoticeMail は、コーチ画面からの価格申請の運営者通知。
+// coachPriceNotice は、コーチ画面からの価格申請の運営者通知。
 // 申請から10分たち、まだ承認待ちのものだけが tick の claim で渡ってくる。
-func coachPriceNoticeMail(row db.ClaimDueCoachPriceOperatorNoticesRow, adminLink string) mail.Message {
+func coachPriceNotice(row db.ClaimDueCoachPriceOperatorNoticesRow) operatorInAppNotice {
 	amount := "¥" + formatYenNumber(row.PriceYen)
 	if row.BaseCurrency != nil && row.BaseAmountMinor != nil && *row.BaseCurrency != "JPY" {
 		amount = formatBaseAmount(*row.BaseCurrency, *row.BaseAmountMinor) +
 			"（円換算（申請時）¥" + formatYenNumber(row.PriceYen) + "）"
 	}
-	return mail.Message{
-		Subject: coachPriceNoticeSubject,
-		Text: strings.Join([]string{
-			"コーチから価格申請がありました。",
+	return operatorInAppNotice{
+		Title: coachPriceNoticeSubject,
+		Body: strings.Join([]string{
 			"コーチ名：" + row.CoachName,
 			"プラン：" + coachPlanLabel(row.Plan),
 			"申請額：" + amount,
 			"申請時刻：" + operatorNoticeTime(row.UpdatedAt),
-			"管理画面：" + adminLink,
 		}, "\n"),
+		URL: operatorCoachPricesPath,
+		Tag: "operator-coach-price",
 	}
 }
 
-// sendDueCoachPriceOperatorNotices は、申請から10分たった価格申請を運営者へ知らせる。
-// claim で送信済みの印を先に付け、送信に失敗したら印を戻して次の tick で送り直す（本体 #1992）。
+// sendDueCoachPriceOperatorNotices は、申請から10分たった価格申請を管理者へアプリ内通知で知らせる。
+// claim で送信済みの印を先に付け、届けられなかったら印を戻して次の tick で送り直す（本体 #1992）。
 // 戻り値は送れた数。
 func (s *Server) sendDueCoachPriceOperatorNotices(ctx context.Context) (int, error) {
 	rows, err := s.q.ClaimDueCoachPriceOperatorNotices(ctx)
@@ -275,8 +356,8 @@ func (s *Server) sendDueCoachPriceOperatorNotices(ctx context.Context) (int, err
 	}
 	sent := 0
 	for _, row := range rows {
-		if err := s.notifyOperatorNotice(ctx,
-			coachPriceNoticeMail(row, s.operatorAdminLink()+"/coaching/prices"),
+		if err := s.notifyOperatorInApp(ctx,
+			coachPriceNotice(row),
 			"coach-price-operator-notice-"+row.ID.String()+"-"+row.UpdatedAt.UTC().Format(time.RFC3339Nano),
 			"coach_price_application_id", row.ID.String()); err != nil {
 			if row.ClaimedAt != nil {
@@ -457,45 +538,45 @@ func reportTargetLabel(targetType string) string {
 	}
 }
 
-// reportNoticeMail は、通報の運営者通知。通報本文・当事者の個人情報・会話内容は入れない。
-func reportNoticeMail(targetType, reason string, byGuardian bool, createdAt time.Time, adminLink string) mail.Message {
+// reportNotice は、通報の運営者通知。通報本文・当事者の個人情報・会話内容は入れない。
+func reportNotice(targetType, reason string, byGuardian bool, createdAt time.Time) operatorInAppNotice {
 	kind := "通報"
 	if byGuardian {
 		kind = "保護者からの通報"
 	}
-	return mail.Message{
-		Subject: reportNoticeSubject,
-		Text: strings.Join([]string{
-			"通報がありました。管理画面で確認してください。",
+	return operatorInAppNotice{
+		Title: reportNoticeSubject,
+		Body: strings.Join([]string{
 			"種類：" + kind,
 			"対象：" + reportTargetLabel(targetType),
 			"理由：" + reason,
 			"受付時刻：" + operatorNoticeTime(createdAt),
-			"管理画面：" + adminLink,
 		}, "\n"),
+		URL: operatorAdminPath,
+		Tag: "operator-report",
 	}
 }
 
-// notifyReportOperator は、通報の保存成功後に運営者へ知らせる。応答を失敗させない。
+// notifyReportOperator は、通報の保存成功後に管理者へ知らせる。応答を失敗させない。
 // 量産対策として15分集約＋全体上限を通す（本体 #1963）。保護者からの通報と
 // 未成年が絡む通報（urgent）は安全に関わるため集約せず即時送信する。
 func (s *Server) notifyReportOperator(ctx context.Context, reportID uuid.UUID, targetType, reason string, byGuardian, urgent bool, createdAt time.Time) {
 	s.notifyAggregatedOperatorNotice(ctx, operatorNoticeReport, urgent || byGuardian,
-		reportNoticeMail(targetType, reason, byGuardian, createdAt, s.operatorAdminLink()),
+		reportNotice(targetType, reason, byGuardian, createdAt),
 		"report-operator-notice-"+reportID.String(),
 		"report_id", reportID.String())
 }
 
-// coachPayoutNoticeMail は、受け取り口座登録完了の運営者通知。口座情報は入れない。
-func coachPayoutNoticeMail(name string, at time.Time, adminLink string) mail.Message {
-	return mail.Message{
-		Subject: coachPayoutNoticeSubject,
-		Text: strings.Join([]string{
-			"コーチの受け取り口座登録が完了しました。",
+// coachPayoutNotice は、受け取り口座登録完了の運営者通知。口座情報は入れない。
+func coachPayoutNotice(name string, at time.Time) operatorInAppNotice {
+	return operatorInAppNotice{
+		Title: coachPayoutNoticeSubject,
+		Body: strings.Join([]string{
 			"コーチ名：" + name,
 			"完了時刻：" + operatorNoticeTime(at),
-			"管理画面：" + adminLink,
 		}, "\n"),
+		URL: operatorAdminPath,
+		Tag: "operator-coach-payout",
 	}
 }
 
@@ -505,7 +586,7 @@ func coachPayoutNoticeKey(coachID uuid.UUID, claimedAt time.Time) string {
 	return "coach-payout-operator-notice-" + coachID.String() + "-" + strconv.FormatInt(claimedAt.UnixMicro(), 10)
 }
 
-// notifyCoachPayoutReady は、受け取り可能になったコーチを運営者へ知らせる。
+// notifyCoachPayoutReady は、受け取り可能になったコーチを管理者へアプリ内通知で知らせる。
 // 送信済みの印を claim できたときだけ送るため、画面側の確認と account.updated の
 // どちらが先に遷移を拾っても二重に送らない。既に受け取り可能な既存コーチは
 // migration の backfill で印が付いているので送られない。
@@ -515,8 +596,8 @@ func (s *Server) notifyCoachPayoutReady(ctx context.Context, coachID uuid.UUID) 
 		// 印が既に付いている（送信済み）か、まだ受け取り可能でない場合は送らない。
 		return
 	}
-	if err := s.notifyOperatorNotice(ctx,
-		coachPayoutNoticeMail(claimed.Name, s.now(), s.operatorAdminLink()),
+	if err := s.notifyOperatorInApp(ctx,
+		coachPayoutNotice(claimed.Name, s.now()),
 		coachPayoutNoticeKey(coachID, claimed.ClaimedAt),
 		"coach_id", coachID.String()); err != nil {
 		// 送れなければ印を戻し、tick の operator_payout_account_notices 段が5分後に送り直す（本体 #1992）。
@@ -535,8 +616,8 @@ func (s *Server) sendDueCoachPayoutOperatorNotices(ctx context.Context) (int, er
 	}
 	sent := 0
 	for _, row := range rows {
-		if err := s.notifyOperatorNotice(ctx,
-			coachPayoutNoticeMail(row.Name, row.UpdatedAt, s.operatorAdminLink()),
+		if err := s.notifyOperatorInApp(ctx,
+			coachPayoutNotice(row.Name, row.UpdatedAt),
 			coachPayoutNoticeKey(row.ProfileID, row.ClaimedAt),
 			"coach_id", row.ProfileID.String()); err != nil {
 			releaseOperatorNotice("coach_payout", row.ProfileID.String(),

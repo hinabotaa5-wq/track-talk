@@ -34,6 +34,26 @@ func (q *Queries) CountCoachActionItems(ctx context.Context, profileID uuid.UUID
 	return coach_count, err
 }
 
+const countCoachFeedbackUnread = `-- name: CountCoachFeedbackUnread :one
+SELECT count(*)::bigint AS coach_feedback_unread_count
+  FROM notifications
+ WHERE recipient_id = $1::uuid
+   AND coaching_role = 'coach'
+   AND read_at IS NULL
+   AND split_part(url, '#', 1) = '/coach/feedback'
+`
+
+// コーチ画面「感想」タイルの赤バッジ（本体 #2384）。感想が届いたときのコーチ宛てコーチング通知（行き先 /coach/feedback）の
+// 未読数。感想一覧（GET /v1/coach/feedback）の既読化（MarkCoachingNotificationsRead、role=coach、urls=['/coach/feedback']、
+// review_request_id なし）と同じ条件で数えるので、一覧を開けば 0 になる。URL は # より前で照合し、クエリ文字列付きは
+// 既読化と同じく一致しない扱い。coach_count（対応中の依頼数）には混ぜない。
+func (q *Queries) CountCoachFeedbackUnread(ctx context.Context, profileID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countCoachFeedbackUnread, profileID)
+	var coach_feedback_unread_count int64
+	err := row.Scan(&coach_feedback_unread_count)
+	return coach_feedback_unread_count, err
+}
+
 const countPlayerActionItems = `-- name: CountPlayerActionItems :one
 SELECT (
     (SELECT count(*) FROM review_requests rr

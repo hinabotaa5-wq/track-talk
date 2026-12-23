@@ -109,10 +109,46 @@ ORPHANS = {
     # 記録できなかったとき（確定条件の未登録など）は返却を止めずログだけ残し、運営が手動 accrue で回収する設計なので、
     # 提供済みで報酬記録のない単位はコーチへの未記録の支払い義務として数える。
     # 返金済み・返金承認済みの単位（refund_state <> 'none'）は、報酬の要否が返金・品質判定の扱いで変わるため数えない。
-    # USD スタンダードには自動記録の経路がない（手動 accrue だけ）ため、ここでは数えず INFO の
-    # usd_standard_provided_without_reward に出す。
+    # スタンダードも同様に、提供済みの計上漏れは警告する。
+    "usd_standard_provided_without_reward": "SELECT count(*) FROM commerce_units u JOIN commerce_orders o ON o.order_id = u.order_id WHERE o.product = 'standard' AND u.fulfillment_state = 'provided' AND u.refund_state = 'none' AND NOT EXISTS (SELECT 1 FROM coach_reward_records w WHERE w.order_id = u.order_id AND w.unit_id = u.unit_id)",
     "usd_premium_provided_unit_without_reward":
         "SELECT count(*) FROM commerce_units u JOIN commerce_orders o ON o.order_id = u.order_id WHERE o.product = 'premium' AND u.fulfillment_state = 'provided' AND u.refund_state = 'none' AND NOT EXISTS (SELECT 1 FROM coach_reward_records w WHERE w.order_id = u.order_id AND w.unit_id = u.unit_id)",
+    # #2373 未送金残額は全額取消し対象、または累計の必要減額に満たない場合だけ警告。
+    "usd_reward_loss_outstanding": """
+        SELECT count(*) FROM coach_reward_records r LEFT JOIN order_records o USING(order_id) LEFT JOIN (
+            SELECT order_id, sum(cash_minor) AS total,
+                   coalesce(sum(cash_minor) FILTER (WHERE kind <> 'unit'),0) AS general
+            FROM usd_reward_events WHERE kind IN ('unit','refund','lost') GROUP BY order_id
+        ) l USING(order_id)
+        WHERE r.base_currency='USD' AND r.status IN ('accrued','partially_cancelled')
+          AND r.reward_amount_minor > r.cancellation_minor + r.offset_minor
+          AND (o.status='refunded' OR (o.charged_minor>0 AND l.total>=o.charged_minor)
+               OR EXISTS (SELECT 1 FROM commerce_units u WHERE u.order_id=r.order_id
+                          AND u.unit_id=r.unit_id AND u.refund_state='refunded')
+               OR EXISTS (SELECT 1 FROM usd_reward_events e WHERE e.order_id=r.order_id
+                          AND e.unit_id=r.unit_id AND e.kind='unit')
+               OR (o.tax_minor=0 AND r.cancellation_minor <
+                   round(r.reward_amount_minor*l.general/nullif(o.charged_minor,0))))
+    """.strip().replace("\n", " "),
+    "usd_reward_tax_review": """
+        SELECT count(*) FROM (
+            SELECT e.order_id FROM usd_reward_events e JOIN order_records o USING(order_id)
+            WHERE o.tax_minor>0 AND e.kind IN ('refund','unit','lost')
+            GROUP BY e.order_id,o.charged_minor
+            HAVING sum(e.cash_minor)<o.charged_minor AND bool_or(e.kind<>'unit')
+        ) partial
+    """.strip().replace("\n", " "),
+    "usd_reward_manual_review": """
+        SELECT count(*) FROM usd_reward_events WHERE kind='review'
+    """.strip().replace("\n", " "),
+    "usd_reward_sent_recovery": """
+        SELECT count(*) FROM usd_reward_adjustments WHERE recovery_required
+    """.strip().replace("\n", " "),
+    # デプロイ前・イベント記録失敗分。通常理由の敗訴は残高ではなく要確認として検知。
+    "usd_reward_untracked_dispute": """
+        SELECT count(*) FROM fraud_disputes d WHERE d.currency='USD' AND d.status='lost'
+        AND NOT EXISTS (SELECT 1 FROM usd_reward_events e WHERE e.event_key='dispute:'||d.dispute_id)
+    """.strip().replace("\n", " "),
     # 報酬を paid にするのは送金の成功（MarkCoachRewardsPaid、remittance_id で絞る）だけ。品質減額で paid が残るのも
     # 元が paid の場合だけ。送金の紐づけがない paid は不整合。同じ注文・単位の二重記録は UNIQUE (order_id, unit_id) で起きない。
     "coach_reward_paid_without_remittance":
@@ -164,8 +200,6 @@ INFO = {
     # ---- USD（commerce）系（B-5）。
     # 依頼を作った注文のうち、注文者の退会で依頼行が消えたもの（正規。注文・取引記録は残る）。
     "usd_order_request_withdrawn": "SELECT count(*) FROM commerce_orders o WHERE o.paid_at IS NOT NULL AND EXISTS (SELECT 1 FROM commerce_order_transitions t WHERE t.order_id = o.order_id AND t.reason_code = 'payment_completed') AND NOT EXISTS (SELECT 1 FROM review_requests r WHERE r.id::text = o.order_id) AND NOT EXISTS (SELECT 1 FROM profiles pr WHERE pr.id = o.user_id)",
-    # USD スタンダードの提供済み単位で報酬記録がないもの。自動記録の経路がなく運営の手動 accrue を待つ件数（異常には数えない）。
-    "usd_standard_provided_without_reward": "SELECT count(*) FROM commerce_units u JOIN commerce_orders o ON o.order_id = u.order_id WHERE o.product = 'standard' AND u.fulfillment_state = 'provided' AND u.refund_state = 'none' AND NOT EXISTS (SELECT 1 FROM coach_reward_records w WHERE w.order_id = u.order_id AND w.unit_id = u.unit_id)",
     # 注文・単位が commerce 側にない報酬記録（手動 accrue は注文 ID・単位 ID を自由入力で受ける）。
     "coach_reward_without_commerce_unit": "SELECT count(*) FROM coach_reward_records w WHERE NOT EXISTS (SELECT 1 FROM commerce_units u WHERE u.order_id = w.order_id AND u.unit_id = w.unit_id)",
     # TTM（為替）未取込で記録されなかった取引台帳イベント（ttm.ListMissingEvents と同じ条件の件数）。
@@ -188,6 +222,12 @@ REQUIRED_COLUMNS = sorted({*STATUS_COLUMNS, ("review_payments", "request_id"), (
                            ("captured_payment_refunds", "source"), ("captured_payment_refunds", "created_at"), ("coaching_consultation_refunds", "created_at"),
                            ("review_requests", "id"),
                            ("captured_payment_refunds", "payment_id"),
+                           ("usd_reward_events", "event_key"), ("usd_reward_events", "order_id"), ("usd_reward_events", "kind"),
+                           ("usd_reward_events", "cash_minor"), ("usd_reward_events", "unit_id"), ("usd_reward_adjustments", "recovery_required"),
+                           ("fraud_disputes", "currency"), ("fraud_disputes", "status"), ("fraud_disputes", "dispute_id"),
+                           ("order_records", "charged_minor"), ("order_records", "tax_minor"), ("order_records", "status"),
+                           ("coach_reward_records", "base_currency"), ("coach_reward_records", "reward_amount_minor"),
+                           ("coach_reward_records", "cancellation_minor"), ("coach_reward_records", "offset_minor"),
                            # USD（commerce）系（B-5）
                            ("commerce_orders", "order_id"), ("commerce_orders", "paid_at"), ("commerce_orders", "product"), ("commerce_orders", "user_id"),
                            ("commerce_order_transitions", "order_id"), ("commerce_order_transitions", "reason_code"),

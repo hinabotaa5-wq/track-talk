@@ -335,22 +335,20 @@ it("#2092 注釈写真が下書きで復元され、送信後に下書きが破�
   expect(localStorage.getItem("coach-answer-draft:r1:standard")).toBeNull();
 });
 
-// レーンI：コマ選びに再生位置スクラバーとコマ送り。コーチが見る選手動画にはスロー再生・コマ送り。
-it("コマ選びにスクラバーとコマ送りが出て、スクラバーで再生位置が動き、再生に追従する。取り込んだコマはその位置", async () => {
+// レーンI：コマ選びに再生位置スクラバー。#2383 で動画の下の操作ボタン（コマ送り・再生速度・全画面）は削除。
+it("コマ選びにスクラバーだけが出て、スクラバーで再生位置が動き、再生に追従する。取り込んだコマはその位置", async () => {
   serve(base);
   await renderPage();
-  // コーチが見る選手動画（スタンダード）にスロー再生・コマ送りが付く。
-  const requestControls = container.querySelectorAll('[data-testid="video-step-controls"]');
-  expect(requestControls.length).toBe(1);
-  expect(requestControls[0].querySelector('button[aria-label="再生速度0.25倍"]')).not.toBeNull();
+  // コーチが見る選手動画（スタンダード）の下には操作列を出さない。
+  expect(container.querySelectorAll('[data-testid="video-step-controls"]')).toHaveLength(0);
 
   await click("動画のコマに描き込んで写真を付ける");
   const editor = container.querySelector('[data-testid="annotation-editor"]')!;
   const video = editor.querySelector("video") as HTMLVideoElement;
   const slider = editor.querySelector('[data-testid="video-scrubber"]') as HTMLInputElement;
-  // 長さが分かるまでは無効。コマ選びではスロー切替は出さない。
+  // 長さが分かるまでは無効。ボタンは出さない。
   expect(slider.disabled).toBe(true);
-  expect(editor.querySelector('button[aria-label="再生速度1倍"]')).toBeNull();
+  expect(editor.querySelector('[data-testid="video-step-controls"] button')).toBeNull();
 
   let time = 0;
   Object.defineProperty(video, "duration", { configurable: true, get: () => 3 });
@@ -364,8 +362,6 @@ it("コマ選びにスクラバーとコマ送りが出て、スクラバーで�
     slider.dispatchEvent(new Event("input", { bubbles: true }));
   });
   expect(time).toBe(1.5);
-  await act(async () => (editor.querySelector('button[aria-label="1コマ進む"]') as HTMLButtonElement).click());
-  expect(time).toBeCloseTo(1.5 + 1 / 30);
   time = 2.25;
   await act(async () => { video.dispatchEvent(new Event("timeupdate")); });
   expect(Number(slider.value)).toBeCloseTo(2.25);
@@ -374,9 +370,10 @@ it("コマ選びにスクラバーとコマ送りが出て、スクラバーで�
   expect(drawn).toContain("drawImage");
 });
 
-it("プレミアムの回答欄上の選手動画にもスロー再生・コマ送りが付く", async () => {
+it("プレミアムの回答欄上の選手動画にも操作列を出さない", async () => {
   serve(premiumRequest);
   await renderPage();
   const context = container.querySelector('[data-testid="premium-form-context-1"]')!;
-  expect(context.querySelector('[data-testid="video-step-controls"]')).not.toBeNull();
+  expect(context.querySelector("video")).not.toBeNull();
+  expect(context.querySelector('[data-testid="video-step-controls"]')).toBeNull();
 });

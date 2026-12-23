@@ -220,10 +220,12 @@ class FalsePositiveTest(unittest.TestCase):
 class USDCoverageTest(unittest.TestCase):
     """B-5：USD（commerce）系の注文・取引記録・報酬・送金・クーポンの不整合を数える。退会起因などの正規ケースは数えない。"""
 
-    GATED = ("usd_order_paid_without_order_record", "order_record_without_paid_usd_order", "usd_order_fulfilled_without_request",
-             "usd_premium_provided_unit_without_reward", "coach_reward_paid_without_remittance", "coach_remittance_sent_with_unpaid_reward",
+    GATED = ("usd_reward_loss_outstanding", "usd_reward_tax_review", "usd_reward_manual_review",
+             "usd_reward_sent_recovery", "usd_reward_untracked_dispute",
+             "usd_order_paid_without_order_record", "order_record_without_paid_usd_order", "usd_order_fulfilled_without_request",
+             "usd_standard_provided_without_reward", "usd_premium_provided_unit_without_reward", "coach_reward_paid_without_remittance", "coach_remittance_sent_with_unpaid_reward",
              "coach_reward_duplicates_coach_earning", "commerce_coupon_used_without_order_record", "commerce_coupon_reserved_for_paid_order")
-    INFORMATIONAL = ("usd_order_request_withdrawn", "usd_standard_provided_without_reward", "coach_reward_without_commerce_unit",
+    INFORMATIONAL = ("usd_order_request_withdrawn", "coach_reward_without_commerce_unit",
                      "order_record_events_missing_ttm")
 
     def test_each_usd_orphan_sets_attention(self):
@@ -249,9 +251,9 @@ class USDCoverageTest(unittest.TestCase):
         # 資格外で依頼を作らなかった注文（payment_completed の遷移なし）は数えない。
         self.assertIn("t.reason_code = 'payment_completed'", orphan)
 
-    def test_premium_reward_gated_and_standard_info(self):
+    def test_premium_and_standard_reward_gated(self):
         premium = counts.ORPHANS["usd_premium_provided_unit_without_reward"]
-        standard = counts.INFO["usd_standard_provided_without_reward"]
+        standard = counts.ORPHANS["usd_standard_provided_without_reward"]
         self.assertEqual(premium.replace("'premium'", "'standard'"), standard)
         self.assertIn("u.refund_state = 'none'", premium)
 

@@ -1041,3 +1041,146 @@ it("T4: 追加相談・やりとりの通報にも「対応を終える」が出
   expect(rowButton(msgRow, "対応を終える")).toBeUndefined();
   expect(msgRow.textContent).toContain("やりとりを開く");
 });
+
+// ---- 本体 #2384：タブの未対応数の赤バッジ ----
+
+function tabButton(label: string) {
+  return Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((b) => b.textContent?.startsWith(label))!;
+}
+function tabBadge(label: string) {
+  return tabButton(label).querySelector('[data-testid="count-badge"]');
+}
+
+function mockCounts(counts: unknown, reports: Record<string, unknown>[] = []) {
+  mocks.api.mockImplementation((path: string) => {
+    if (path === "/v1/admin/counts") {
+      return typeof counts === "function" ? (counts as () => Promise<unknown>)() : counts instanceof Error ? Promise.reject(counts) : Promise.resolve(counts);
+    }
+    if (path.startsWith("/v1/admin/reports?") || path === "/v1/admin/reports") {
+      return Promise.resolve({ reports, open_total: 99, meta: { page: 1, per_page: 20, total: 50 } });
+    }
+    if (path.startsWith("/v1/admin/reports")) return Promise.resolve({ report: {} });
+    return Promise.resolve({ inquiries: [], meta: { page: 1, per_page: 20, total: 40 } });
+  });
+}
+
+it("初期表示で未対応数を1回読み、未対応のある4タブだけに赤バッジを出す（全件数の (n) は出さない）", async () => {
+  mockCounts({ reports_open: 2, feedback_unresponded: 12, contact_unresponded: 0, requests_unresponded: 1 });
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  expect(calledPaths().filter((p) => p === "/v1/admin/counts")).toHaveLength(1);
+  expect(tabBadge("通報")?.textContent).toBe("2");
+  expect(tabBadge("なんでも書いてね")?.textContent).toBe("12");
+  expect(tabBadge("お問い合わせ")).toBeNull();
+  expect(tabBadge("商品リクエスト")?.textContent).toBe("1");
+  expect(tabButton("通報").getAttribute("aria-label")).toBe("通報（未対応）（未対応2件）");
+  expect(tabButton("なんでも書いてね").getAttribute("aria-label")).toBe("なんでも書いてね（未対応12件）");
+  expect(tabButton("お問い合わせ").hasAttribute("aria-label")).toBe(false);
+  // 一覧の全件数（meta.total）や open_total は表示しない。
+  const tablist = container.querySelector('[role="tablist"]')!;
+  expect(tablist.textContent).not.toMatch(/\(\d+\)/);
+  expect(tablist.textContent).not.toContain("40");
+  expect(tablist.textContent).not.toContain("99");
+  // 件数の概念が無いタブには付けない。
+  expect(tablist.querySelectorAll('[data-testid="count-badge"]')).toHaveLength(3);
+});
+
+it("通報の対応を終えると未対応数を読み直し、0件になったバッジは消える", async () => {
+  let open = 1;
+  mockCounts(() => Promise.resolve({ reports_open: open, feedback_unresponded: 0, contact_unresponded: 0, requests_unresponded: 0 }), [
+    reportRow({ id: "r-post", target_type: "post" }),
+  ]);
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  expect(tabBadge("通報")?.textContent).toBe("1");
+  open = 0;
+  const [row] = rows();
+  await clickAndConfirm(rowButton(row, "対応を終える")!, "対応を終える");
+  await act(async () => {});
+  expect(calledPaths().filter((p) => p === "/v1/admin/counts")).toHaveLength(2);
+  expect(tabBadge("通報")).toBeNull();
+  expect(tabButton("通報").hasAttribute("aria-label")).toBe(false);
+});
+
+it("未対応数の取得に失敗しても、バッジなしで管理画面を出す", async () => {
+  mockCounts(new Error("network"), [reportRow({ id: "r-post", target_type: "post" })]);
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  expect(container.querySelectorAll('[role="tab"]').length).toBeGreaterThan(4);
+  expect(container.querySelector('[data-testid="count-badge"]')).toBeNull();
+  expect(rows()).toHaveLength(1);
+  expect(container.textContent).not.toContain("取得に失敗しました");
+});
+
+// ---- 本体 #2385：コーチタブの要対応（審査待ちの応募＋承認待ちの価格申請）の赤バッジ ----
+
+it("コーチタブに審査待ち応募と承認待ち価格申請の合計を赤バッジで出し、0件なら出さない", async () => {
+  mockCounts({ reports_open: 0, feedback_unresponded: 0, contact_unresponded: 0, requests_unresponded: 0, coach_applications_pending: 2, coach_prices_pending: 3 });
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  expect(tabBadge("コーチ")?.textContent).toBe("5");
+  expect(tabButton("コーチ").getAttribute("aria-label")).toBe("コーチ（未対応5件）");
+  expect(container.querySelectorAll('[role="tablist"] [data-testid="count-badge"]')).toHaveLength(1);
+});
+
+it("コーチタブの赤バッジは要対応0件・キーなし・不正値では出さない", async () => {
+  mockCounts({ reports_open: 0, feedback_unresponded: 0, contact_unresponded: 0, requests_unresponded: 0, coach_applications_pending: 0, coach_prices_pending: "x" });
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  expect(tabBadge("コーチ")).toBeNull();
+  expect(tabButton("コーチ").hasAttribute("aria-label")).toBe(false);
+});
+
+it("コーチの応募を承認すると要対応数を読み直し、0件になったバッジは消える", async () => {
+  let pending = 1;
+  const applicant = {
+    profile_id: "coach-p", status: "pending", name: "審査待ちコーチ",
+    service_types: ["video_review"], tier: "coach", events: ["100m"],
+    best_record: "", achievements: "", years: 3, sns_urls: [], hitokoto: "",
+    applied_at: "2026-11-01T00:00:00Z", reviewed_at: null, on_duty: false, daily_cap: 5,
+    photo_url: "https://example.com/p.jpg", pledged: true, payouts_ready: false,
+    stripe_linked: false, payouts_enabled: false,
+    rating_count: 0, rating_average: 0, rating_paused: false, country_code: "JP",
+  };
+  mocks.api.mockImplementation((path: string, init?: { method?: string }) => {
+    if (path === "/v1/admin/counts") {
+      return Promise.resolve({ reports_open: 0, feedback_unresponded: 0, contact_unresponded: 0, requests_unresponded: 0, coach_applications_pending: pending, coach_prices_pending: 0 });
+    }
+    if (path === "/v1/admin/coach-applications/coach-p/approve" && init?.method === "POST") {
+      pending = 0;
+      return Promise.resolve({});
+    }
+    if (path.startsWith("/v1/admin/coach-applications")) {
+      return Promise.resolve({ applications: pending ? [applicant] : [], meta: { page: 1, per_page: 50, total: pending } });
+    }
+    return Promise.resolve(path.startsWith("/v1/admin/reports") ? emptyList("reports") : emptyList("inquiries"));
+  });
+  const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  expect(tabBadge("コーチ")?.textContent).toBe("1");
+  await act(async () => {
+    tabButton("コーチ").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => {});
+  const approve = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("承認する"))!;
+  await act(async () => {
+    approve.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => {});
+  expect(calledPaths().filter((p) => p === "/v1/admin/counts")).toHaveLength(2);
+  expect(tabBadge("コーチ")).toBeNull();
+  confirmSpy.mockRestore();
+});
