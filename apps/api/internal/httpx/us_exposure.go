@@ -70,10 +70,11 @@ const usExposureUnpaidPerUser = 2
 // claimUSExposureIntent は注文作成tx内で購入意図を1件数える。
 // 戻り値 warn は8件警告を送るべき場合に true。
 // 期間未開始（起点未記録）なら errUSExposureNotStarted で止める。障害時もエラーを返し呼び出し側で止める（fail-closed）。
+// 障害（DB の読み書きの失敗）は usExposureAggregationError で包み、10件到達と区別して運営者へ知らせる（実行プロンプト A）。
 func (s *Server) claimUSExposureIntent(ctx context.Context, q *db.Queries, owner uuid.UUID, orderID string, now time.Time) (warn bool, err error) {
 	state, err := q.GetUSExposureStateForUpdate(ctx)
 	if err != nil {
-		return false, err
+		return false, wrapUSExposureAggregation(err)
 	}
 	if state.StartedAt == nil {
 		return false, errUSExposureNotStarted
@@ -84,25 +85,25 @@ func (s *Server) claimUSExposureIntent(ctx context.Context, q *db.Queries, owner
 	// 期間行のロック下で再送を除外し、利用者別、全体の順で数える。
 	exists, err := usExposureIntentExists(ctx, q, orderID)
 	if err != nil || exists {
-		return false, err
+		return false, wrapUSExposureAggregation(err)
 	}
 	unpaid, err := q.CountUnpaidUSExposureIntentsForUser(ctx, owner)
 	if err != nil {
-		return false, err
+		return false, wrapUSExposureAggregation(err)
 	}
 	if unpaid >= usExposureUnpaidPerUser {
 		return false, errUSExposureUserLimit
 	}
 	count, err := q.CountUSExposureIntents(ctx)
 	if err != nil {
-		return false, err
+		return false, wrapUSExposureAggregation(err)
 	}
 	if count >= int64(state.LimitCount) {
 		return false, errUSExposureLimit
 	}
 	inserted, err := q.InsertUSExposureIntent(ctx, orderID)
 	if err != nil {
-		return false, err
+		return false, wrapUSExposureAggregation(err)
 	}
 	if inserted == 0 {
 		return false, nil
@@ -110,7 +111,7 @@ func (s *Server) claimUSExposureIntent(ctx context.Context, q *db.Queries, owner
 	if count+1 >= usExposureWarnAt && state.WarnedAt == nil {
 		marked, err := q.MarkUSExposureWarned(ctx)
 		if err != nil {
-			return false, err
+			return false, wrapUSExposureAggregation(err)
 		}
 		warn = marked > 0
 	}
@@ -281,11 +282,23 @@ func (s *Server) adminUSExposure(w http.ResponseWriter, r *http.Request) {
 	if state.StartedAt != nil {
 		windowEndsAt = state.StartedAt.Add(usExposureWindow)
 	}
+	// 停止の有無・理由・解除の条件（実行プロンプト A）。集計障害はこのインスタンスで観測したもの。
+	haltReason := usExposureHaltState(state, count, s.now())
+	var aggregationErrorSince any
+	if since, failing := s.usExposureAgg.failingSince(); failing {
+		aggregationErrorSince = since
+		if haltReason == "" {
+			haltReason = usExposureHaltAggregation
+		}
+	}
 	JSON(w, http.StatusOK, map[string]any{
 		"users": users, "started_at": state.StartedAt, "window_ends_at": windowEndsAt,
-		"limit_count": state.LimitCount, "count": count,
-		"warned_at":     state.WarnedAt,
-		"cutoff_active": cutoff.Active, "cutoff_trigger": cutoff.TriggerKind,
+		"limit_count": state.LimitCount, "count": count, "warn_at": usExposureWarnAt,
+		"halted": haltReason != "", "halt_reason": haltReason,
+		"release_condition":       usExposureReleaseCondition(haltReason),
+		"aggregation_error_since": aggregationErrorSince,
+		"warned_at":               state.WarnedAt,
+		"cutoff_active":           cutoff.Active, "cutoff_trigger": cutoff.TriggerKind,
 		"cutoff_reason": cutoff.Reason, "cutoff_activated_at": cutoff.ActivatedAt,
 		"cost_last_hour_yen": total, "cost_cutoff_hourly_yen": costCutoffHourlyYen,
 		"us_purchase_enabled": s.cfg.USPurchaseEnabled,

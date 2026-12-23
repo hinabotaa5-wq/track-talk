@@ -66,6 +66,8 @@ type Server struct {
 	opsAlertTest opsAlertTestGate
 	// adminLogins は管理者ログイン通知（本体 #2183）を確かめ済みのセッション（プロセス内メモリ）。ゼロ値のまま使える。
 	adminLogins adminLoginSeen
+	// usExposureAgg は米国露出カウンタの集計障害の通知状態（プロセス内メモリ）。ゼロ値のまま使える。
+	usExposureAgg usExposureAggregationMonitor
 	// salesTaxRateProvider は買主課税州（SD・KY）の税率取得口（US配線 A07）。
 	// 分類判定は salestax の判定表が正本で、ここは税率だけを差し替える。
 	// 未設定（nil）の間、買主課税州の見積りは税額0で通さず明示エラーにする。
