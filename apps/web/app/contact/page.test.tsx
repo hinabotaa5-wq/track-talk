@@ -117,3 +117,22 @@ it.each(["ja", "en"] as const)("shows coach contacts and verification after acco
     setActiveLocale("ja");
   }
 });
+
+it.each(["ja", "en"] as const)("shows the public response estimate and footer in %s", (locale) => {
+  installEnglish(en);
+  setActiveLocale(locale);
+  try {
+    const html = renderToString(<ContactView />);
+    const ja = locale === "ja";
+    expect(html).toContain(`href="mailto:${supportEmail}"`);
+    expect(html).toContain(ja ? "通常は数日以内に返信します" : "We usually reply within a few days.");
+    const footer = html.slice(html.lastIndexOf("<nav"));
+    expect(footer).toContain(`href="/guide">${ja ? "利用ガイド" : "User guide"}</a>`);
+    expect(footer).toContain(`href="${ja ? "" : "/en"}/coaching#coaching-faq">${ja ? "よくある質問" : "Frequently asked questions"}</a>`);
+    expect(footer).toContain(ja ? 'href="/terms"' : 'href="/legal/us-terms"');
+    expect(footer).toContain(ja ? 'href="/privacy"' : 'href="/legal/us-privacy"');
+    expect(footer.includes('href="/legal/commerce"')).toBe(ja);
+  } finally {
+    setActiveLocale("ja");
+  }
+});

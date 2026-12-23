@@ -980,6 +980,7 @@ export const en: Readonly<Record<string, string>> = {
   "投稿・コメント・募集・レビューなどのコミュニティ機能は現在提供していません。": "Community features such as posts, comments, recruitment, and reviews are not currently available.",
   "コミュニティガイドライン": "Community Guidelines",
   "も確認してください。": ".",
+  "通常は数日以内に返信します": "We usually reply within a few days.",
   "利用ガイド": "User guide",
   "TrackTalkの投稿・大会・メモの使い方とコーチ登録の案内。": "How to use posts, meets, and notes on TrackTalk, and how to register as a coach.",
   "TrackTalkの投稿・大会・メモ・ケガの使い方とコーチ登録の案内。": "How to use posts, meets, notes, and injury groups on TrackTalk, and how to register as a coach.",
