@@ -83,6 +83,8 @@ describe("API のエラー文の表示言語（本体 #530）", () => {
     expect(apiErrorText(new ApiRequestError(409, { error: { code: "residence_recently_changed", message: "お住まいの地域を変更した直後のため、24時間後からお申し込みいただけます" } }), "")).toBe("You can place an order 24 hours after changing your place of residence.");
     // 支払い画面が開いたままの USD 注文がある退会（本体 #1989）。
     expect(apiErrorText(new ApiRequestError(409, { error: { code: "open_usd_checkout", message: "お支払い画面を開いたままのお申し込みがあります。お支払い画面の有効期限（最大約30分）が過ぎてから、もう一度お試しください" } }), "")).toBe("You have an order with its payment page still open. Please try again after the payment page expires (up to about 30 minutes).");
+    // 異議の申立て・保全ホールドの対応中の退会（本体 #2344）。
+    expect(apiErrorText(new ApiRequestError(409, { error: { code: "dispute_in_progress", message: "お支払いへの異議の申立てなど、運営が記録を保全して対応しているあいだは退会できません。対応が終わってから退会するか、お問い合わせからご連絡ください" } }), "")).toBe("You can't delete your account while we're preserving records to handle a dispute about a payment or a similar matter. Delete it after that's resolved, or contact us.");
     const unknown = new ApiRequestError(422, { error: { code: "x", message: "辞書に無いエラーの文です", fields: { a: "辞書に無い項目の指摘です" } } });
     expect(unknown.message).toBe("This can't be done. Please check your input and try again.");
     expect(apiErrorText(unknown, "")).toBe("This can't be done. Please check your input and try again.");
