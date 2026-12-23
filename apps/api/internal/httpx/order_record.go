@@ -91,6 +91,9 @@ func (s *Server) captureUSDOrderRecord(ctx context.Context, q *db.Queries, order
 	}); err != nil {
 		return err
 	}
+	if err := q.RecordUSDOrderSource(ctx, capture.OrderID); err != nil {
+		return err
+	}
 	units, err := orderrecord.AllocateUnits(capture.PriceMinor-capture.CouponMinor, weights)
 	if err != nil {
 		return err

@@ -31,14 +31,14 @@ func TestReferralBoth20OffDiscountAndGrant(t *testing.T) {
 	body["referral_code"] = code
 	body["referral_discount"] = true
 	body["use_coupon"] = true
-	if rec := createReviewWith(t, h, buyer, "card", body); rec.Code == http.StatusCreated ||
+	if rec := createReviewWith(t, withSource(h, "ad"), buyer, "card", body); rec.Code == http.StatusCreated ||
 		!strings.Contains(rec.Body.String(), "discount_stacking_not_allowed") {
 		t.Fatalf("stacking %d %s", rec.Code, rec.Body.String())
 	}
 
 	// 初回20%割引: 999円 -> 199円割引。
 	body["use_coupon"] = false
-	rec := createReviewWith(t, h, buyer, "card", body)
+	rec := createReviewWith(t, withSource(h, "ad"), buyer, "card", body)
 	var created reviewRequestView
 	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &created) != nil {
 		t.Fatalf("discount review %d %s", rec.Code, rec.Body.String())
@@ -83,7 +83,7 @@ func TestReferralBoth20OffDiscountAndGrant(t *testing.T) {
 	body2["requested_coach_id"] = coachID
 	body2["referral_code"] = code
 	body2["referral_discount"] = true
-	if rec := createReviewWith(t, h, buyer, "card", body2); rec.Code == http.StatusCreated ||
+	if rec := createReviewWith(t, withSource(h, "ad"), buyer, "card", body2); rec.Code == http.StatusCreated ||
 		!strings.Contains(rec.Body.String(), "already_counted") && !strings.Contains(rec.Body.String(), "not_first_purchase") {
 		t.Fatalf("second discount %d %s", rec.Code, rec.Body.String())
 	}

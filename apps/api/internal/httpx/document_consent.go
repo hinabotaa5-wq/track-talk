@@ -99,7 +99,7 @@ const (
 	// terms-2026-12-23c: #2337 第7条に書面交付・相談窓口と報復禁止を追記。規約ページ掲載のみで、掲載日から14日後に効力発生。
 	termsDocumentVersion      = "terms-2026-12-23c"
 	guidelinesDocumentVersion = "guidelines-2026-12-23"
-	privacyDocumentVersion    = "privacy-2026-12-23"
+	privacyDocumentVersion    = "privacy-2026-12-24"
 	// Provisional retention approved in #953; replace here after legal confirmation.
 	documentConsentRetentionYears = 5
 )

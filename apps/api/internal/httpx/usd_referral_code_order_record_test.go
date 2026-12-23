@@ -52,7 +52,7 @@ func TestUSDReferralCodeOrderRecordCaptured(t *testing.T) {
 		"price_cents": q.PriceCents, "coupon_cents": q.CouponCents, "tax_cents": q.TaxCents,
 		"total_cents": q.TotalCents, "coupon_id": q.CouponID,
 	}
-	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body)
+	rec := doJSON(t, withSource(h, "share"), http.MethodPost, "/v1/coaching/requests", tok, body)
 	var created struct {
 		ID string `json:"id"`
 	}
@@ -88,6 +88,7 @@ func TestUSDReferralCodeOrderRecordCaptured(t *testing.T) {
 			t.Fatalf("completed %d: %d %s", i, rec.Code, rec.Body)
 		}
 	}
+	assertPurchaseSource(t, "SELECT source FROM purchase_sources WHERE order_id=$1", orderID, "share")
 	var couponMinor int64
 	var couponNull bool
 	var discountKind, orderState string
@@ -140,5 +141,11 @@ func TestUSDReferralCodeOrderRecordCaptured(t *testing.T) {
 	queryRowArgs(t, `SELECT count(*) FROM order_record_events WHERE order_id=$1 AND kind='coupon_return'`, []any{orderID}, &couponReturns)
 	if couponReturns != 0 {
 		t.Fatalf("coupon_return events=%d want 0", couponReturns)
+	}
+	// テスト注文は除外し、実売扱いなら全額返金後も元の購入を1件だけ数える。
+	n, amount := purchaseTotals(t, "USD", "share")
+	execSQLArgs(t, "UPDATE order_records SET is_test=false WHERE order_id=$1", orderID)
+	if count, total := purchaseTotals(t, "USD", "share"); count != n+1 || total != amount+q.TotalCents {
+		t.Fatalf("USD delta %d/%d", count-n, total-amount)
 	}
 }

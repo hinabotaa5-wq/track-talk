@@ -196,7 +196,7 @@ func (s *Server) createUSDReviewCheckout(w http.ResponseWriter, r *http.Request,
 		writeUSDCheckoutError(w, err)
 		return
 	}
-	warnExposure, err := s.prepareUSDCheckout(r.Context(), orderID, p.ID, req, digest[:], application, videos)
+	warnExposure, err := s.prepareUSDCheckout(r.Context(), orderID, p.ID, req, digest[:], application, videos, purchaseSource(r))
 	// 露出カウンタで止まったら運営者へ知らせる（同じ停止状態では繰り返さない、実行プロンプト A）。
 	s.noteUSExposureResult(r.Context(), err)
 	if err != nil {
@@ -260,7 +260,7 @@ const usdResidenceWait = 24 * time.Hour
 
 var errResidenceRecentlyChanged = errors.New("residence recently changed")
 
-func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUID, req reviewRequestReq, digest, application []byte, videos []string) (bool, error) {
+func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUID, req reviewRequestReq, digest, application []byte, videos []string, source string) (bool, error) {
 	input := req.USDCheckout
 	coachID := *req.RequestedCoachID
 	isTest, _ := s.stripe.KeyMode()
@@ -397,6 +397,9 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 			Language: req.USConsentLanguage, ReservedUntil: now.Add(commerce.ReservationHold),
 			StripeExpiresAt: now.Truncate(time.Second).Add(32 * time.Minute),
 		}); err != nil {
+			return err
+		}
+		if err := q.RecordUSDCheckoutSource(ctx, orderID.String(), source); err != nil {
 			return err
 		}
 		if discount.kind != "" {
