@@ -2812,3 +2812,16 @@ type VideoScanState struct {
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
 }
+
+type WithdrawDeliverySummary struct {
+	ID              uuid.UUID  `json:"id"`
+	ReviewPaymentID *uuid.UUID `json:"review_payment_id"`
+	OrderID         *string    `json:"order_id"`
+	RequestID       uuid.UUID  `json:"request_id"`
+	Product         string     `json:"product"`
+	RequestedAt     time.Time  `json:"requested_at"`
+	DeliveredAt     *time.Time `json:"delivered_at"`
+	AthleteOpenedAt *time.Time `json:"athlete_opened_at"`
+	CoachID         *uuid.UUID `json:"coach_id"`
+	WithdrawnAt     time.Time  `json:"withdrawn_at"`
+}
