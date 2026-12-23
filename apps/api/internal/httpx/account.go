@@ -24,6 +24,9 @@ const withdrawConfirm = "退会する"
 // returnedReviewUncapturedMessage は、返却済みの担当依頼の代金が未確定のあいだ退会を止めるときの文面（B-3、英語は Web の辞書 i18n-en.ts）。
 const returnedReviewUncapturedMessage = "返却した依頼の代金の確定が済んでいないあいだは退会できません。確定するまで数日お待ちいただくか、お問い合わせからご連絡ください"
 
+// withdrawDisputeMessage は、異議の申立て・保全ホールドの対応中に退会を止めるときの文面（英語は Web の辞書 i18n-en.ts）。
+const withdrawDisputeMessage = "お支払いへの異議の申立てなど、運営が記録を保全して対応しているあいだは退会できません。対応が終わってから退会するか、お問い合わせからご連絡ください"
+
 type deleteAccountReq struct {
 	Confirm string `json:"confirm"`
 }
@@ -113,6 +116,12 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	if blockers.OpenReport {
 		Error(w, http.StatusConflict, "report_in_progress", "パーソナル指導のやりとりへの通報を運営が確認しているあいだは退会できません。お問い合わせからご連絡ください")
+		return
+	}
+	// 未解決の異議の申立て（チャージバック）と保全ホールド（本体 #2344）。依頼・回答・動画は異議への対応の証拠なので、
+	// 対応が終わってホールドが外れるまで退会で消させない。解決・解除されれば退会できる（恒久的には止めない）。
+	if blockers.OpenDispute || blockers.RetentionHold {
+		Error(w, http.StatusConflict, "dispute_in_progress", withdrawDisputeMessage)
 		return
 	}
 
@@ -294,6 +303,10 @@ func purgeAccount(ctx context.Context, q *db.Queries, userID uuid.UUID) error {
 		q.KeepMinorPurchaseDeclarationsOnWithdraw,
 		// 海外コーチへの提供記録は退会後も最後の提供から3年残し、退会の印だけ付ける（本体 #1557）。
 		q.MarkForeignProvisionAccountDeleted,
+		// 退会後に届く異議の申立て（チャージバック）に備え、依頼行が消える・担当が外れる前に、確定済みの支払いへ
+		// 最小限の納品要約（依頼 ID・区分・時刻・コーチ ID）を写す（本体 #2344）。文章・動画・氏名・連絡先は写さない。
+		q.CopyReviewPaymentDeliverySummaries,
+		q.CopyOrderDeliverySummaries,
 		q.RememberDeletedAccount,
 		// 居住国・州の申告は退会後に使い道がないので、退会の記録と同じトランザクションで消す（#2349）。
 		q.DeleteProfileResidenceForUser,
@@ -309,6 +322,10 @@ func purgeAccount(ctx context.Context, q *db.Queries, userID uuid.UUID) error {
 		q.ArchiveWithdrawnCoachContractText,
 		q.EndWithdrawnAthleteConsultationTextRetention,
 		q.AnonymizeWithdrawnReviewCoachName,
+		// 退会するコーチ宛ての感想の本文を消す（実行プロンプト C）。依頼はコーチの退会では消えない
+		// （coach_id は SET NULL）ので、依頼の CASCADE に任せると読む人のいない本文が無期限に残る。
+		// 行は残す（選手側の「感想を送りました」表示と1添削1件の制限のため）。
+		q.ClearWithdrawnCoachFeedbackBodies,
 		q.DeleteCoachingContractsForCoach,
 		// コーチ行は profiles への ON DELETE CASCADE でも消えるが、CASCADE 任せにせず
 		// DeleteProfile の直前で明示的に消す（退会したコーチが一覧に残らないようにする）。

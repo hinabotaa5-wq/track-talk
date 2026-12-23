@@ -350,40 +350,17 @@ func (s *Server) runUSDRefundTick(ctx context.Context) int {
 	return executed
 }
 
-// syncUSDRefund は Stripe の USD 返金1件を取引記録と突き合わせる。
-// アプリが実行した返金は finalize 済みのはずで、記録が無い返金は
+// syncUSDRefund は Stripe の USD 返金1件をアプリの USD 返金の記録と突き合わせる。
+// アプリが実行した返金は finalize 済みのはずで、記録と合わない返金は
 // 未処理として false を返し、日次照合の検知（alertUnknownRefund）に残す。
+// 照合は見覚えのない返金の検知と同じ knownUSDRefund（返金単位、本体 #2346）。
 func (s *Server) syncUSDRefund(ctx context.Context, remote stripe.Refund) (bool, error) {
 	if remote.Currency != "usd" || remote.PaymentIntent == "" || remote.ID == "" {
 		return false, nil
 	}
-	record, err := s.q.GetOrderRecordByPayment(ctx, remote.PaymentIntent)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	events, err := s.q.ListOrderRecordEvents(ctx, record.OrderID)
-	if err != nil {
-		return false, err
-	}
-	for _, e := range events {
-		if e.Kind == orderrecord.EventRefund && e.StripeObjectID != nil && *e.StripeObjectID == remote.ID {
-			return true, nil
-		}
-	}
-	// 実行台帳に記録がある返金はアプリ実行分で、確定は tick が担う。
-	executions, err := s.q.ListFraudRefundExecutions(ctx, record.OrderID)
-	if err != nil {
-		return false, err
-	}
-	for _, ex := range executions {
-		if ex.CashMinor == int64(remote.Amount) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return s.knownUSDRefund(ctx, refundNotice{
+		RefundID: remote.ID, PaymentIntent: remote.PaymentIntent, Amount: remote.Amount, Currency: remote.Currency,
+	})
 }
 
 // notifyUSDRefundIssuedForPlan は返金完了メール（A11 refundIssued）を送る。
