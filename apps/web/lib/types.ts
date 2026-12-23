@@ -921,6 +921,8 @@ export type PremiumSection = {
 
 // 選手の依頼一覧（GET /v1/me/coaching/requests）の1行。一覧ページが使う項目だけ（本体 #1072 の6項目＋プレミアムの印の plan、本体 #1053）。
 export type MyReviewRequestListItem = {
+  health_hold?: boolean;
+  health_masked?: boolean;
   id: string;
   plan: ReviewPlan;
   event: CoachEvent;
@@ -935,6 +937,8 @@ export type MyReviewRequestListItem = {
 };
 
 export type ReviewRequest = {
+  health_hold?: boolean;
+  health_masked?: boolean;
   // スタンダード／プレミアム（本体 #1053）。古い API では無い（スタンダードとして扱う）。
   plan?: ReviewPlan;
   // プレミアムの依頼にだけ入る、動画（旧依頼ではグループ）ごとの入れ物と本数。

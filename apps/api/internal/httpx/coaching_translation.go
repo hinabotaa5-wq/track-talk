@@ -695,11 +695,14 @@ func validateCoachingTranslation(dir translationDir, source, translation string)
 	return nil
 }
 
+var errReviewTranslationStopped = errors.New("review translation stopped")
+
 // translateOne は1つの原文を訳す。訳が空・失敗のときはエラーにはせず、呼び出し側で失敗として扱う。
 // 文単位withholding（#1955）: 健康兆候を検知した文は外部翻訳へ送らず原文のまま残し、
 // 検知のない連続文のまとまりだけを訳して原文の順序で再構成する。
 // 全文が検知された場合は外部呼び出し自体を行わず原文を返す。
-func (s *Server) translateOne(ctx context.Context, dir translationDir, writer, source string, heading bool) (string, error) {
+func (s *Server) translateOne(ctx context.Context, w translationWork) (string, error) {
+	dir, writer, source, heading := w.unit.dir, w.unit.writer, w.unit.source, w.unit.heading
 	segments := commerce.SplitWithheldSentences(source)
 	if commerce.AllWithheld(segments) {
 		return source, nil
@@ -722,6 +725,13 @@ func (s *Server) translateOne(ctx context.Context, dir translationDir, writer, s
 		if strings.TrimSpace(masked) == "" {
 			out.WriteString(run.String())
 			continue
+		}
+		// A hold can begin while the previous segment is being translated.
+		if w.refType == refTypeReview {
+			allowed, err := s.q.ReviewTranslationAllowed(ctx, db.ReviewTranslationAllowedParams{ID: w.refID, MaskedAt: w.unit.reviewMaskedAt})
+			if err != nil || !allowed {
+				return "", errReviewTranslationStopped
+			}
 		}
 		raw, err := s.callCoachingTranslation(ctx, coachingTranslationPrompt(dir, writer, textTranslationFormat, masked, heading), textTranslationSchema)
 		if err != nil {
@@ -757,12 +767,13 @@ func translationLineCount(text string) int {
 // translationUnit は、1つの項目の訳すべきまとまり（安定キー・方向・書き手・原文）。
 // key は保存キー、base は欄名ベースのキー（表示側の対応付け用）。
 type translationUnit struct {
-	key     string
-	base    string
-	dir     translationDir
-	writer  string
-	source  string
-	heading bool
+	reviewMaskedAt *time.Time
+	key            string
+	base           string
+	dir            translationDir
+	writer         string
+	source         string
+	heading        bool
 }
 
 // storageKey は保存キー。既存方向（選手側→英訳・コーチ→和訳）は従来どおり欄名のみで、
@@ -915,6 +926,26 @@ func (s *Server) loadTranslationItems(ctx context.Context, refType string, ids [
 // 選手側の文（相談文、申込の自由記述 subject_description・focus_note・body_condition。プレミアムは動画・グループごと、確認質問）は
 // コーチの言語へ、コーチの文（差し戻しの質問、回答の各欄・追加項目・グループごとの記入・補足）は選手側の言語へ訳す。
 func (s *Server) reviewUnits(ctx context.Context, rr db.ReviewRequest, pair translationPair) ([]translationUnit, error) {
+	if rr.HealthHoldAt != nil {
+		return nil, nil
+	}
+	units, err := s.collectReviewUnits(ctx, rr, pair)
+	if err != nil {
+		return nil, err
+	}
+	// Carry the mask version to asynchronous jobs, including retries after release.
+	filtered := units[:0]
+	for _, u := range units {
+		if rr.HealthMaskedAt != nil && u.source == removedReviewText {
+			continue
+		}
+		u.reviewMaskedAt = rr.HealthMaskedAt
+		filtered = append(filtered, u)
+	}
+	return filtered, nil
+}
+
+func (s *Server) collectReviewUnits(ctx context.Context, rr db.ReviewRequest, pair translationPair) ([]translationUnit, error) {
 	athleteDir, coachDir := pair.athleteDir(), pair.coachDir()
 	var units []translationUnit
 	units = unit(units, "question", athleteDir, writerAthlete, rr.Question)
@@ -1030,6 +1061,9 @@ func (s *Server) translateReviewByID(ctx context.Context, id uuid.UUID) {
 // 訳を主・原文併記にするため、原文はそのまま残し、訳だけを別のキー（*_ja／*_en）で入れる。
 // 未生成・失敗の項目があれば、閲覧権限のあるこの取得をきっかけに遅延再生成を非同期に起動する。
 func (s *Server) withReviewTranslations(ctx context.Context, out map[string]any, rr db.ReviewRequest) {
+	if rr.HealthHoldAt != nil {
+		return
+	}
 	for _, key := range []string{
 		"question_en", "question_ja", "info_request_ja", "info_request_en",
 		"subject_description_en", "subject_description_ja", "focus_note_en", "focus_note_ja",

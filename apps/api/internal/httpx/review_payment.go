@@ -192,13 +192,17 @@ func (s *Server) checkoutReviewRequest(w http.ResponseWriter, r *http.Request) {
 		FieldError(w, map[string]string{"method": "支払い方法を選んでください"})
 		return
 	}
-	if rr.Status != "awaiting_payment" || !rr.DueAt.After(time.Now().Add(checkoutMinLife)) {
+	if rr.HealthHoldAt != nil || rr.Status != "awaiting_payment" || !rr.DueAt.After(time.Now().Add(checkoutMinLife)) {
 		Error(w, http.StatusConflict, "conflict", "この依頼はお支払いを待っていません")
 		return
 	}
 	// 未払いの依頼は作成から2時間で消える（DeleteUnpaidReviewRequests）。開き直した支払い画面が
 	// 依頼の削除後に払われないよう、削除予定時刻より前に閉じる画面だけを開く（穴調査 3-8）。
-	if !rr.CreatedAt.Add(unpaidReviewRetention).After(time.Now().Add(checkoutMinLife)) {
+	cleanupAt := rr.CreatedAt.Add(unpaidReviewRetention)
+	if rr.UnpaidCleanupAt != nil {
+		cleanupAt = *rr.UnpaidCleanupAt
+	}
+	if !cleanupAt.After(time.Now().Add(checkoutMinLife)) {
 		Error(w, http.StatusConflict, "checkout_window_closed", "お支払いの期限が過ぎました。もう一度お申し込みください")
 		return
 	}

@@ -178,7 +178,7 @@ func (s *Server) withRetentionRoot(ctx context.Context, kind string, id uuid.UUI
 			}
 		}
 		if root.Kind == "review" && root.Status == "clarifying" && root.ClarificationDue != nil && !now.Before(*root.ClarificationDue) {
-			if _, err := tx.Exec(ctx, `UPDATE review_requests SET status = 'returned' WHERE id = $1 AND status = 'clarifying'`, root.ID); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE review_requests SET status = 'returned' WHERE id = $1 AND status = 'clarifying' AND health_hold_at IS NULL AND (clarification_deadline IS NULL OR clarification_deadline <= $2)`, root.ID, now); err != nil {
 				return err
 			}
 			root.Status = "returned"

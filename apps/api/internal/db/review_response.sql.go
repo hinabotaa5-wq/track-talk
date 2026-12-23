@@ -95,7 +95,7 @@ func (q *Queries) GetCoachRatingSummary(ctx context.Context, coachID uuid.UUID) 
 }
 
 const getCoachReviewRequest = `-- name: GetCoachReviewRequest :one
-SELECT id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at FROM review_requests
+SELECT id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at, health_hold_at, health_hold_by, health_hold_reason, health_masked_at, health_masked_by, clarification_deadline, unpaid_cleanup_at FROM review_requests
 WHERE id = $1
   AND coach_id = $2::uuid
   AND status IN ('in_review', 'needs_info', 'returned', 'clarifying')
@@ -174,6 +174,13 @@ func (q *Queries) GetCoachReviewRequest(ctx context.Context, arg GetCoachReviewR
 		&i.OperatorNoticeSentAt,
 		&i.AnswerMinLengthVersion,
 		&i.AthleteOpenedAt,
+		&i.HealthHoldAt,
+		&i.HealthHoldBy,
+		&i.HealthHoldReason,
+		&i.HealthMaskedAt,
+		&i.HealthMaskedBy,
+		&i.ClarificationDeadline,
+		&i.UnpaidCleanupAt,
 	)
 	return i, err
 }
@@ -305,7 +312,7 @@ FROM (
 JOIN review_responses rs ON rs.request_id = ranked.request_id
 JOIN review_requests r ON r.id = rs.request_id
 LEFT JOIN coach_profiles cp ON cp.profile_id = rs.coach_id
-WHERE ranked.n <= 10
+WHERE ranked.n <= 10 AND r.health_hold_at IS NULL
 ORDER BY rs.created_at DESC
 LIMIT 100
 `
@@ -415,8 +422,9 @@ SET status = 'returned',
     updated_at = now()
 WHERE id = $1
   AND coach_id = $2::uuid
+  AND health_hold_at IS NULL
   AND status = 'clarifying'
-RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at
+RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at, health_hold_at, health_hold_by, health_hold_reason, health_masked_at, health_masked_by, clarification_deadline, unpaid_cleanup_at
 `
 
 type MarkReviewClarifiedParams struct {
@@ -492,6 +500,13 @@ func (q *Queries) MarkReviewClarified(ctx context.Context, arg MarkReviewClarifi
 		&i.OperatorNoticeSentAt,
 		&i.AnswerMinLengthVersion,
 		&i.AthleteOpenedAt,
+		&i.HealthHoldAt,
+		&i.HealthHoldBy,
+		&i.HealthHoldReason,
+		&i.HealthMaskedAt,
+		&i.HealthMaskedBy,
+		&i.ClarificationDeadline,
+		&i.UnpaidCleanupAt,
 	)
 	return i, err
 }
@@ -502,11 +517,12 @@ SET status = 'returned',
     returned_at = now(),
     updated_at = now()
 WHERE id = $1
+  AND health_hold_at IS NULL
   AND coach_id = $2
   AND status = 'in_review'
   AND started_at IS NOT NULL
   AND due_at > now()
-RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at
+RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at, health_hold_at, health_hold_by, health_hold_reason, health_masked_at, health_masked_by, clarification_deadline, unpaid_cleanup_at
 `
 
 type MarkReviewReturnedParams struct {
@@ -583,6 +599,13 @@ func (q *Queries) MarkReviewReturned(ctx context.Context, arg MarkReviewReturned
 		&i.OperatorNoticeSentAt,
 		&i.AnswerMinLengthVersion,
 		&i.AthleteOpenedAt,
+		&i.HealthHoldAt,
+		&i.HealthHoldBy,
+		&i.HealthHoldReason,
+		&i.HealthMaskedAt,
+		&i.HealthMaskedBy,
+		&i.ClarificationDeadline,
+		&i.UnpaidCleanupAt,
 	)
 	return i, err
 }
@@ -617,7 +640,7 @@ SET clarification = $1::text,
 WHERE request_id = $2
   AND clarify_requested_at IS NOT NULL
   AND clarification IS NULL
-  AND clarify_requested_at + interval '168 hours' > now()
+  AND COALESCE((SELECT r.clarification_deadline FROM review_requests r WHERE r.id = $2), clarify_requested_at + interval '168 hours') > now()
 RETURNING request_id, coach_id, good_point, fix_points, drill, demo_video_public_id, created_at, clarify_reason, clarify_requested_at, clarification, clarified_at, helpful_asked_at, hidden_at, clarify_body, hitokoto, cue, success_criteria, next_video, summary, demo_video_note
 `
 

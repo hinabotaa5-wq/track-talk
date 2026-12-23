@@ -94,7 +94,10 @@ func reviewRequestEvents(rr db.ReviewRequest) []string {
 }
 
 func (s *Server) reviewRequestJSON(rr db.ReviewRequest) map[string]any {
-	return map[string]any{
+	if rr.HealthHoldAt != nil {
+		return heldReviewJSON(rr)
+	}
+	return reviewVisibility(map[string]any{
 		"id":       rr.ID,
 		"plan":     rr.Plan, // standard／premium（本体 #1053）
 		"tier":     rr.Tier,
@@ -129,7 +132,7 @@ func (s *Server) reviewRequestJSON(rr db.ReviewRequest) map[string]any {
 		// 海外コーチとのやり取りの訳（本体 #916）。詳細の応答でだけ withReviewTranslations が入れ、それ以外は null。
 		"question_en":     nil,
 		"info_request_ja": nil,
-	}
+	}, rr)
 }
 
 // reviewVideoURL は、依頼の動画の URL。保持期間を過ぎて消した後は nil。
@@ -788,6 +791,7 @@ func (s *Server) listMyReviewRequests(w http.ResponseWriter, r *http.Request) {
 	for _, rr := range rows {
 		out = append(out, myReviewRequestListItemJSON(rr))
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	JSON(w, http.StatusOK, map[string]any{"requests": out, "meta": meta{Page: int(page), PerPage: int(per), Total: total}})
 }
 
@@ -796,7 +800,7 @@ func (s *Server) listMyReviewRequests(w http.ResponseWriter, r *http.Request) {
 // 回答を開いた印 athlete_opened_at（本体 #2095、一覧の「開封済み」）を加えた9項目。
 // 詳細と作成の応答は reviewRequestJSON のまま全項目を返す。
 func myReviewRequestListItemJSON(rr db.ReviewRequest) map[string]any {
-	return map[string]any{
+	return reviewVisibility(map[string]any{
 		"id":                rr.ID,
 		"plan":              rr.Plan,
 		"event":             rr.Event,
@@ -806,7 +810,7 @@ func myReviewRequestListItemJSON(rr db.ReviewRequest) map[string]any {
 		"withdrawal":        withdrawalJSON(rr),
 		"created_at":        rr.CreatedAt,
 		"athlete_opened_at": rr.AthleteOpenedAt,
-	}
+	}, rr)
 }
 
 // getReviewRequest は、依頼した本人にだけ依頼を見せる（他の人には無いものとして返す）。

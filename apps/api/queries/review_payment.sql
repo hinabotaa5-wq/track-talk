@@ -31,7 +31,7 @@ UPDATE review_requests
 SET status = 'queued',
     due_at = now() + interval '48 hours',
     updated_at = now()
-WHERE id = $1 AND status = 'awaiting_payment' AND due_at > now()
+WHERE id = $1 AND status = 'awaiting_payment' AND due_at > COALESCE(health_hold_at, now())
 RETURNING *;
 
 -- name: MarkReviewPaymentCaptured :one
@@ -70,6 +70,7 @@ LIMIT 50;
 SELECT pay.* FROM review_payments pay
 LEFT JOIN review_requests r ON r.id = pay.request_id
 WHERE pay.status IN ('authorized', 'captured')
+  AND r.health_hold_at IS NULL
   AND pay.authorized_at <= now() - interval '1 minute'
   -- 依頼が消えたもの: 支払った人が退会して消えたもの（payer_id も NULL）は、返却済みで確定した代金なので返さない。
   AND ((r.id IS NULL AND pay.payer_id IS NOT NULL)
@@ -90,7 +91,8 @@ UPDATE review_payments SET updated_at = now() WHERE id = $1;
 -- 払わないまま支払い画面が閉じた依頼を消す。同じ動画で送り直せるようにする。
 DELETE FROM review_requests r
 WHERE r.status = 'awaiting_payment'
-  AND r.created_at <= now() - interval '2 hours'
+  AND r.health_hold_at IS NULL
+  AND COALESCE(r.unpaid_cleanup_at, r.created_at + interval '2 hours') <= now()
   AND NOT EXISTS (SELECT 1 FROM review_payments pay WHERE pay.request_id = r.id AND pay.status IN ('authorized', 'captured', 'partially_refunded', 'refund_pending'))
 RETURNING r.id;
 

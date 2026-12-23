@@ -381,6 +381,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Delete("/admin/coaching/invite-codes/{code}", s.deleteCoachInvite)
 			r.Get("/admin/coaching/probation", s.listCoachProbation)
 			r.Post("/admin/coaching/responses/{id}/hide", s.hideReviewResponse)
+			r.Get("/admin/coaching/health-hold/{id}", s.adminGetHealthHold)
+			r.Post("/admin/coaching/health-hold", s.adminChangeHealthHold)
 			r.Get("/admin/coaching/health-review", s.adminHealthReviewQueue)
 			r.Post("/admin/coaching/health-review/{id}/decide", s.adminDecideHealthReview)
 			r.Delete("/admin/coaching/health-review/{id}", s.adminPurgeHealthReview)

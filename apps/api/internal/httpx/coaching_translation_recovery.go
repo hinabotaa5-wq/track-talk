@@ -136,7 +136,11 @@ func (s *Server) claimTranslationItem(ctx context.Context, w translationWork, ha
 	err := s.pool.QueryRow(ctx, `
 		INSERT INTO coaching_translation_items
 			(ref_type, ref_id, item_key, source_hash, state, translation_version, claim_token, claim_expires_at)
-		VALUES ($1, $2, $3, $4, 'generating', $5, $6, $7)
+		SELECT $1, $2, $3, $4, 'generating', $5, $6, $7
+		WHERE $1::text <> 'review' OR EXISTS (
+			SELECT 1 FROM review_requests WHERE id=$2::uuid AND health_hold_at IS NULL
+			  AND health_masked_at IS NOT DISTINCT FROM $11::timestamptz FOR SHARE
+		)
 		ON CONFLICT (ref_type, ref_id, item_key) DO UPDATE SET
 			state = 'generating',
 			translation = CASE WHEN coaching_translation_items.source_hash = EXCLUDED.source_hash
@@ -170,7 +174,7 @@ func (s *Server) claimTranslationItem(ctx context.Context, w translationWork, ha
 		)
 		RETURNING attempt_count`,
 		w.refType, w.refID, w.unit.key, hash, translationVersion, token,
-		time.Now().Add(translationClaimTTL), translationMaxAttempts, w.bypassRetry, allowDoneRegen).Scan(&attempt)
+		time.Now().Add(translationClaimTTL), translationMaxAttempts, w.bypassRetry, allowDoneRegen, w.unit.reviewMaskedAt).Scan(&attempt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, false, nil
 	}
@@ -284,7 +288,11 @@ func (s *Server) ensureOneTranslation(ctx context.Context, w translationWork, ex
 		logTranslationFailure(w, failureBudget, attempt)
 		return workResult{outcome: translateDeferred, kind: failureBudget}
 	}
-	text, err := s.translateOne(ctx, w.unit.dir, w.unit.writer, w.unit.source, w.unit.heading)
+	text, err := s.translateOne(ctx, w)
+	if errors.Is(err, errReviewTranslationStopped) {
+		s.releaseTranslationClaim(ctx, w, hash, token, failureOther)
+		return workResult{outcome: translateDeferred}
+	}
 	if err != nil {
 		kind := classifyTranslationFailure(err)
 		logTranslationFailure(w, kind, attempt)

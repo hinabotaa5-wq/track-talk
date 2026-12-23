@@ -2310,6 +2310,13 @@ type ReviewRequest struct {
 	OperatorNoticeSentAt          *time.Time `json:"operator_notice_sent_at"`
 	AnswerMinLengthVersion        int16      `json:"answer_min_length_version"`
 	AthleteOpenedAt               *time.Time `json:"athlete_opened_at"`
+	HealthHoldAt                  *time.Time `json:"health_hold_at"`
+	HealthHoldBy                  *uuid.UUID `json:"health_hold_by"`
+	HealthHoldReason              *string    `json:"health_hold_reason"`
+	HealthMaskedAt                *time.Time `json:"health_masked_at"`
+	HealthMaskedBy                *uuid.UUID `json:"health_masked_by"`
+	ClarificationDeadline         *time.Time `json:"clarification_deadline"`
+	UnpaidCleanupAt               *time.Time `json:"unpaid_cleanup_at"`
 }
 
 type ReviewRequestVideo struct {

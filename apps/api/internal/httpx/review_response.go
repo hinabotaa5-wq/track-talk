@@ -207,6 +207,11 @@ func (s *Server) getCoachReviewRequest(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	if rr.HealthHoldAt != nil {
+		w.Header().Set("Cache-Control", "no-store")
+		JSON(w, 200, heldReviewJSON(rr))
+		return
+	}
 	out := s.coachRequestJSON(rr, coachSeesVideo(rr))
 	// 申込で選手が任意で書いた選手情報（本体 #1013 補足）。相談内容と並べて詳細で見せる。未入力は null。
 	addCoachAthleteInfo(out, rr)
@@ -282,6 +287,10 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 	}
 	// プレミアム（本体 #1053 補足）はグループごとの記入＋最後のまとめで返す。担当でない依頼は従来どおり下の返却で 409 になる。
 	current, err := s.q.GetCoachReviewRequest(r.Context(), db.GetCoachReviewRequestParams{ID: id, CoachID: p.ID})
+	if err == nil && current.HealthHoldAt != nil {
+		Error(w, 409, "conflict", "運営確認中です")
+		return
+	}
 	if err == nil && current.Plan == planPremium {
 		s.submitPremiumReviewResponse(w, r, p, current, req)
 		return
@@ -537,6 +546,11 @@ func (s *Server) reviewAnswered(w http.ResponseWriter, rr db.ReviewRequest) bool
 }
 
 func (s *Server) writeRequesterReview(w http.ResponseWriter, r *http.Request, rr db.ReviewRequest) {
+	if rr.HealthHoldAt != nil {
+		w.Header().Set("Cache-Control", "no-store")
+		JSON(w, 200, heldReviewJSON(rr))
+		return
+	}
 	out := s.reviewRequestJSON(rr)
 	reported, err := s.q.ReportExists(r.Context(), db.ReportExistsParams{
 		ReporterID: rr.RequesterID,

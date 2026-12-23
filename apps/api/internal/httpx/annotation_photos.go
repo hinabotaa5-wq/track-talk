@@ -86,7 +86,7 @@ func (s *Server) uploadAnnotationPhoto(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	if current.Status != "in_review" || current.StartedAt == nil {
+	if current.HealthHoldAt != nil || current.Status != "in_review" || current.StartedAt == nil {
 		Error(w, http.StatusConflict, "conflict", "この依頼にはもう注釈写真を付けられません")
 		return
 	}

@@ -267,7 +267,7 @@ function ReviewRequestView() {
     // 確かめられなかったときは、Webhook が届くのを待つ（読み直しは下の paidPolls）。
     async function read() {
       let d = await apiFetch<ReviewRequest>(`/v1/coaching/requests/${id}`, { token });
-      if (d.status === "awaiting_payment") {
+      if (!d.health_hold && d.status === "awaiting_payment") {
         try {
           const synced = await apiFetch<ReviewRequest>(`/v1/coaching/requests/${id}/payment/sync`, { method: "POST", token });
           if (synced.status !== "awaiting_payment") d = await apiFetch<ReviewRequest>(`/v1/coaching/requests/${id}`, { token });
@@ -301,6 +301,7 @@ function ReviewRequestView() {
 
   if (error) return <p className="text-sm text-red-400">{error}</p>;
   if (loading || !session || !request) return <PageLoading screen label={L("読み込み中...")} />;
+  if (request.health_hold) return <p role="status" className="mx-auto max-w-md rounded-xl border p-4">{L("運営が内容を確認しています")}</p>;
 
   const waiting = request.status === "queued" || request.status === "offered" || request.status === "in_review";
   const completedPayment = request.payment?.status === "authorized" || request.payment?.status === "captured";
@@ -312,6 +313,7 @@ function ReviewRequestView() {
 
   return (
     <div ref={rootRef} className="mx-auto max-w-md space-y-5">
+      {request.health_masked ? <p role="status" className="rounded-xl border p-3 text-sm">{L("依頼の記入内容は運営により削除されました。")}</p> : null}
       {/* 支払い画面から戻った直後は、まず支払いが済んだことを出す（点検 2026-12-22 L4。以前は紹介の案内が先頭に来て、済んだのか分かりにくかった）。 */}
       {paid && request.id === id && completedPayment ? (
         <p role="status" className="rounded-xl border border-emerald-300/40 bg-emerald-400/10 p-3 text-sm font-semibold text-emerald-100">{L("お支払いが完了し、依頼を受け付けました。")}</p>

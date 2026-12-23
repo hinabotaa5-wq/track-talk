@@ -67,7 +67,7 @@ export default function CoachHistoryPage() {
                 <span>{coachEventLabels[request.event]}</span>
                 {isPremium(request) ? <PremiumBadge /> : <StandardBadge />}
               </p>
-              {request.returned_at ? (
+              {request.health_hold ? <p>{L("運営確認中")}</p> : request.returned_at ? (
                 <p className="text-xs text-slate-300">{L("回答 {date}", { date: formatDateTime(request.returned_at) })}</p>
               ) : null}
             </div>

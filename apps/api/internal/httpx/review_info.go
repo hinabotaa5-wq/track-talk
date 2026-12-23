@@ -199,7 +199,7 @@ func (s *Server) resubmitReviewRequest(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
 		return
 	}
-	if rr.Status != "needs_info" {
+	if rr.HealthHoldAt != nil || rr.Status != "needs_info" {
 		Error(w, http.StatusConflict, "conflict", "この依頼はいま再提出できません")
 		return
 	}
