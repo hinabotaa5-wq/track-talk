@@ -190,7 +190,14 @@ func (s *Server) recordFraudDispute(ctx context.Context, ev stripe.Event) error 
 		return err
 	}
 	fingerprint := commerce.OperationFingerprint("dispute", d.ID, d.Amount, d.Currency)
-	return s.tx(ctx, func(q *db.Queries) error {
+	return s.txRaw(ctx, func(q *db.Queries, tx pgx.Tx) error {
+		if d.Currency == "USD" && (d.Status == "lost" || d.Status == "won") {
+			kind := d.Status
+			if kind == "lost" && d.Reason != "fraudulent" && d.Reason != "unauthorized" {
+				kind = "review"
+			}
+			recordUSDRewardEvent(ctx, tx, usdRewardEvent{key: "dispute:" + d.ID, order: d.OrderID, payment: d.PaymentIntent, kind: kind, cash: d.Amount})
+		}
 		rows, err := q.InsertFraudClaim(ctx, db.InsertFraudClaimParams{
 			IdempotencyKey: key, Fingerprint: fingerprint, Kind: "dispute",
 			TargetID: d.ID, AmountMinor: d.Amount, Currency: d.Currency,

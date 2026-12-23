@@ -241,6 +241,7 @@ export const en: Readonly<Record<string, string>> = {
   "本人確認・税務身分が未確定のコーチは送金対象にできません": "Coaches without confirmed identity and tax status cannot receive remittances.",
   "送金対象の報酬がありません": "No rewards are eligible for remittance.",
   "送金記録が見つかりません": "Remittance record not found.",
+  "送金記録と現在の報酬残額が一致しません": "The remittance amount does not match the current reward balance.",
   "送金の参照番号を入力してください": "Please enter the remittance reference number.",
   "0円より大きい精算金額を指定してください": "Please enter a settlement amount greater than zero.",
   "送金済みのため再送できません": "Already sent; it cannot be resent.",

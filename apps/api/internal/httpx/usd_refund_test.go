@@ -76,12 +76,23 @@ func TestUSDUnitRefundExecutesOnce(t *testing.T) {
 	if rec := stripeWebhook(t, h, testWebhookSecret, "checkout.session.completed", object); rec.Code != http.StatusOK {
 		t.Fatalf("completed: %d %s", rec.Code, rec.Body)
 	}
+	// 退会後も残る報酬を先に計上し、tick で全額取り消されることを確認する。
+	id := usdReward(t, coach, "USD", "accrued", 3500, 0, nil)
+	execSQLArgs(t, `UPDATE coach_reward_records SET order_id=$2,unit_id=(SELECT unit_id FROM commerce_units WHERE order_id=$2) WHERE id=$1`, id, orderID)
+	t.Cleanup(func() {
+		execSQLArgs(t, "DELETE FROM usd_reward_adjustments WHERE reward_id=$1", id)
+		execSQLArgs(t, "DELETE FROM usd_reward_events WHERE order_id=$1", orderID)
+		execSQLArgs(t, "DELETE FROM coach_reward_records WHERE id=$1", id)
+	})
 	// 開始前キャンセルで返金待ちにする。
 	execSQLArgs(t, `UPDATE commerce_units SET state='canceled_before_start' WHERE order_id=$1`, orderID)
 	for i := 0; i < 2; i++ {
 		if rec := tick(t, h, "tick-secret"); rec.Code != http.StatusOK {
 			t.Fatalf("tick %d: %d %s", i, rec.Code, rec.Body)
 		}
+	}
+	if scalar(t, "SELECT count(*) FROM coach_reward_records WHERE id=$1 AND status='cancelled' AND cancellation_minor=3500", id) != 1 {
+		t.Fatal("reward not cancelled")
 	}
 	refunds := fake.refundList()
 	if len(refunds) != 1 {
