@@ -848,24 +848,29 @@ func (s *Server) runCommerceCouponTick(ctx context.Context, now time.Time) (comm
 			out.CouponsExpired++
 		}
 	}
+	// 期限前通知は1件の失敗で残りの行・残りの窓を止めない（#2350）。
+	// エラーは捨てずに集約し、全件処理後に返して stage 側でエラーとして見せる。
+	var remindErrs []error
 	for _, days := range []int32{30, 7} {
 		rows, err := s.q.ListCommerceCouponsToRemind(ctx, db.ListCommerceCouponsToRemindParams{
 			Now: now, Days: days,
 		})
 		if err != nil {
-			return out, err
+			remindErrs = append(remindErrs, fmt.Errorf("list %dd reminders: %w", days, err))
+			continue
 		}
 		for _, row := range rows {
 			sent, err := s.remindCommerceCouponExpiry(ctx, row, days, now)
 			if err != nil {
-				return out, err
+				remindErrs = append(remindErrs, fmt.Errorf("remind %dd coupon %s: %w", days, row.CouponID, err))
+				continue
 			}
 			if sent {
 				out.RemindersSent++
 			}
 		}
 	}
-	return out, nil
+	return out, errors.Join(remindErrs...)
 }
 
 func (s *Server) expireCommerceCouponCandidate(ctx context.Context, couponID string, now time.Time) (released, expired bool, err error) {
@@ -953,6 +958,15 @@ func (s *Server) remindCommerceCouponExpiry(ctx context.Context, row db.Commerce
 		CouponID: row.CouponID, Days: days, Now: now,
 	})
 	if err != nil || marked == 0 {
+		return false, err
+	}
+	// owner_id には profiles への FK がなく、退会後もクーポン行は残る。
+	// 通知先 notifications.recipient_id は profiles への FK を持つため、
+	// 退会済み所有者には通知せず、当該窓の通知済み印だけ消費して終える（#2350）。
+	if _, err := s.q.GetProfileByID(ctx, row.OwnerID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
 		return false, err
 	}
 	wanted, err := notificationWanted(ctx, s.q, row.OwnerID, notifyCoaching, true)

@@ -18,9 +18,26 @@ def latest_migration():
     return max(int(m.group(1)) for name in os.listdir(MIGRATIONS) if (m := re.fullmatch(r"([0-9]{6})_.+\.up\.sql", name)))
 
 
+def latest_check_values(table, column):
+    """migrations で (表, 列) に最後に付いた「CHECK (列 IN (...))」の値。ALTER TABLE の付け替えも含めて最後のものが現行。"""
+    found = None
+    for name in sorted(os.listdir(MIGRATIONS)):
+        if not re.fullmatch(r"[0-9]{6}_.+\.up\.sql", name):
+            continue
+        with open(os.path.join(MIGRATIONS, name), encoding="utf-8") as f:
+            sql = re.sub(r"--[^\n]*", "", f.read())
+        for stmt in sql.split(";"):
+            if not re.match(rf"\s*(CREATE TABLE(?: IF NOT EXISTS)?|ALTER TABLE(?: ONLY)?)\s+(public\.)?{table}\b", stmt, re.I):
+                continue
+            for m in re.finditer(rf"CHECK\s*\(\s*{column}\s+IN\s*\(([^)]*)\)\s*\)", stmt, re.I):
+                found = (name, set(re.findall(r"'([^']*)'", m.group(1))))
+    return found
+
+
 def raw_counts(**overrides):
     raw = {t + "." + c: {} for t, c in counts.STATUS_COLUMNS}
     raw.update({name: 0 for name in {**counts.ORPHANS, **counts.INFO}})
+    raw.update({"stale." + t + "." + c + "." + v: 0 for t, c, v in counts.STALE_STATES})
     raw.update({"rows." + t: 0 for t in counts.ROW_COUNT_TABLES})
     raw.update(overrides)
     return raw
@@ -46,6 +63,15 @@ class StatementTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 counts.checked(sql)
 
+    def test_stale_statements_are_counts(self):
+        for sql in counts.STALE_STATES.values():
+            self.assertEqual(counts.checked(sql), sql)
+
+    def test_json_build_object_stays_under_the_argument_limit(self):
+        # PostgreSQL の関数引数は100個まで（json_build_object は名前と値で2個ずつ）。
+        pairs = len(counts.STATUS_COLUMNS) + len(counts.ORPHANS) + len(counts.INFO) + len(counts.STALE_STATES) + len(counts.ROW_COUNT_TABLES)
+        self.assertLessEqual(pairs * 2, 100)
+
     def test_counts_sql_is_read_only_and_rolled_back(self):
         sql = counts.counts_sql()
         self.assertTrue(sql.startswith("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;"))
@@ -66,9 +92,10 @@ class SummarizeTest(unittest.TestCase):
         self.assertEqual(report["result"], "clear")
 
     def test_flagged_and_unexpected_states(self):
-        report = counts.summarize(raw_counts(**{"review_payments.status": {"captured": 2, "refund_pending": 1, "disputed": 3, "Bad Value!": 1}}))
+        report = counts.summarize(raw_counts(**{"review_payments.status": {"captured": 2, "disputed": 3, "Bad Value!": 1},
+                                                "captured_payment_refunds.status": {"failed": 1}}))
         self.assertEqual(report["status_counts"]["review_payments"]["status"]["captured"], 2)
-        self.assertEqual(report["flagged_states"], {"review_payments.status=refund_pending": 1})
+        self.assertEqual(report["flagged_states"], {"captured_payment_refunds.status=failed": 1})
         self.assertEqual(report["unexpected_values"], {"review_payments.status": {"disputed": 3, "unprintable_value_0": 1}})
         self.assertEqual(report["result"], "attention")
 
@@ -94,14 +121,96 @@ class CouponTest(unittest.TestCase):
         self.assertIn("NOT (e.platform_subsidy_yen > 0 AND e.platform_subsidy_yen >= e.gross_yen)", sql)
         self.assertIn(("coach_earnings", "platform_subsidy_yen"), counts.REQUIRED_COLUMNS)
 
+    def test_withdrawn_answered_consultation_is_not_an_orphan(self):
+        # 本体 #2341：退会で親が消えた回答済みの相談は孤児に数えない。回答前に閉じたもの・requester が残るものは数える。
+        sql = counts.ORPHANS["consultation_paid_without_parent"]
+        self.assertIn("AND NOT (c.requester_id IS NULL AND c.status = 'answered')", sql)
+        self.assertIn(("coaching_consultations", "requester_id"), counts.REQUIRED_COLUMNS)
+
     def test_coupon_status(self):
-        self.assertEqual(counts.STATUS_COLUMNS[("coaching_coupons", "status")], ("unused", "reserved", "used", "expired", "canceled"))
+        # 本体 #2348：紹介クーポンの pending（000295 以降）は正規の状態。
+        self.assertEqual(counts.STATUS_COLUMNS[("coaching_coupons", "status")], ("pending", "unused", "reserved", "used", "expired", "canceled"))
 
     def test_partially_refunded_is_a_regular_state(self):
         # 本体 #1097：部分返金は正規の状態。状態の列挙には入れ、異常（FLAGGED_STATES）には入れない。
         for key in (("review_payments", "status"), ("coaching_consultations", "payment_state")):
             self.assertIn("partially_refunded", counts.STATUS_COLUMNS[key])
             self.assertNotIn("partially_refunded", counts.FLAGGED_STATES.get(key, ()))
+
+
+class FalsePositiveTest(unittest.TestCase):
+    """本体 #2348：正規の状態・退会起因の保持記録・返金処理中の一時状態を異常に数えない。真の異常は数え続ける。"""
+
+    def test_status_columns_match_latest_check_constraints(self):
+        for (table, column), allowed in counts.STATUS_COLUMNS.items():
+            with self.subTest(table=table, column=column):
+                found = latest_check_values(table, column)
+                self.assertIsNotNone(found, "CHECK 制約が migrations に見つかりません")
+                self.assertEqual(set(allowed), found[1], found[0])
+
+    def test_pending_coupon_is_clear_but_unknown_value_is_not(self):
+        report = counts.summarize(raw_counts(**{"coaching_coupons.status": {"pending": 2, "unused": 1}}))
+        self.assertEqual((report["unexpected_values"], report["result"]), ({}, "clear"))
+        self.assertEqual(report["status_counts"]["coaching_coupons"]["status"]["pending"], 2)
+        report = counts.summarize(raw_counts(**{"coaching_coupons.status": {"granted": 1}}))
+        self.assertEqual(report["unexpected_values"], {"coaching_coupons.status": {"granted": 1}})
+        self.assertEqual(report["result"], "attention")
+
+    def test_withdrawn_contract_payment_is_info(self):
+        self.assertNotIn("coaching_payment_settled_without_contract", counts.ORPHANS)
+        self.assertEqual(counts.INFO["coaching_payment_settled_contract_withdrawn"],
+                         "SELECT count(*) FROM coaching_payments p WHERE p.status <> 'pending' AND p.contract_id IS NULL")
+        report = counts.summarize(raw_counts(coaching_payment_settled_contract_withdrawn=3))
+        self.assertEqual((report["info"]["coaching_payment_settled_contract_withdrawn"], report["result"]), (3, "clear"))
+
+    def test_refunded_unlinked_payment_is_info(self):
+        sql = counts.ORPHANS["review_payment_settled_unlinked"]
+        self.assertIn("p.status IN ('captured','refund_pending','partially_refunded')", sql)
+        self.assertNotIn("'refunded'", sql)
+        self.assertIn("p.status = 'refunded' AND p.request_id IS NULL", counts.INFO["review_payment_refunded_unlinked_without_request"])
+
+    def test_refund_failures_flag_immediately(self):
+        report = counts.summarize(raw_counts(**{"coaching_contracts.fulfillment_state": {"refund_failed": 1},
+                                                "captured_payment_refunds.status": {"failed": 2},
+                                                "coaching_consultation_refunds.status": {"failed": 3}}))
+        self.assertEqual(report["flagged_states"], {"coaching_contracts.fulfillment_state=refund_failed": 1,
+                                                    "captured_payment_refunds.status=failed": 2,
+                                                    "coaching_consultation_refunds.status=failed": 3})
+        self.assertEqual(report["result"], "attention")
+
+    def test_recent_refund_pending_is_clear(self):
+        report = counts.summarize(raw_counts(**{"review_payments.status": {"refund_pending": 1},
+                                                "coaching_consultations.payment_state": {"refund_pending": 1},
+                                                "coaching_contracts.fulfillment_state": {"refund_pending": 1},
+                                                "captured_payment_refunds.status": {"pending": 2},
+                                                "coaching_consultation_refunds.status": {"pending": 1}},
+                                             review_payment_refund_pending=1, consultation_refund_pending=1, contract_refund_pending=1,
+                                             captured_refund_pending_within_24h=2, consultation_refund_record_pending_within_24h=1))
+        self.assertEqual((report["flagged_states"], report["result"]), ({}, "clear"))
+        self.assertEqual(report["info"]["contract_refund_pending"], 1)
+        self.assertEqual(report["status_counts"]["review_payments"]["status"]["refund_pending"], 1)
+
+    def test_stale_refund_pending_flags(self):
+        report = counts.summarize(raw_counts(**{"stale.captured_payment_refunds.status.pending": 1,
+                                                "stale.coaching_consultation_refunds.status.pending": 2}))
+        self.assertEqual(report["flagged_states"], {"captured_payment_refunds.status=pending_over_24h": 1,
+                                                    "coaching_consultation_refunds.status=pending_over_24h": 2})
+        self.assertEqual(report["result"], "attention")
+        for sql in counts.STALE_STATES.values():
+            self.assertIn("f.status = 'pending' AND f.created_at < now() - interval '24 hours'", sql)
+        self.assertIn(("captured_payment_refunds", "created_at"), counts.REQUIRED_COLUMNS)
+        self.assertIn(("coaching_consultation_refunds", "created_at"), counts.REQUIRED_COLUMNS)
+
+    def test_review_earning_with_withdrawn_request_is_info(self):
+        sql = counts.ORPHANS["review_earning_without_payment_link"]
+        self.assertTrue(sql.endswith("AND NOT (e.review_request_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM review_requests r WHERE r.id = e.review_request_id))"))
+        self.assertIn("r.use_tickets", sql)
+        self.assertIn("e.review_request_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM review_requests r WHERE r.id = e.review_request_id)",
+                      counts.INFO["review_earning_unlinked_request_withdrawn"])
+
+    def test_withdrawn_refunded_closed_consultation_is_not_an_orphan(self):
+        sql = counts.ORPHANS["consultation_paid_without_parent"]
+        self.assertTrue(sql.endswith("AND NOT (c.requester_id IS NULL AND c.status IN ('declined','expired','cancelled') AND c.payment_state = 'refunded')"))
 
 
 class ExpectedMigrationTest(unittest.TestCase):
