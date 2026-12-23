@@ -1041,3 +1041,79 @@ it("T4: 追加相談・やりとりの通報にも「対応を終える」が出
   expect(rowButton(msgRow, "対応を終える")).toBeUndefined();
   expect(msgRow.textContent).toContain("やりとりを開く");
 });
+
+// ---- 本体 #2384：タブの未対応数の赤バッジ ----
+
+function tabButton(label: string) {
+  return Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((b) => b.textContent?.startsWith(label))!;
+}
+function tabBadge(label: string) {
+  return tabButton(label).querySelector('[data-testid="count-badge"]');
+}
+
+function mockCounts(counts: unknown, reports: Record<string, unknown>[] = []) {
+  mocks.api.mockImplementation((path: string) => {
+    if (path === "/v1/admin/counts") {
+      return typeof counts === "function" ? (counts as () => Promise<unknown>)() : counts instanceof Error ? Promise.reject(counts) : Promise.resolve(counts);
+    }
+    if (path.startsWith("/v1/admin/reports?") || path === "/v1/admin/reports") {
+      return Promise.resolve({ reports, open_total: 99, meta: { page: 1, per_page: 20, total: 50 } });
+    }
+    if (path.startsWith("/v1/admin/reports")) return Promise.resolve({ report: {} });
+    return Promise.resolve({ inquiries: [], meta: { page: 1, per_page: 20, total: 40 } });
+  });
+}
+
+it("初期表示で未対応数を1回読み、未対応のある4タブだけに赤バッジを出す（全件数の (n) は出さない）", async () => {
+  mockCounts({ reports_open: 2, feedback_unresponded: 12, contact_unresponded: 0, requests_unresponded: 1 });
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  expect(calledPaths().filter((p) => p === "/v1/admin/counts")).toHaveLength(1);
+  expect(tabBadge("通報")?.textContent).toBe("2");
+  expect(tabBadge("なんでも書いてね")?.textContent).toBe("12");
+  expect(tabBadge("お問い合わせ")).toBeNull();
+  expect(tabBadge("商品リクエスト")?.textContent).toBe("1");
+  expect(tabButton("通報").getAttribute("aria-label")).toBe("通報（未対応）（未対応2件）");
+  expect(tabButton("なんでも書いてね").getAttribute("aria-label")).toBe("なんでも書いてね（未対応12件）");
+  expect(tabButton("お問い合わせ").hasAttribute("aria-label")).toBe(false);
+  // 一覧の全件数（meta.total）や open_total は表示しない。
+  const tablist = container.querySelector('[role="tablist"]')!;
+  expect(tablist.textContent).not.toMatch(/\(\d+\)/);
+  expect(tablist.textContent).not.toContain("40");
+  expect(tablist.textContent).not.toContain("99");
+  // 件数の概念が無いタブには付けない。
+  expect(tablist.querySelectorAll('[data-testid="count-badge"]')).toHaveLength(3);
+});
+
+it("通報の対応を終えると未対応数を読み直し、0件になったバッジは消える", async () => {
+  let open = 1;
+  mockCounts(() => Promise.resolve({ reports_open: open, feedback_unresponded: 0, contact_unresponded: 0, requests_unresponded: 0 }), [
+    reportRow({ id: "r-post", target_type: "post" }),
+  ]);
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  expect(tabBadge("通報")?.textContent).toBe("1");
+  open = 0;
+  const [row] = rows();
+  await clickAndConfirm(rowButton(row, "対応を終える")!, "対応を終える");
+  await act(async () => {});
+  expect(calledPaths().filter((p) => p === "/v1/admin/counts")).toHaveLength(2);
+  expect(tabBadge("通報")).toBeNull();
+  expect(tabButton("通報").hasAttribute("aria-label")).toBe(false);
+});
+
+it("未対応数の取得に失敗しても、バッジなしで管理画面を出す", async () => {
+  mockCounts(new Error("network"), [reportRow({ id: "r-post", target_type: "post" })]);
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  expect(container.querySelectorAll('[role="tab"]').length).toBeGreaterThan(4);
+  expect(container.querySelector('[data-testid="count-badge"]')).toBeNull();
+  expect(rows()).toHaveLength(1);
+  expect(container.textContent).not.toContain("取得に失敗しました");
+});

@@ -26,6 +26,12 @@ func (s *Server) coachingActionCounts(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	// コーチ画面「感想」タイルの赤バッジ（本体 #2384）。感想一覧の既読化と同じ条件の未読通知数で、coach_count には混ぜない。
+	feedbackUnread, err := s.q.CountCoachFeedbackUnread(r.Context(), p.ID)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
 	JSON(w, http.StatusOK, map[string]any{
 		"player_count":          player,
 		"coach_count":           coach,
@@ -34,5 +40,7 @@ func (s *Server) coachingActionCounts(w http.ResponseWriter, r *http.Request) {
 		"player_personal_count": tiles.PlayerPersonalCount,
 		"player_support_count":  tiles.PlayerSupportCount,
 		"player_coupon_count":   tiles.PlayerCouponCount,
+
+		"coach_feedback_unread_count": feedbackUnread,
 	})
 }
