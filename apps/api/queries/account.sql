@@ -72,6 +72,13 @@ WHERE author_id = sqlc.arg('user_id');
 INSERT INTO deleted_accounts (id) VALUES (sqlc.arg('user_id'))
 ON CONFLICT (id) DO NOTHING;
 
+-- name: DeleteProfileResidenceForUser :exec
+-- 退会で居住国・州の申告を消す（#2349）。申告は登録・購入時点の適格判定にだけ使い、
+-- 取引時点の値は order_records・commerce_us_checkouts・age_assessments の declared_* に写してあるので、
+-- 退会後に残す目的がない。profiles への FK は付けられない（登録フックが profiles 作成前に書く）ため、
+-- 退会のトランザクションで明示的に消す。
+DELETE FROM profile_residences WHERE user_id = sqlc.arg('user_id')::uuid;
+
 -- name: RetireCoachProfileForWithdraw :exec
 -- 退会の削除順の修正（#730）。契約の先行削除の前に、コーチの status を終了側へ
 -- 1回だけ動かし、契約がまだある状態で identity_retirement_status トリガーに
@@ -172,6 +179,14 @@ SELECT
           AND o.paid_at IS NOT NULL AND o.provision_completed_at IS NULL
           AND o.state NOT IN ('terminal', 'canceled_refunded')
     )::boolean AS open_usd_order,
+    -- 支払い画面を開いたままの円の依頼（スタンダード・プレミアム、#2345）。退会で依頼は消えるが支払い画面は閉じないので、
+    -- 退会後に支払うと親のない仮押さえが残る。USD の open_usd_checkout と同じく、画面の有効期限（最大約30分）が
+    -- 過ぎるまで退会させない。session_expires_at は NOT NULL（000060）。期限切れの画面では支払えないので止めない。
+    EXISTS (
+        SELECT 1 FROM review_payments pay
+        WHERE pay.payer_id = sqlc.arg('user_id')
+          AND pay.status = 'pending' AND pay.session_expires_at > now()
+    )::boolean AS open_review_checkout,
     -- 未解決の異議の申立て（チャージバック、本体 #2344）がある支払いの支払者は退会させない。依頼・回答・動画は証拠なので、
     -- 退会で消させない。未解決の判定は HasOpenFraudDisputeForOrder と同じ状態の組（won・lost・warning_closed などは解決済み）。
     -- 支払いと利用者は、添削の支払い（払った人・依頼者）、追加相談、サポート契約の支払い（依頼者・コーチ。退会で契約ごと消える）、
