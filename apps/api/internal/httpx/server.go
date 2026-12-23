@@ -351,6 +351,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Get("/admin/accounting/evidence-missing", s.adminAccountingEvidenceMissing)
 			r.Post("/admin/accounting/reconcile", s.adminAccountingReconcile)
 			r.Get("/admin/accounting/reconciliations", s.adminAccountingReconciliations)
+			r.Get("/admin/counts", s.adminCounts)
 			r.Get("/admin/reports", s.listReports)
 			r.Post("/admin/reports/{id}/close", s.closeReport)
 			r.Get("/admin/inquiries", s.listInquiries)
