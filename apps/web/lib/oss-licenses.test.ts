@@ -48,13 +48,13 @@ describe("OSS ライセンス一覧の生成物", () => {
 
   it("license の無い npm 本番依存があればエラーで止める（dev は対象外）", () => {
     const broken = { packages: { "": {}, "node_modules/a": { version: "1.0.0" }, "node_modules/b": { version: "1.0.0", dev: true } } };
-    expect(() => webEntriesFromLock(broken)).toThrow(/node_modules\/a/);
+    expect(() => webEntriesFromLock(broken)).toThrow("node_modules/a");
     const ok = { packages: { "": {}, "node_modules/a": { version: "1.0.0", license: "MIT" }, "node_modules/x/node_modules/a": { version: "1.0.0", license: "MIT" } } };
     expect(webEntriesFromLock(ok)).toEqual([{ name: "a", version: "1.0.0", license: "MIT" }]);
   });
 
   it("対応表に無い Go モジュールがあればエラーで止める", () => {
     const extra = `${goMod}\nrequire example.com/unknown v1.0.0\n`;
-    expect(() => apiEntriesFromGoMod(extra)).toThrow(/example\.com\/unknown/);
+    expect(() => apiEntriesFromGoMod(extra)).toThrow("example.com/unknown");
   });
 });
