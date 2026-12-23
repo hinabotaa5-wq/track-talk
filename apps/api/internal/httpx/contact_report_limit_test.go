@@ -145,8 +145,8 @@ func TestGuardianReportsDoNotConsumeReporterLimit(t *testing.T) {
 	}
 }
 
-// 運営者通知の集約: 1件目は即時、15分以内の後続はメールを増やさず、
-// 窓明けのtickで集約1通（件数のみ、本文なし）を送る。脆弱性報告は即時。
+// 運営者通知の集約: 1件目は即時、15分以内の後続は通知を増やさず、
+// 窓明けのtickで集約通知1件（件数のみ、本文なし）を送る。アプリ内通知（本体 #2385）。脆弱性報告は即時。
 func TestInquiryOperatorNoticeAggregation(t *testing.T) {
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
 	h := setupConfig(t, func(cfg *config.Config) {
@@ -154,42 +154,43 @@ func TestInquiryOperatorNoticeAggregation(t *testing.T) {
 		cfg.Clock = func() time.Time { return now }
 	})
 	tu := tokenWithProfile(t, uuid.New(), "合成利用者", true)
-	before := operatorMailCount()
+	bells := watchOperatorBells(t, h)
 	for i := 0; i < 3; i++ {
 		if code := postInquiry(t, h, tu, "contact", "bug"); code != http.StatusCreated {
 			t.Fatalf("inquiry %d = %d, want 201", i, code)
 		}
 	}
-	if got := operatorMailCount() - before; got != 1 {
+	if got := bells.n(); got != 1 {
 		t.Fatalf("mails within window = %d, want 1", got)
 	}
 	// 脆弱性報告は集約窓内でも即時送信する。
 	if code := postInquiry(t, h, tu, "contact", "disclosure"); code != http.StatusCreated {
 		t.Fatalf("disclosure = %d, want 201", code)
 	}
-	if got := operatorMailCount() - before; got != 2 {
+	if got := bells.n(); got != 2 {
 		t.Fatalf("mails after disclosure = %d, want 2", got)
 	}
 	// 窓明けのtickで集約1通。再tickでは増えない。
 	now = now.Add(16 * time.Minute)
 	tickOperatorNotice(t, h)
-	if got := operatorMailCount() - before; got != 3 {
+	if got := bells.n(); got != 3 {
 		t.Fatalf("mails after tick = %d, want 3", got)
 	}
-	m := lastOperatorMail(t)
-	if !strings.Contains(m.Text, "他に2件") || !strings.Contains(m.Text, "/admin") {
-		t.Fatalf("summary mail = %q", m.Text)
+	m := bells.last()
+	if !strings.Contains(m.Body, "他に2件") || m.URL != "/admin" {
+		t.Fatalf("summary mail = %q", m.Body)
 	}
-	if strings.Contains(m.Text, "本文") {
-		t.Fatalf("summary mail contains body: %q", m.Text)
+	if strings.Contains(m.Body, "本文") {
+		t.Fatalf("summary mail contains body: %q", m.Body)
 	}
 	tickOperatorNotice(t, h)
-	if got := operatorMailCount() - before; got != 3 {
+	if got := bells.n(); got != 3 {
 		t.Fatalf("mails after second tick = %d, want 3", got)
 	}
+	bells.assertNoMail()
 }
 
-// 送信失敗分は保留に戻り、窓明けのtickで集約メールとして送られる。
+// 届けられなかった分（管理者がいない）は保留に戻り、窓明けのtickで集約通知として届く。
 func TestInquiryOperatorNoticeFailureRetriedByTick(t *testing.T) {
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
 	h := setupConfig(t, func(cfg *config.Config) {
@@ -197,22 +198,23 @@ func TestInquiryOperatorNoticeFailureRetriedByTick(t *testing.T) {
 		cfg.Clock = func() time.Time { return now }
 	})
 	tu := tokenWithProfile(t, uuid.New(), "合成利用者", true)
-	before := operatorMailCount()
-	testMailDown.Store(true)
+	bells := watchOperatorBells(t, h)
+	restore := withoutAdmins(t)
 	code := postInquiry(t, h, tu, "contact", "bug")
-	testMailDown.Store(false)
+	restore()
 	if code != http.StatusCreated {
 		t.Fatalf("inquiry during mail down = %d, want 201", code)
 	}
-	if got := operatorMailCount() - before; got != 0 {
+	if got := bells.n(); got != 0 {
 		t.Fatalf("mails during mail down = %d, want 0", got)
 	}
 	now = now.Add(16 * time.Minute)
 	tickOperatorNotice(t, h)
-	if got := operatorMailCount() - before; got != 1 {
+	if got := bells.n(); got != 1 {
 		t.Fatalf("mails after tick retry = %d, want 1", got)
 	}
-	if m := lastOperatorMail(t); !strings.Contains(m.Text, "他に1件") {
-		t.Fatalf("retry summary = %q", m.Text)
+	if m := bells.last(); !strings.Contains(m.Body, "他に1件") {
+		t.Fatalf("retry summary = %q", m.Body)
 	}
+	bells.assertNoMail()
 }

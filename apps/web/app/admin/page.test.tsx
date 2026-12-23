@@ -1117,3 +1117,70 @@ it("未対応数の取得に失敗しても、バッジなしで管理画面を�
   expect(rows()).toHaveLength(1);
   expect(container.textContent).not.toContain("取得に失敗しました");
 });
+
+// ---- 本体 #2385：コーチタブの要対応（審査待ちの応募＋承認待ちの価格申請）の赤バッジ ----
+
+it("コーチタブに審査待ち応募と承認待ち価格申請の合計を赤バッジで出し、0件なら出さない", async () => {
+  mockCounts({ reports_open: 0, feedback_unresponded: 0, contact_unresponded: 0, requests_unresponded: 0, coach_applications_pending: 2, coach_prices_pending: 3 });
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  expect(tabBadge("コーチ")?.textContent).toBe("5");
+  expect(tabButton("コーチ").getAttribute("aria-label")).toBe("コーチ（未対応5件）");
+  expect(container.querySelectorAll('[role="tablist"] [data-testid="count-badge"]')).toHaveLength(1);
+});
+
+it("コーチタブの赤バッジは要対応0件・キーなし・不正値では出さない", async () => {
+  mockCounts({ reports_open: 0, feedback_unresponded: 0, contact_unresponded: 0, requests_unresponded: 0, coach_applications_pending: 0, coach_prices_pending: "x" });
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  expect(tabBadge("コーチ")).toBeNull();
+  expect(tabButton("コーチ").hasAttribute("aria-label")).toBe(false);
+});
+
+it("コーチの応募を承認すると要対応数を読み直し、0件になったバッジは消える", async () => {
+  let pending = 1;
+  const applicant = {
+    profile_id: "coach-p", status: "pending", name: "審査待ちコーチ",
+    service_types: ["video_review"], tier: "coach", events: ["100m"],
+    best_record: "", achievements: "", years: 3, sns_urls: [], hitokoto: "",
+    applied_at: "2026-11-01T00:00:00Z", reviewed_at: null, on_duty: false, daily_cap: 5,
+    photo_url: "https://example.com/p.jpg", pledged: true, payouts_ready: false,
+    stripe_linked: false, payouts_enabled: false,
+    rating_count: 0, rating_average: 0, rating_paused: false, country_code: "JP",
+  };
+  mocks.api.mockImplementation((path: string, init?: { method?: string }) => {
+    if (path === "/v1/admin/counts") {
+      return Promise.resolve({ reports_open: 0, feedback_unresponded: 0, contact_unresponded: 0, requests_unresponded: 0, coach_applications_pending: pending, coach_prices_pending: 0 });
+    }
+    if (path === "/v1/admin/coach-applications/coach-p/approve" && init?.method === "POST") {
+      pending = 0;
+      return Promise.resolve({});
+    }
+    if (path.startsWith("/v1/admin/coach-applications")) {
+      return Promise.resolve({ applications: pending ? [applicant] : [], meta: { page: 1, per_page: 50, total: pending } });
+    }
+    return Promise.resolve(path.startsWith("/v1/admin/reports") ? emptyList("reports") : emptyList("inquiries"));
+  });
+  const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  expect(tabBadge("コーチ")?.textContent).toBe("1");
+  await act(async () => {
+    tabButton("コーチ").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => {});
+  const approve = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("承認する"))!;
+  await act(async () => {
+    approve.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => {});
+  expect(calledPaths().filter((p) => p === "/v1/admin/counts")).toHaveLength(2);
+  expect(tabBadge("コーチ")).toBeNull();
+  confirmSpy.mockRestore();
+});

@@ -7,12 +7,10 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hinata/track-talk/apps/api/internal/mail"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -209,35 +207,33 @@ func (a *operatorNoticeAggregator) pruneSent(now time.Time) {
 	a.sentAt = kept
 }
 
-// notifyAggregatedOperatorNotice は問い合わせ・通報の運営者通知を集約して送る。
-// 最初の1件（と緊急分）は詳細メールを即時送信し、窓内の後続は件数だけ数える。
-// 送信に失敗したら保留に戻し、tickの集約メールで再送を試みる。
-func (s *Server) notifyAggregatedOperatorNotice(ctx context.Context, kind operatorNoticeKind, urgent bool, msg mail.Message, idempotencyKey, idKey, idValue string) {
+// notifyAggregatedOperatorNotice は問い合わせ・通報の運営者通知（アプリ内通知、本体 #2385）を集約して送る。
+// 最初の1件（と緊急分）は詳細の通知を即時に届け、窓内の後続は件数だけ数える。
+// 届けられなかったら保留に戻し、tickの集約通知で再送を試みる。
+func (s *Server) notifyAggregatedOperatorNotice(ctx context.Context, kind operatorNoticeKind, urgent bool, n operatorInAppNotice, dedupKey, idKey, idValue string) {
 	send, aggregated := s.noticeAgg.decide(s.now(), kind, urgent)
 	if !send {
 		return
 	}
 	if aggregated > 0 {
-		msg.Text += "\n前回の通知以降、他に" + strconv.Itoa(aggregated) + "件の" + kind.label() + "があります。管理画面で確認してください。"
+		n.Body += "\n前回の通知以降、他に" + strconv.Itoa(aggregated) + "件の" + kind.label() + "があります。管理画面で確認してください。"
 	}
-	if err := s.notifyOperatorNotice(ctx, msg, idempotencyKey, idKey, idValue); err != nil {
+	if err := s.notifyOperatorInApp(ctx, n, dedupKey, idKey, idValue); err != nil {
 		s.noticeAgg.holdBack(kind, aggregated+1)
 	}
 }
 
-// aggregatedOperatorNoticeMail は集約メールの本文。件数と管理画面リンクだけで、
-// 問い合わせ・通報の本文や個人情報は入れない。
-func aggregatedOperatorNoticeMail(kind operatorNoticeKind, count int, adminLink string) mail.Message {
-	subject := inquiryNoticeSubject
+// aggregatedOperatorNotice は集約通知。件数だけで、問い合わせ・通報の本文や個人情報は入れない。
+func aggregatedOperatorNotice(kind operatorNoticeKind, count int) operatorInAppNotice {
+	title, tag := inquiryNoticeSubject, "operator-inquiry"
 	if kind == operatorNoticeReport {
-		subject = reportNoticeSubject
+		title, tag = reportNoticeSubject, "operator-report"
 	}
-	return mail.Message{
-		Subject: subject,
-		Text: strings.Join([]string{
-			fmt.Sprintf("%sが他に%d件あります。管理画面で確認してください。", kind.label(), count),
-			"管理画面：" + adminLink,
-		}, "\n"),
+	return operatorInAppNotice{
+		Title: title,
+		Body:  fmt.Sprintf("%sが他に%d件あります。管理画面で確認してください。", kind.label(), count),
+		URL:   operatorAdminPath,
+		Tag:   tag,
 	}
 }
 
@@ -247,9 +243,9 @@ func (s *Server) flushAggregatedOperatorNotices(ctx context.Context) int {
 	due := s.noticeAgg.flushDue(s.now())
 	sent := 0
 	for kind, count := range due {
-		msg := aggregatedOperatorNoticeMail(kind, count, s.operatorAdminLink())
+		n := aggregatedOperatorNotice(kind, count)
 		key := fmt.Sprintf("aggregated-%s-operator-notice-%d", kind, s.now().UnixNano())
-		if err := s.notifyOperatorNotice(ctx, msg, key, "kind", string(kind)); err != nil {
+		if err := s.notifyOperatorInApp(ctx, n, key, "kind", string(kind)); err != nil {
 			s.noticeAgg.holdBack(kind, count)
 			continue
 		}
