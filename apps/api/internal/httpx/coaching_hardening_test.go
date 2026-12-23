@@ -72,7 +72,7 @@ func TestEveryReviewCheckoutPathDisablesManagedPayments(t *testing.T) {
 			root := chosenReview(t, h, tu, coach.String(), "card")
 			// 2. 支払い画面の開き直し（前の画面の期限が近いと作り直す）。
 			execSQLArgs(t, `UPDATE review_payments SET session_expires_at = now() WHERE request_id = $1`, root)
-			if r := doJSON(t, h, "POST", "/v1/coaching/requests/"+root+"/checkout", tu, map[string]any{"method": "card", "guardian_permission": true}); r.Code != 200 {
+			if r := doJSON(t, h, "POST", "/v1/coaching/requests/"+root+"/checkout", tu, map[string]any{"method": "card", "guardian_email": "parent@example.org", "guardian_permission": true}); r.Code != 200 {
 				t.Fatalf("reopen %d %s", r.Code, r.Body.String())
 			}
 			payChosenReview(t, h, root, "card")
@@ -344,7 +344,7 @@ func TestMinorWithoutDeclarationCreatesNothingOnAnyPath(t *testing.T) {
 	if sessionCount(f) != sessions || countDeclarations() != declared {
 		t.Fatalf("reopen made sessions=%d declarations=%d", sessionCount(f)-sessions, countDeclarations()-declared)
 	}
-	if r := doJSON(t, h, "POST", "/v1/coaching/requests/"+root+"/checkout", tm, map[string]any{"method": "card", "guardian_permission": true}); r.Code != 200 {
+	if r := doJSON(t, h, "POST", "/v1/coaching/requests/"+root+"/checkout", tm, map[string]any{"method": "card", "guardian_email": "parent@example.org", "guardian_permission": true}); r.Code != 200 {
 		t.Fatalf("reopen with declaration %d %s", r.Code, r.Body.String())
 	}
 	payChosenReview(t, h, root, "card")

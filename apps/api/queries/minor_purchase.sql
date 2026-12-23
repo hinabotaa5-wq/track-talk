@@ -3,9 +3,9 @@
 -- 文面・金額・コーチ・その時の生まれた年月・画面での表示とチェックの時刻もあわせて残す（証跡）。
 INSERT INTO minor_purchase_declarations (
     id, minor_id, ref_type, ref_id, text_version, declaration_text, notice_text,
-    amount_yen, coach_id, declared_birth_month, client_shown_at, client_checked_at
+    amount_yen, coach_id, declared_birth_month, client_shown_at, client_checked_at, guardian_email, guardian_payment_id
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);
 
 -- name: KeepMinorPurchaseDeclarationsOnWithdraw :exec
 -- 退会の時に、宣言の記録を残すための印を付ける。退会した日時と、その時点での最後の完了した取引の日時を書き留める
@@ -97,3 +97,31 @@ SELECT COALESCE(sum(x.amount),0)::bigint FROM (
  AND COALESCE(c.paid_at,c.updated_at)>=date_trunc('month',now() AT TIME ZONE 'Asia/Tokyo') AT TIME ZONE 'Asia/Tokyo'
  AND (c.payment_state IN ('paid','partially_refunded','refund_pending') OR (c.status='awaiting_payment' AND c.expires_at>now() AND (c.session_expires_at IS NULL OR c.session_expires_at>now())))
 ) x;
+
+-- name: ClearExpiredGuardianEmails :execrows
+-- 在籍中は現在のプロフィール、退会後は退会時に保存した生年月を使う。宣言自体は変更しない。
+WITH contacts AS (
+    SELECT d.id, COALESCE(d.birth_month, p.birth_month, make_date(p.birth_year::int,12,1)) AS born,
+           COALESCE(d.last_transaction_at,d.declared_at) AS fallback
+    FROM minor_purchase_declarations d LEFT JOIN profiles p ON p.id=d.minor_id
+    WHERE d.guardian_email IS NOT NULL
+)
+UPDATE minor_purchase_declarations d SET guardian_email=NULL
+FROM contacts c WHERE c.id=d.id AND COALESCE(
+    (c.born + interval '23 years 1 month') AT TIME ZONE 'Asia/Tokyo',
+    c.fallback + interval '5 years'
+) <= sqlc.arg(as_of)::timestamptz;
+
+-- name: ConfirmGuardianPurchase :exec
+-- 同じ決済画面を再利用した場合は、成立時点の最後の宣言だけを通知対象にする。
+UPDATE minor_purchase_declarations SET guardian_purchased_at=now(), guardian_coach_name=sqlc.arg(coach)::text
+WHERE id=(SELECT d.id FROM minor_purchase_declarations d
+          WHERE d.guardian_payment_id=sqlc.arg(payment)::uuid
+          ORDER BY d.declared_at DESC, d.id DESC LIMIT 1);
+
+-- name: GuardianPurchaseByPayment :one
+SELECT id, ref_id, guardian_email::text AS email, guardian_purchased_at, guardian_coach_name, guardian_sent_at, amount_yen
+FROM minor_purchase_declarations WHERE guardian_payment_id=$1 AND guardian_purchased_at IS NOT NULL AND guardian_email IS NOT NULL;
+
+-- name: MarkGuardianPurchaseSent :exec
+UPDATE minor_purchase_declarations SET guardian_sent_at=now() WHERE id=$1;

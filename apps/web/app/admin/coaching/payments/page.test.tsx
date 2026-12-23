@@ -139,3 +139,24 @@ it("見出しは text-2xl、絞り込みは Input、支払い・監査の行は 
   expect(pill.textContent).not.toBe("");
  }
 });
+
+it("依頼IDで保護者を照会し、未送信の場合だけ支払いIDで再送できる", async () => {
+ const contact = { request_id: "req", payment_id: "pay", email: "guardian@example.org", sent: false };
+ mocks.api.mockResolvedValueOnce(data).mockResolvedValueOnce(contact).mockResolvedValueOnce({ ...contact, sent: true });
+ await act(async () => root.render(<Page />));
+ expect(container.textContent).not.toContain(contact.email);
+ const form = container.querySelector("details form")!;
+ const input = form.querySelector("input")!;
+ await act(async () => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "req");
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+ });
+ await act(async () => { form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+ expect(mocks.api).toHaveBeenCalledWith("/v1/admin/coaching/payments/req/guardian", { method: "GET", token: "admin" });
+ expect(container.textContent).toContain(contact.email);
+ const retry = [...container.querySelectorAll("button")].find(b => b.textContent?.includes("再送する"))!;
+ await act(async () => retry.click());
+ expect(mocks.api).toHaveBeenCalledWith("/v1/admin/coaching/payments/pay/guardian", { method: "POST", token: "admin" });
+ expect(container.textContent).toContain("購入通知送信済み");
+ expect(container.textContent).not.toContain("再送する");
+});

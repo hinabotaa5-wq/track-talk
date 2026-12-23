@@ -94,13 +94,13 @@ func checkoutContactEmail(ctx context.Context, payer uuid.UUID) string {
 
 // reviewCheckoutURL は、依頼の支払い画面の URL を返す。まだ使える画面があればそれを、なければ新しく作る。
 // minor は、18歳未満の本人が自分で払う支払いか。支払いの行に印を付け、返金を後から集計できるようにする。
-func (s *Server) reviewCheckoutURL(ctx context.Context, q *db.Queries, rr db.ReviewRequest, method string, code *string, minor bool) (string, error) {
+func (s *Server) reviewCheckoutURL(ctx context.Context, q *db.Queries, rr db.ReviewRequest, method string, code *string, minor bool) (string, uuid.UUID, error) {
 	p, err := q.GetReusableReviewPayment(ctx, db.GetReusableReviewPaymentParams{RequestID: &rr.ID, Method: method})
 	if err == nil {
-		return p.CheckoutUrl, nil
+		return p.CheckoutUrl, p.ID, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return "", err
+		return "", uuid.Nil, err
 	}
 	price := reviewCashPrice(rr)
 	id := uuid.New()
@@ -133,7 +133,7 @@ func (s *Server) reviewCheckoutURL(ctx context.Context, q *db.Queries, rr db.Rev
 	}
 	sess, err := s.stripe.CreateCheckoutSession(ctx, params)
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", errStripe, err)
+		return "", uuid.Nil, fmt.Errorf("%w: %w", errStripe, err)
 	}
 	expires := params.ExpiresAt
 	if sess.ExpiresAt > 0 {
@@ -143,9 +143,9 @@ func (s *Server) reviewCheckoutURL(ctx context.Context, q *db.Queries, rr db.Rev
 		ID: id, RequestID: &rr.ID, PayerID: &rr.RequesterID, Method: method, AmountYen: price,
 		CheckoutSessionID: sess.ID, CheckoutUrl: sess.URL, SessionExpiresAt: expires, Minor: minor, ReferralCode: code,
 	}); err != nil {
-		return "", err
+		return "", uuid.Nil, err
 	}
-	return sess.URL, nil
+	return sess.URL, id, nil
 }
 
 // unpaidReviewRetention は、未払いの依頼を消すまでの時間（queries/review_payment.sql の
@@ -248,7 +248,7 @@ func (s *Server) reviewCheckoutFor(ctx context.Context, rr db.ReviewRequest, p d
 			}
 		}
 	}
-	if err := requirePurchaseNotice(purchaseNoticeRequired(p, time.Now()), decl.GuardianPermission); err != nil {
+	if err := requireReviewDeclaration(ctx, p, true, decl); err != nil {
 		return "", err
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -279,9 +279,6 @@ func (s *Server) reviewCheckoutFor(ctx context.Context, rr db.ReviewRequest, p d
 	if coach == nil {
 		coach = rr.CoachID
 	}
-	if err := recordPurchaseNotice(ctx, q, p, minorPurchase{refType: "review", refID: rr.ID, amount: reviewCashPrice(rr), coachID: coach}, decl); err != nil {
-		return "", err
-	}
 	// 支払いの行もロックを持つ接続で作る。別の接続を待つと、同時に来たときに接続が尽きて止まる。
 	code, err := usableReferralCode(ctx, q, p.ID, referralCode)
 	if err != nil {
@@ -292,8 +289,11 @@ func (s *Server) reviewCheckoutFor(ctx context.Context, rr db.ReviewRequest, p d
 		kind != nil && *kind == "referral_code" && snap != nil {
 		code = snap
 	}
-	url, err := s.reviewCheckoutURL(ctx, q, rr, method, code, false)
+	url, paymentID, err := s.reviewCheckoutURL(ctx, q, rr, method, code, false)
 	if err != nil {
+		return "", err
+	}
+	if err := recordPurchaseNotice(ctx, q, p, minorPurchase{paymentID: &paymentID, refType: "review", refID: rr.ID, amount: reviewCashPrice(rr), coachID: coach}, decl); err != nil {
 		return "", err
 	}
 	return url, tx.Commit(ctx)
@@ -416,6 +416,9 @@ func (s *Server) completeReviewCheckout(ctx context.Context, sess stripe.Checkou
 			return err
 		}
 		started = &rr
+		if err := q.ConfirmGuardianPurchase(ctx, db.ConfirmGuardianPurchaseParams{Payment: pay.ID, Coach: rr.RequestedCoachName}); err != nil {
+			return err
+		}
 		// 紹介の対象はクーポン利用以外の購入（紹介コード割引購入を含む、#2088）。
 		fullPrice := fullPriceReviewPayment(pay, rr)
 		if status == "captured" && !rr.UseTickets && pay.AmountYen == rr.BasePriceYen-rr.CouponDiscountYen {
@@ -441,6 +444,9 @@ func (s *Server) completeReviewCheckout(ctx context.Context, sess stripe.Checkou
 			slog.Error("release unstarted review payment", "payment", pay.ID, "err", err)
 		}
 		return nil
+	}
+	if err := s.deliverGuardianPurchase(ctx, pay.ID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		slog.Error("guardian purchase notice failed", "payment", pay.ID)
 	}
 	s.sendPendingOutbox(ctx, pushOutboxBatch)
 	// 支払いのあとにコーチが決まった依頼は、相談文を訳す（海外コーチのときだけ）。Webhook を待たせないよう裏で行い、失敗はログだけ。

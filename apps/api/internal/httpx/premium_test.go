@@ -58,7 +58,7 @@ func premiumBody(t *testing.T, h http.Handler, tok string, coach uuid.UUID, spec
 		}
 	}
 	return map[string]any{
-		"guardian_permission": true, "plan": "premium", "tier": "coach", "event": "100m",
+		"guardian_email": "parent@example.org", "guardian_permission": true, "plan": "premium", "tier": "coach", "event": "100m",
 		"requested_coach_id": coach, "pb": "10秒98", "goal_time": "10秒80",
 		"method": "card", "videos": videos,
 	}

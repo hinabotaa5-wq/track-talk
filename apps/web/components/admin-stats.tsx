@@ -105,6 +105,8 @@ const targetLabels: Record<string, string> = {
 const reasonLabels: Record<string, string> = {
   spam: "スパム",
   harassment: "嫌がらせ",
+  off_platform_contact: "サービス外での直接連絡・連絡先の聞き出し",
+  child_safety: "未成年に関する安全上の問題",
   misinfo: "誤情報",
   other: "その他",
 };

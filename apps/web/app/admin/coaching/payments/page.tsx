@@ -87,6 +87,7 @@ function PaymentAdmin() {
    <Button type="submit" disabled={pending}>絞り込む</Button>
    <Button type="button" disabled={pending} onClick={() => { const f = { coach: "", refund: "", unapplied: false }; setDraft(f); setFilters(f); setPage(1); }}>条件を解除</Button>
   </form>
+  <GuardianLookup token={token} />
   {data ? <>
    {data.minor_refunds ? <section className="space-y-1 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm" aria-label="未成年の購入の返金">
     <h2 className="font-bold">未成年の購入の返金</h2>
@@ -136,3 +137,33 @@ function PaymentAdmin() {
  </div>;
 }
 export default function Page() { return <CoachingGate><PaymentAdmin /></CoachingGate>; }
+
+function GuardianLookup({ token }: { token: string | null }) {
+ const [id, setId] = useState("");
+ const [contact, setContact] = useState<{ email: string; payment_id: string; request_id: string; sent: boolean } | null>(null);
+ const [error, setError] = useState("");
+ const { pending, acquire, release } = useActionLock();
+ async function lookup(retry = false) {
+  if (!acquire()) return;
+  setError("");
+  try {
+   const key = retry && contact ? contact.payment_id : id.trim();
+   setContact(await apiFetch<NonNullable<typeof contact>>(`/v1/admin/coaching/payments/${encodeURIComponent(key)}/guardian`, { token, method: retry ? "POST" : "GET" }));
+  } catch {
+   setContact(null);
+   setError(retry ? "再送できませんでした。再度照会してください。" : "保護者連絡先が見つからないか、照会できませんでした。");
+  } finally { release(); }
+ }
+ return <details className="space-y-2 rounded-xl border border-white/20 p-3 text-sm" onToggle={e => { if (!e.currentTarget.open) setContact(null); }}>
+  <summary>未成年の購入・保護者連絡先</summary>
+  <form onSubmit={e => { e.preventDefault(); void lookup(); }}>
+   <label>依頼ID または 支払いID<Input required value={id} disabled={pending} onChange={e => { setId(e.target.value); setContact(null); }} /></label>
+   <Button type="submit" disabled={pending}>照会する</Button>
+  </form>
+  {error ? <p role="alert">{error}</p> : null}
+  {contact ? <div className="break-all">
+   <p>依頼ID {contact.request_id}</p><p>保護者 {contact.email}</p>
+   {contact.sent ? <p>購入通知送信済み</p> : <Button disabled={pending} onClick={() => void lookup(true)}>未送信の購入通知を再送する</Button>}
+  </div> : null}
+ </details>;
+}

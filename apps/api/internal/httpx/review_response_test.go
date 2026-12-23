@@ -336,7 +336,18 @@ func TestReviewResponseReportAndProbation(t *testing.T) {
 	}
 	assertReported(false)
 
-	report := map[string]any{"target_type": "review_response", "target_id": id, "reason": "harassment", "detail": ""}
+	for reason, detail := range map[string]string{"invalid": "", "child_safety": strings.Repeat("あ", 501)} {
+		if r := doJSON(t, h, "POST", "/v1/reports", tu, map[string]any{"target_type": "review_response", "target_id": id, "reason": reason, "detail": detail}); r.Code != 422 {
+			t.Fatal(r.Body.String())
+		}
+	}
+	coachNotices := func() int {
+		var n int
+		queryRowArgs(t, "SELECT count(*) FROM notifications WHERE recipient_id=$1", []any{coach}, &n)
+		return n
+	}
+	before := coachNotices()
+	report := map[string]any{"target_type": "review_response", "target_id": id, "reason": "off_platform_contact", "detail": "SNSのDMが届いた"}
 	// 通報できるのは依頼した本人だけ。
 	if rec := doJSON(t, h, http.MethodPost, "/v1/reports", token(t, uuid.New()), report); rec.Code != http.StatusNotFound {
 		t.Fatalf("other report %d", rec.Code)
@@ -355,6 +366,9 @@ func TestReviewResponseReportAndProbation(t *testing.T) {
 	}
 	assertReported(true)
 	rec := doJSON(t, h, http.MethodGet, "/v1/admin/reports", tadmin, nil)
+	if before != coachNotices() || !strings.Contains(rec.Body.String(), "off_platform_contact") || !strings.Contains(rec.Body.String(), "SNSのDMが届いた") {
+		t.Fatal(rec.Body.String())
+	}
 	if !strings.Contains(rec.Body.String(), `"target_type":"review_response"`) || !strings.Contains(rec.Body.String(), "1台目までの8歩") {
 		t.Fatalf("admin reports %s", rec.Body.String())
 	}

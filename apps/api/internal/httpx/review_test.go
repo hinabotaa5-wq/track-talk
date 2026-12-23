@@ -85,11 +85,11 @@ func signedCoachingVideo(t *testing.T, h http.Handler, tok string) string {
 func reviewBodyFor(t *testing.T, h http.Handler, tok string) map[string]any {
 	t.Helper()
 	return map[string]any{
-		"guardian_permission": true,
-		"tier":                "coach",
-		"event":               "100m",
-		"focus":               []string{"rhythm", "start", "start"},
-		"video_public_id":     signedCoachingVideo(t, h, tok),
+		"guardian_email": "parent@example.org", "guardian_permission": true,
+		"tier":            "coach",
+		"event":           "100m",
+		"focus":           []string{"rhythm", "start", "start"},
+		"video_public_id": signedCoachingVideo(t, h, tok),
 		// 動画の中でどの選手か（必須・本体 #1175）。
 		"subject_description": "3レーン、青いユニフォーム",
 	}

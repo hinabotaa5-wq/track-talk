@@ -310,7 +310,7 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 		writeCheckoutError(w, err)
 		return
 	}
-	if err := requirePurchaseNotice(payments && purchaseNoticeRequired(p, time.Now()), req.GuardianPermission); err != nil {
+	if err := requireReviewDeclaration(r.Context(), p, payments, req.minorDeclarationReq); err != nil {
 		writeCheckoutError(w, err)
 		return
 	}

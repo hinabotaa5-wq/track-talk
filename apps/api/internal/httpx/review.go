@@ -575,7 +575,7 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 購入前チェックは、未成年（の可能性がある人）の支払いだけで求める（本体 #1045）。
-	if err := requirePurchaseNotice(payments && purchaseNoticeRequired(p, time.Now()), req.GuardianPermission); err != nil {
+	if err := requireReviewDeclaration(r.Context(), p, payments, req.minorDeclarationReq); err != nil {
 		writeCheckoutError(w, err)
 		return
 	}

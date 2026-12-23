@@ -43,6 +43,8 @@ const chip = (on: boolean) =>
 // 返答が届いたあとの操作: 7日後の「役に立ちましたか」、通報。（星評価は廃止）
 function ResponseActions({ request, token, onChange }: { request: ReviewRequest; token: string | null; onChange: (r: ReviewRequest) => void }) {
   const [error, setError] = useState("");
+  const [reason, setReason] = useState("other");
+  const [detail, setDetail] = useState("");
   const [reported, setReported] = useState(request.response_reported ?? false);
   const { pending, acquire, release } = useActionLock();
   const confirmDialog = useConfirm();
@@ -70,7 +72,7 @@ function ResponseActions({ request, token, onChange }: { request: ReviewRequest;
       await apiFetch("/v1/reports", {
         method: "POST",
         token,
-        body: JSON.stringify({ target_type: "review_response", target_id: request.id, reason: "other", detail: "" }),
+        body: JSON.stringify({ target_type: "review_response", target_id: request.id, reason, detail: detail.trim() }),
       });
       setReported(true);
     } catch (err) {
@@ -100,7 +102,19 @@ function ResponseActions({ request, token, onChange }: { request: ReviewRequest;
       {reported ? (
         <p className="text-xs text-slate-300">{L("通報しました。運営が確認します。")}</p>
       ) : (
-        <button type="button" onClick={() => void report()} disabled={pending} className="text-xs text-slate-300 underline">{L("この返答を通報する")}</button>
+        <fieldset className="space-y-3 text-sm" disabled={pending}>
+          <label className="block">{L("通報理由")}
+            <select className="mt-1 block w-full rounded-lg bg-slate-900 p-2" value={reason} onChange={e => setReason(e.target.value)}>
+              <option value="off_platform_contact">{L("サービス外での直接連絡・連絡先の聞き出し")}</option>
+              <option value="child_safety">{L("未成年に関する安全上の問題")}</option>
+              <option value="other">{L("その他")}</option>
+            </select>
+          </label>
+          <label className="block">{L("詳細（任意・500文字以内）")}
+            <textarea rows={3} maxLength={500} className="mt-1 block w-full rounded-lg bg-slate-900 p-2" value={detail} onChange={e => setDetail(e.target.value)} />
+          </label>
+          <button type="button" onClick={() => void report()} className="min-h-11 text-blue-300 underline">{L("この返答を通報する")}</button>
+        </fieldset>
       )}
     </div>
   );
@@ -124,11 +138,11 @@ const paidPolls = 10;
 // 開き直しでは紹介コードを受け付けない（#2151）。申込み時に紹介コード割引が付いた依頼は、申込み時の金額のまま支払う。
 // 未成年（の可能性がある人）は、開き直すときも購入のたびの宣言にチェックが要る（本体 #1045）。
 function PayAgain({ request, token }: { request: ReviewRequest; token: string | null }) {
-  const { profile } = useAuth();
+  const { profile, session } = useAuth();
   const needsDeclaration = purchaseNoticeShown(profile);
   const [error, setError] = useState("");
-  const declaration = useMinorDeclaration();
-  const declared = declaration.checked;
+  const declaration = useMinorDeclaration(session?.user?.email);
+  const declared = declaration.checked && !declaration.guardian.emailError;
   const { pending, acquire, release } = useActionLock();
 
   async function pay(method: ReviewPayMethod) {
@@ -142,7 +156,7 @@ function PayAgain({ request, token }: { request: ReviewRequest; token: string | 
       const d = await apiFetch<ReviewRequest>(`/v1/coaching/requests/${request.id}/checkout`, {
         method: "POST",
         token,
-        body: JSON.stringify({ method, ...declaration.body(needsDeclaration) }),
+        body: JSON.stringify({ method, ...declaration.reviewBody(needsDeclaration) }),
       });
       if (d.checkout_url) window.location.assign(d.checkout_url);
     } catch (err) {
@@ -154,7 +168,7 @@ function PayAgain({ request, token }: { request: ReviewRequest; token: string | 
   return (
     <section className="space-y-2">
       <p className="text-sm text-slate-200">{L("2時間たってもお支払いがなければ、この依頼は消えます。")}</p>
-      {needsDeclaration ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}
+      {needsDeclaration ? <MinorPurchaseDeclaration guardian={declaration.guardian} checked={declaration.checked} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}
       {availableReviewPayMethods.map((m) => (
         <button
           key={m}
@@ -339,6 +353,10 @@ function ReviewRequestView() {
           <ReviewOrderSummary request={request} />
         </div>
       </div>
+      <aside className="space-y-1 rounded-xl border border-white/20 p-3 text-sm leading-6">
+        <p>{L("コーチからサービス外（SNSのDMなど）で直接連絡が来たり、連絡先を聞かれたりしたら、応じずに運営へお知らせください。")}</p>
+        <Link className="text-blue-300 underline" href="/contact#child-safety">{L("運営に通報・相談する")}</Link>
+      </aside>
       {/* 紹介の案内は支払いの済んだ申込みに出す（#2088：クーポン利用・紹介コード割引購入でも出す。#2095 と同じ最終形）。
           状態と注文内容の下に置き、依頼そのものの情報を先に読めるようにする（点検 L4）。 */}
       {completedPayment ? <LoadedReferralCard token={token} variant="compact" /> : null}

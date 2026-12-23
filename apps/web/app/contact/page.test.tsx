@@ -84,3 +84,15 @@ describe("contact page rights infringement claims", () => {
     }
   });
 });
+
+it("日英でログイン不要の児童安全窓口と証拠の注意を示す", () => {
+  const ja = renderToString(<ContactView />);
+  for (const text of ["児童安全", "110番", "189", "保存・転送しない", "削除せず保管", encodeURIComponent("児童安全")]) expect(ja).toContain(text);
+  installEnglish(en);
+  setActiveLocale("en");
+  try {
+    const html = renderToString(<ContactView />);
+    for (const text of ["Child%20safety", "emergency services", "child protection", "Do not save or forward", "Keep other evidence", "without an account"]) expect(html).toContain(text);
+    expect(html).not.toMatch(/[ぁ-んァ-ン一-龯]/);
+  } finally { setActiveLocale("ja"); }
+});

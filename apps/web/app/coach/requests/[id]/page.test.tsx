@@ -1546,3 +1546,10 @@ it("allows answering after a masked request is released", async () => {
   expect(container.textContent).toContain("依頼の記入内容は運営により削除されました");
   expect(container.querySelector("textarea")).not.toBeNull();
 });
+
+it.each([true, false])("選手の依頼で未成年表示を切り替える (%s)", async (minor) => {
+  apiFetch.mockImplementation(async (path: string) => path.includes("/consultations") ? emptyRoom : { ...responded, status: "returned", athlete_minor: minor });
+  await renderPage();
+  expect(container.textContent?.includes("選手（未成年）")).toBe(minor);
+  expect(container.textContent).not.toContain("選手（成人）");
+});
