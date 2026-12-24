@@ -281,6 +281,18 @@ func requiredSubjectDescription(fields map[string]string, key string, value *str
 	return &v
 }
 
+// Only fixed campaign categories may reach storage. Never use referral codes or arbitrary URL data.
+func purchaseSource(r *http.Request) string {
+	values := r.Header.Values("X-TrackTalk-Source")
+	if len(values) == 1 {
+		switch values[0] {
+		case "ad", "dm", "share":
+			return values[0]
+		}
+	}
+	return ""
+}
+
 type reviewRequestReq struct {
 	Tier  string `json:"tier"`
 	Event string `json:"event"`
@@ -712,6 +724,12 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 	if useCoupon {
 		if err := reserveReviewCoupon(r.Context(), q, p.ID, req.CouponID, rr); err != nil {
 			writeCheckoutError(w, err)
+			return
+		}
+	}
+	if payments {
+		if err := q.RecordReviewSource(r.Context(), rr.ID, purchaseSource(r)); err != nil {
+			MapDBError(w, err)
 			return
 		}
 	}

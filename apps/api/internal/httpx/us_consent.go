@@ -47,7 +47,7 @@ const (
 	// us-terms-2026-12-23: 本体 #2285（プレミアムを動画単位に変更）。
 	// us-terms-2026-12-23b／us-privacy-2026-12-23／chdpp-2026-12-23: 本体 #2316（法務点検の確定範囲）。
 	usTermsVersion         = "us-terms-2026-12-23b"
-	usPrivacyVersion       = "us-privacy-2026-12-23"
+	usPrivacyVersion       = "us-privacy-2026-12-24"
 	usCHDPPVersion         = "chdpp-2026-12-23"
 	usCoachAddendumVersion = "coach-addendum-2026-12-23"
 	// coachTermsVersion は海外コーチ向け Terms of Engagement の版

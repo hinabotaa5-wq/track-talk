@@ -480,6 +480,12 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 			return
 		}
 	}
+	if payments {
+		if err := q.RecordReviewSource(r.Context(), rr.ID, purchaseSource(r)); err != nil {
+			MapDBError(w, err)
+			return
+		}
+	}
 	if !payments {
 		rr, err = s.assignReview(r.Context(), q, rr)
 		if err != nil {

@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { PurchaseSourceEntry } from "./purchase-source-entry";
 import { CoachingGate } from "@/components/coaching-gate";
 import { coachingEnabled } from "@/lib/features";
 import { publicPreview } from "./public-preview";
@@ -15,6 +17,7 @@ export async function coachingScreen(locale: Locale) {
   const preview = coachingEnabled ? await publicPreview(locale) : null;
   return (
     <>
+      {coachingEnabled && <Suspense fallback={null}><PurchaseSourceEntry /></Suspense>}
       <CoachingGate announceVideoReviewStart open={coachingEnabled}>
         <CoachingBody preview={preview ? <>{preview}<CoachingFaq english={locale === "en"} /></> : null}>
           {coachingEnabled ? <CoachingFaq /> : null}

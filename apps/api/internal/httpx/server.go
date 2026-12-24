@@ -172,7 +172,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   cfg.CORSOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "Range"},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "Range", "X-TrackTalk-Source"},
 		ExposedHeaders:   []string{"Content-Disposition", "Content-Range", "Accept-Ranges"},
 		AllowCredentials: false,
 		MaxAge:           300,

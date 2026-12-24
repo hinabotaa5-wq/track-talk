@@ -174,7 +174,7 @@ it("US文書4点すべてに英語版が正式・優先する条項があり版�
   }
   expect(usLegalVersions).toEqual({
     terms: "us-terms-2026-12-23b",
-    privacy: "us-privacy-2026-12-23",
+    privacy: "us-privacy-2026-12-24",
     consumerHealthData: "chdpp-2026-12-23",
     coachAddendum: "coach-addendum-2026-12-23",
   });
@@ -249,7 +249,7 @@ it("#2103: 米国版§2に助言実施の自己責任があり、§15に効力�
   expect(html).toContain("take effect on January 18, 2027 (Japan time)");
   expect(usLegalVersions.terms).toBe("us-terms-2026-12-23b");
   // 法務点検（#2316）で本文を変えたため、米国向けの4文書はすべて版を上げた。
-  expect(usLegalVersions.privacy).toBe("us-privacy-2026-12-23");
+  expect(usLegalVersions.privacy).toBe("us-privacy-2026-12-24");
   expect(usLegalVersions.consumerHealthData).toBe("chdpp-2026-12-23");
   expect(usLegalVersions.coachAddendum).toBe("coach-addendum-2026-12-23");
 });

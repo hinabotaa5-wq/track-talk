@@ -201,7 +201,7 @@ func TestWithdrawKeepsSettledReviewPayment(t *testing.T) {
 	_, tu := demoRequester(t, h, tadmin)
 	confirm := map[string]string{"confirm": "退会する"}
 
-	id := paidReview(t, h, tu, "paypay", "pi_paypay_withdraw")
+	id := paidReview(t, withSource(h, "dm"), tu, "paypay", "pi_paypay_withdraw")
 	if rec := doJSON(t, h, http.MethodDelete, "/v1/me", tu, confirm); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "review_in_progress") {
 		t.Fatalf("withdraw before return %d %s", rec.Code, rec.Body.String())
 	}
@@ -217,6 +217,7 @@ func TestWithdrawKeepsSettledReviewPayment(t *testing.T) {
 	if refunds := f.refundList(); len(refunds) != 0 {
 		t.Fatalf("settled payment refunded %v", refunds)
 	}
+	assertPurchaseSource(t, "SELECT s.source FROM purchase_sources s JOIN review_payments p ON p.id=s.payment_id WHERE p.payment_intent_id=$1 AND p.payer_id IS NULL", "pi_paypay_withdraw", "dm")
 }
 
 // 1本の依頼に二重の支払いがあったら、返却のあとでも最初の1本だけを確定し、残りは取り消す。

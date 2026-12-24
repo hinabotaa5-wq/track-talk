@@ -145,6 +145,9 @@ func (s *Server) reviewCheckoutURL(ctx context.Context, q *db.Queries, rr db.Rev
 	}); err != nil {
 		return "", uuid.Nil, err
 	}
+	if err := q.RecordPaymentSource(ctx, rr.ID, id); err != nil {
+		return "", uuid.Nil, err
+	}
 	return sess.URL, id, nil
 }
 
