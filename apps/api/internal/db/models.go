@@ -1522,6 +1522,20 @@ type GuardianNotice struct {
 	PaymentIntentID *string    `json:"payment_intent_id"`
 }
 
+type HealthDetection struct {
+	ID          uuid.UUID  `json:"id"`
+	RequestID   uuid.UUID  `json:"request_id"`
+	Kind        string     `json:"kind"`
+	Source      string     `json:"source"`
+	Fields      []string   `json:"fields"`
+	Level       string     `json:"level"`
+	RedCount    int32      `json:"red_count"`
+	YellowCount int32      `json:"yellow_count"`
+	DetectedAt  time.Time  `json:"detected_at"`
+	CheckedAt   *time.Time `json:"checked_at"`
+	CheckedBy   *uuid.UUID `json:"checked_by"`
+}
+
 type HealthReviewItem struct {
 	ID               uuid.UUID  `json:"id"`
 	SourceKind       string     `json:"source_kind"`

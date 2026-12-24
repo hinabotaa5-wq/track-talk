@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/hinata/track-talk/apps/api/internal/db"
@@ -71,10 +72,18 @@ func (s *Server) submitClarification(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	// 健康情報の検知は記録と運営への通知だけ。補足は書き換えない。
+	detection, err := recordHealthDetection(r.Context(), q, rr.ID, healthDetectionAnswer, healthDetectionClarification,
+		detectHealthFields(map[string]*string{"clarification": &text}), time.Now())
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		MapDBError(w, err)
 		return
 	}
+	s.notifyHealthDetection(r.Context(), detection)
 	s.notifyReview(r.Context(), rr.RequesterID, rr.ID, "review_clarified", push.Message{
 		Title: "添削の補足が届きました",
 		Body:  "確認質問へのコーチの補足を見てみましょう",

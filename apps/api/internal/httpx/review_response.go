@@ -445,6 +445,13 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 		}
 		responseItems = append(responseItems, db.ReviewResponseItem{RequestID: rr.ID, Position: item.Position, Title: title, Body: item.Body})
 	}
+	// 健康情報の検知は記録と運営への通知だけ。回答は書き換えず、返却も止めない（表示停止は運営が判断する）。
+	detection, err := recordHealthDetection(r.Context(), q, rr.ID, healthDetectionAnswer, healthDetectionStandardResponse,
+		detectStandardResponseHealth(good, drill, hitokoto, cue, success, nextVideo, fixes, offerBodies), time.Now())
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
 	// 確保していたクーポンを使用済にする（本体 #1031）。支払いが0円の依頼の報酬もここで記録する。
 	returnedAt := *rr.ReturnedAt
 	if err := s.markUSDOrderProvidedQ(r.Context(), q, rr.ID, returnedAt, p.ID); err != nil {
@@ -464,6 +471,7 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	s.notifyHealthDetection(r.Context(), detection)
 	// 返却したので、仮押さえしていた代金を確定する。
 	s.captureReturnedReview(r.Context(), rr.ID)
 	// 同じコーチの過去の回答とよく似ていないかを記録する（#2185、記録だけで返却には影響しない）。

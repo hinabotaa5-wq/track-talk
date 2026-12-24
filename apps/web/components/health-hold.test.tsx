@@ -22,7 +22,7 @@ it("checks a request without rendering text and confirms irreversible masking", 
     await act(async () => button.click());
   };
   try {
-    api.mockResolvedValueOnce({ items: [] }).mockResolvedValueOnce(state).mockResolvedValueOnce(held)
+    api.mockResolvedValueOnce({ items: [], unchecked: 0 }).mockResolvedValueOnce({ items: [], unchecked: 0 }).mockResolvedValueOnce(state).mockResolvedValueOnce(held)
       .mockResolvedValueOnce({ ...held, masked: true }).mockResolvedValueOnce({ ...state, masked: true });
     await act(async () => root.render(<HealthReviewAdmin token="admin" />));
     const input = box.querySelector("input")!;
@@ -39,12 +39,12 @@ it("checks a request without rendering text and confirms irreversible masking", 
     await click("マスキングする");
     expect(confirm.mock.calls[0][0].body).toContain(id);
     expect(confirm.mock.calls[0][0].body).toContain("元に戻せません");
-    expect(api).toHaveBeenCalledTimes(3);
+    expect(api).toHaveBeenCalledTimes(4);
     await click("マスキングする");
     expect(box.textContent).toContain("マスキング済み");
     await click("表示停止を解除");
     expect(box.textContent).toContain("表示停止なし");
-    expect(api.mock.calls.slice(2).map(([, opts]) => JSON.parse(opts.body).action)).toEqual(["hold", "mask", "release"]);
+    expect(api.mock.calls.slice(3).map(([, opts]) => JSON.parse(opts.body).action)).toEqual(["hold", "mask", "release"]);
     api.mockRejectedValueOnce(new Error());
     await click("状態を取得");
     expect(box.querySelector('[role="alert"]')).toBeTruthy();
