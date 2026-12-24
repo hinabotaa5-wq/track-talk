@@ -193,6 +193,10 @@ func writeCheckoutError(w http.ResponseWriter, err error) {
 	if writeTicketRuleError(w, err) {
 		return
 	}
+	if errors.Is(err, errConsultationReviewHeld) {
+		Error(w, http.StatusConflict, "conflict", heldConsultationReason)
+		return
+	}
 	if errors.Is(err, errReviewCoachNotAccepting) {
 		Error(w, http.StatusConflict, "coach_not_accepting", "このコーチは現在お申し込みを受け付けていません。別のコーチを選んでください")
 		return
