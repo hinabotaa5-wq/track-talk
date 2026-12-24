@@ -1136,6 +1136,61 @@ it("#2287: プレミアムの合計表示と上限超過警告、直すと赤字
   expect(form.textContent).not.toContain("「レース全体」は2000文字以内で入力してください");
 });
 
+// #2392（本体 #2287）：プレミアム動画単位（版2）の下限エラーも、直したら入力中に消える。
+it("#2392: プレミアム動画単位の下限エラーを直すと再送信なしで消える", async () => {
+  const sent: unknown[] = [];
+  const req = { ...premiumRequest, answer_min_length_version: 2 };
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") sent.push(JSON.parse(options.body ?? "{}"));
+    return req;
+  });
+  await renderPage();
+  const form = container.querySelector('[data-testid="premium-response-form"]') as HTMLFormElement;
+  const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  await fillTextarea(areas[0], "あ".repeat(99));
+  await fillTextarea(areas[1], "い".repeat(100));
+  await act(async () => submitButton("回答を送る").click());
+  expect(form.textContent).toContain("この動画は100文字以上で入力してください");
+  expect(sent).toEqual([]);
+  await fillTextarea(areas[0], "あ".repeat(100));
+  expect(form.textContent).not.toContain("この動画は100文字以上で入力してください");
+  expect(sent).toEqual([]);
+});
+
+it("#2392: 英語表示でもプレミアム動画単位の下限エラーを直すと再送信なしで消える", async () => {
+  const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
+  const { en } = await import("@/lib/i18n-en");
+  installEnglish(en);
+  setActiveLocale("en");
+  localeState.value = "en";
+  const words = (n: number) => "word ".repeat(n).trim();
+  try {
+    const sent: unknown[] = [];
+    const req = { ...premiumRequest, answer_min_length_version: 2 };
+    apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+      if (!options?.method && path.includes("/consultations")) return emptyRoom;
+      if (options?.method === "POST") sent.push(JSON.parse(options.body ?? "{}"));
+      return req;
+    });
+    await renderPage();
+    const form = container.querySelector('[data-testid="premium-response-form"]') as HTMLFormElement;
+    const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+    await fillTextarea(areas[0], words(49));
+    await fillTextarea(areas[1], words(50));
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(form.textContent).toContain("Enter this video's response in at least 50 words.");
+    expect(sent).toEqual([]);
+    await fillTextarea(areas[0], words(50));
+    expect(form.textContent).not.toContain("Enter this video's response in at least 50 words.");
+    expect(sent).toEqual([]);
+  } finally {
+    setActiveLocale("ja");
+  }
+});
+
 // 本体 #2287：連絡先など長さ以外の赤字エラーは、長さを直しても消さない。
 it("#2287: 連絡先の赤字エラーは入力で消えない", async () => {
   apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
