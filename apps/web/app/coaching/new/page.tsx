@@ -99,7 +99,7 @@ function athleteInfoPlaceholder(key: ReviewAthleteInfoKey): string {
     // 小数キーボードで入力できる例にそろえ、単位はラベルに示す。
     case "pb": return L("例：11.20");
     case "goal_time": return L("例：10.90");
-    case "wind_speed": return L("例：-1.2（向かい風はマイナス）");
+    case "wind_speed": return L("例：-1.2");
   }
 }
 
@@ -769,10 +769,10 @@ function StandardRequestPage() {
 
           {/* 選手情報（任意・本体 #1013 補足）。コーチが回答の型に沿って答えやすくするため。 */}
           <fieldset className="space-y-3 text-sm">
-            <legend className="font-semibold">{L("選手情報（任意）")}</legend>
+            <legend className="font-semibold">{L("選手情報")}</legend>
             {reviewAthleteInfoKeys.map((key) => (
               <label key={key} className="block space-y-1">
-                <span className="block text-xs font-semibold text-slate-300">{reviewAthleteInfoLabel(key)}{key === "pb" || key === "goal_time" ? L("（秒）") : key === "wind_speed" ? L("（m/s）") : null}</span>
+                <span className="block text-xs font-semibold text-slate-300">{reviewAthleteInfoLabel(key)}</span>
                 {reviewAthleteInfoMultilineKeys.includes(key) ? (
                   <>
                     <Textarea

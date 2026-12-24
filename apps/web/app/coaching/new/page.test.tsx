@@ -440,7 +440,7 @@ it.each([["?coach=c1", "c1"], ["", "c9"]])("T1: 内容確認の案内文を相�
   expect(notice?.getAttribute("role")).toBeNull();
   expect(notice?.className).not.toMatch(/red|amber/);
   const form = container.querySelector("form")!;
-  const info = [...form.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報（任意）")!;
+  const info = [...form.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報")!;
   expectAfter(notice, form.querySelector("#review-question"));
   expectAfter(notice, info);
   expect(notice!.closest("div")!.contains(form.querySelector("#review-question"))).toBe(true);
@@ -1144,7 +1144,7 @@ it("T10: 入力フォームは担当コーチ名→種目→動画→動画の�
   expectAfter(eventFieldset, coachName);
   const video = form.querySelector('input[type="file"]')?.closest("label");
   const question = form.querySelector("#review-question");
-  const athleteInfo = [...form.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報（任意）")!;
+  const athleteInfo = [...form.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報")!;
   // 「動画の中でどの選手か」（必須・本体 #1175）は動画の直後・相談内容の前で、「選手情報（任意）」の外に置く。
   const subject = form.querySelector('input[name="subject_description"]');
   expect(athleteInfo.contains(subject)).toBe(false);
@@ -1338,9 +1338,9 @@ it.each([true, false])("B4: 選手情報の任意4欄を確認画面と送信内
   });
   await render();
   const form = container.querySelector("form")!;
-  const info = [...form.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報（任意）")!;
+  const info = [...form.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報")!;
   // 「意識していること」は最後尾。補助文は表示しない（運営者決定 2026-12-15）。
-  expect([...info.querySelectorAll("label > span")].map((s) => s.textContent)).toEqual(["自己ベスト（秒）", "風速（m/s）", "目標タイム（秒）", "意識していること"]);
+  expect([...info.querySelectorAll("label > span")].map((s) => s.textContent)).toEqual(["自己ベスト", "風速", "目標タイム", "意識していること"]);
   expect(info.textContent).not.toContain("いま意識して取り組んでいること");
   expect(info.textContent).not.toContain("PB");
   expect(info.textContent).not.toContain("コンディション");
@@ -1355,7 +1355,7 @@ it.each([true, false])("B4: 選手情報の任意4欄を確認画面と送信内
   expect(inputs[0].getAttribute("placeholder")).toBe("例：11.20");
   // 本体 #2282：自己ベスト・目標タイムは小数キーボード、風速はマイナスが要るので通常キーボード。
   expect(inputs.map((i) => i.getAttribute("inputmode"))).toEqual(["decimal", null, "decimal", null]);
-  expect(inputs[1].getAttribute("placeholder")).toBe("例：-1.2（向かい風はマイナス）");
+  expect(inputs[1].getAttribute("placeholder")).toBe("例：-1.2");
   expect(inputs[3].getAttribute("placeholder")).toBe("例：接地で地面を押すこと");
   const setValue = async (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
     await act(async () => {
