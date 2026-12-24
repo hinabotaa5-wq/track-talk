@@ -59,6 +59,10 @@ func TestCheckoutChargesConfirmedTotalWithoutRecalculation(t *testing.T) {
 			t.Fatalf("bank transfer must not be allowed: %v", p.PaymentMethodTypes)
 		}
 	}
+	// Apple Pay・Google Pay は "card" のウォレットとして出るので、"card" だけを指定する（本体 #2429）。
+	if len(p.PaymentMethodTypes) != 1 || p.PaymentMethodTypes[0] != "card" {
+		t.Fatalf("payment method types = %v, want [card]", p.PaymentMethodTypes)
+	}
 	// 内訳が A=P-C+T を満たさない見積りは Session を作らない。
 	bad := kyQuote()
 	bad.TotalCents++
