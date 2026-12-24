@@ -521,10 +521,12 @@ function CoachesAdmin({ token, onReviewed }: { token: string | null; onReviewed?
                 {" "}<Link href="/admin/coaching/prices" className="text-blue-300 underline">{L("価格申請の一覧へ")}</Link>
               </p>
             ) : null}
-            <CoachCountryForm key={a.country_code} application={a} onSubmit={(code) => setCountry(a, code)} />
-            <CoachNameKanaForm key={`kana-${a.name_kana ?? ""}`} application={a} onSubmit={(kana) => setNameKana(a, kana)} />
-            <CoachBestRecordDisplayForm key={a.best_record_display ?? "best_record"} application={a} onSubmit={(mode) => setBestRecordDisplay(a, mode)} />
-            <CoachFeaturedForm key={`${a.is_featured ?? false}-${a.featured_order ?? ""}`} application={a} onSubmit={(isFeatured, order) => setFeatured(a, isFeatured, order)} />
+            {/* キーは項目名＋profile_id＋値にする。値だけだと、証拠リンク未設定（空文字）と
+                写真なし（空文字）のように兄弟フォーム同士でキーが衝突し、再描画で欄が増殖する。 */}
+            <CoachCountryForm key={`country-${a.profile_id}-${a.country_code ?? ""}`} application={a} onSubmit={(code) => setCountry(a, code)} />
+            <CoachNameKanaForm key={`kana-${a.profile_id}-${a.name_kana ?? ""}`} application={a} onSubmit={(kana) => setNameKana(a, kana)} />
+            <CoachBestRecordDisplayForm key={`best-record-${a.profile_id}-${a.best_record_display ?? "best_record"}`} application={a} onSubmit={(mode) => setBestRecordDisplay(a, mode)} />
+            <CoachFeaturedForm key={`featured-${a.profile_id}-${a.is_featured ?? false}-${a.featured_order ?? ""}`} application={a} onSubmit={(isFeatured, order) => setFeatured(a, isFeatured, order)} />
             {a.status === "approved" ? (
               <p className="text-xs text-slate-200">
                 受付: {(a.accepting ?? a.on_duty) ? "受付中" : "受付停止中"}
@@ -532,8 +534,8 @@ function CoachesAdmin({ token, onReviewed }: { token: string | null; onReviewed?
                 {a.is_test ? "／テスト用（公開一覧に出ない・運営だけ申込み可）" : ""}
               </p>
             ) : null}
-            <CoachProofForm key={a.proof_url ?? ""} application={a} onSubmit={(url) => setProof(a, url)} />
-            <CoachGalleryAdminForm key={(a.profile_photo_public_ids ?? []).join(",")} application={a} token={token} onSubmit={(ids) => setPhotos(a, ids)} />
+            <CoachProofForm key={`proof-${a.profile_id}-${a.proof_url ?? ""}`} application={a} onSubmit={(url) => setProof(a, url)} />
+            <CoachGalleryAdminForm key={`gallery-${a.profile_id}-${(a.profile_photo_public_ids ?? []).join(",")}`} application={a} token={token} onSubmit={(ids) => setPhotos(a, ids)} />
             {a.status === "approved" ? (
               <p className="text-xs text-slate-200">
                 受け取り口座: {payoutAccountStatusLabels[payoutAccountStatus(a)]}

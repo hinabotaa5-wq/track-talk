@@ -793,6 +793,12 @@ async function openApprovedCoaches(coaches: ReturnType<typeof galleryCoach>[], o
       const c = coaches.find((x) => x.profile_id === id)!;
       return Promise.resolve({ application: { ...c, profile_photo_public_ids: body.photo_public_ids, profile_photo_urls: body.photo_public_ids.map(galleryURL) } });
     }
+    if (path.endsWith("/proof") && init?.method === "POST") {
+      const body = JSON.parse(init.body ?? "{}") as { proof_url: string };
+      const id = path.split("/").at(-2)!;
+      const c = coaches.find((x) => x.profile_id === id)!;
+      return Promise.resolve({ application: { ...c, proof_url: body.proof_url, proof_image_url: "" } });
+    }
     return Promise.resolve(
       path.startsWith("/v1/admin/coach-applications")
         ? { applications: path.includes("status=approved") ? coaches : [], meta: { page: 1, per_page: 50, total: coaches.length } }
@@ -828,6 +834,30 @@ it("W1: コーチ行に写真フォームが出て、現在の写真をサムネ
   expect(galleryState(without)).toBe("写真: 写真なし");
   expect(without.querySelectorAll("img")).toHaveLength(0);
   expect(without.querySelector('input[type="file"]')?.getAttribute("accept")).toBe("image/jpeg,image/png,image/webp,image/heic,image/heif");
+});
+
+// 証拠リンク未設定・写真なしのコーチは、証拠欄と写真欄のキーがどちらも空文字になり、
+// 一覧の再描画を繰り返すと証拠欄だけが増殖していた（本番で20個）。再描画後も各欄は1個だけにする。
+it("証拠リンク未設定・写真なしでも、状態切替と再描画を繰り返して証拠欄が増えない", async () => {
+  await openApprovedCoaches([galleryCoach("coach-2", [])]);
+  const proofForms = () => container.querySelectorAll('[data-testid="coach-proof-form"]');
+  expect(proofForms()).toHaveLength(1);
+  expect(galleryForms()).toHaveLength(1);
+
+  const statusButton = (label: string) =>
+    Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes(label))!;
+  for (let i = 0; i < 5; i++) {
+    const save = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "証拠を保存")!;
+    await act(async () => { save.click(); });
+    await act(async () => {});
+    expect(proofForms()).toHaveLength(1);
+    await act(async () => { statusButton("審査中").click(); });
+    await act(async () => {});
+    await act(async () => { statusButton("承認済み").click(); });
+    await act(async () => {});
+    expect(proofForms()).toHaveLength(1);
+    expect(galleryForms()).toHaveLength(1);
+  }
 });
 
 it("W2: ファイルを選ぶと上げ、保存で ids を送り、「写真を設定しました」と出て行が応答の値で更新される", async () => {
