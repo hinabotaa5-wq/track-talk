@@ -588,8 +588,8 @@ func (s *Server) openUSDCheckout(ctx context.Context, orderID string, owner uuid
 			Name: usdCheckoutName(plan, params.Locale), SuccessURL: page, CancelURL: page,
 			Reference: orderID, Metadata: withCoachMetadata(map[string]string{"kind": usdCheckoutKind, "order_id": orderID}, &o.CoachID, row.PriceCents),
 			ExpiresAt: row.StripeExpiresAt, IdempotencyKey: "us-checkout-" + orderID,
-			// Stripe exposes Apple Pay and Google Pay as card wallets.
-			PaymentMethodTypes: []string{"card"},
+			// Stripe exposes Apple Pay and Google Pay as card wallets（usdcheckout が "card" だけを返す）。
+			PaymentMethodTypes: params.PaymentMethodTypes,
 			USD: &stripe.USDCheckoutParams{AmountCents: params.AmountCents, Locale: params.Locale,
 				RequestThreeDSecure: params.RequestThreeDSecure, Customer: customer.ID},
 		})

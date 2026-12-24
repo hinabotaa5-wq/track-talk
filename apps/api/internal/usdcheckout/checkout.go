@@ -176,7 +176,8 @@ type CheckoutParams struct {
 	AutomaticTax bool
 	// RequestThreeDSecure は常に "any"（CM-12）。
 	RequestThreeDSecure string
-	// PaymentMethodTypes はカード・Apple Pay・Google Pay のみ。
+	// PaymentMethodTypes は "card" だけ。Apple Pay・Google Pay は Stripe 上カードのウォレットとして
+	// "card" 指定で出るため、"apple_pay"・"google_pay" を並べて書かない（本体 #2429）。
 	// 銀行振込は返金経路が確定するまで許さない（§10）。
 	PaymentMethodTypes []string
 	// OrderID は冪等キーと Webhook 突合に使う注文 ID。
@@ -200,7 +201,7 @@ func BuildCheckoutParams(orderID string, q Quote, g Gate, displayLang string) (C
 		AmountCents:         q.TotalCents,
 		AutomaticTax:        false,
 		RequestThreeDSecure: "any",
-		PaymentMethodTypes:  []string{"card", "apple_pay", "google_pay"},
+		PaymentMethodTypes:  []string{"card"},
 		OrderID:             orderID,
 	}, nil
 }
