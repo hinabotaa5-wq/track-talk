@@ -326,6 +326,9 @@ func purgeAccount(ctx context.Context, q *db.Queries, userID uuid.UUID) error {
 		// （coach_id は SET NULL）ので、依頼の CASCADE に任せると読む人のいない本文が無期限に残る。
 		// 行は残す（選手側の「感想を送りました」表示と1添削1件の制限のため）。
 		q.ClearWithdrawnCoachFeedbackBodies,
+		// 報酬・送金の行は税務のため退会後も残る（coach_id だけ外れる）。誰の分か辿れるよう、コーチ行が消える前に
+		// 元のコーチの ID と表示名・登録国を写す（本体 #2406。ID はトリガーでも残る）。
+		q.RememberWithdrawnCoachPayoutIdentity,
 		q.DeleteCoachingContractsForCoach,
 		// コーチ行は profiles への ON DELETE CASCADE でも消えるが、CASCADE 任せにせず
 		// DeleteProfile の直前で明示的に消す（退会したコーチが一覧に残らないようにする）。

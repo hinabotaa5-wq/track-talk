@@ -17,6 +17,8 @@ type overduePayoutSummary struct {
 	Coaches   int64 `json:"coaches"`
 	Earnings  int64 `json:"earnings"`
 	AmountYen int64 `json:"amount_yen"`
+	// UnattributedEarnings は退会済みのうち元のコーチが分からない報酬の件数（Coaches には入らない、本体 #2406）。
+	UnattributedEarnings int64 `json:"unattributed_earnings"`
 }
 
 // checkOverduePayouts は、支払期日（国内は確定月の翌々月15日、海外は確定から30日）を過ぎた未送金の報酬を
@@ -31,15 +33,21 @@ func (s *Server) checkOverduePayouts(ctx context.Context) ([]overduePayoutSummar
 	out := make([]overduePayoutSummary, 0, len(rows))
 	lines := []string{}
 	for _, r := range rows {
-		out = append(out, overduePayoutSummary{Domestic: r.Domestic, Withdrawn: r.Withdrawn, Coaches: r.Coaches, Earnings: r.Earnings, AmountYen: r.AmountYen})
+		out = append(out, overduePayoutSummary{Domestic: r.Domestic, Withdrawn: r.Withdrawn, Coaches: r.Coaches, Earnings: r.Earnings, AmountYen: r.AmountYen,
+			UnattributedEarnings: r.UnattributedEarnings})
 		kind := "海外（Wise、確定から30日）"
 		if r.Withdrawn {
 			kind = "退会済み（送金先情報なし・要対応、確定から30日）"
 		} else if r.Domestic {
 			kind = "国内（確定月の翌々月15日）"
 		}
-		lines = append(lines, fmt.Sprintf("%s: コーチ %d人・報酬 %d件・合計 %d円（最も古い確定 %s）",
-			kind, r.Coaches, r.Earnings, r.AmountYen, r.Oldest.In(jst.Zone).Format("2006-01-02")))
+		line := fmt.Sprintf("%s: コーチ %d人・報酬 %d件・合計 %d円（最も古い確定 %s）",
+			kind, r.Coaches, r.Earnings, r.AmountYen, r.Oldest.In(jst.Zone).Format("2006-01-02"))
+		if r.UnattributedEarnings > 0 {
+			// 人数に入らない帰属未特定分を、特定済みと混ぜて読まないよう別に書く（本体 #2406）。
+			line += fmt.Sprintf("。うち元のコーチが分からない報酬 %d件（人数に含まない）", r.UnattributedEarnings)
+		}
+		lines = append(lines, line)
 	}
 	if len(out) == 0 {
 		return out, false

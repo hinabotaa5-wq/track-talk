@@ -141,6 +141,11 @@ func TestWithdrawAPIGrantsMigration(t *testing.T) {
 	exec(`ALTER TABLE coach_profiles
 		ADD COLUMN profile_photo_public_ids text[] NOT NULL DEFAULT '{}',
 		ADD COLUMN proof_image_public_id text`)
+	// 現行の sqlc が coach_earnings・coach_payouts の RETURNING に含める版321の帰属列を補う（本体 #2406）。
+	exec(`ALTER TABLE coach_earnings
+		ADD COLUMN former_coach_id uuid, ADD COLUMN former_coach_name text, ADD COLUMN former_coach_country text`)
+	exec(`ALTER TABLE coach_payouts
+		ADD COLUMN former_coach_id uuid, ADD COLUMN former_coach_name text, ADD COLUMN former_coach_country text`)
 	// ベースライン：読み取りはアプリの通常機能が本番で動いている分を与える。
 	exec(`GRANT USAGE ON SCHEMA public TO ` + role)
 	exec(`GRANT SELECT ON ALL TABLES IN SCHEMA public TO ` + role)

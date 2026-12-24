@@ -153,6 +153,9 @@ type CoachEarning struct {
 	ConsultationID     *uuid.UUID `json:"consultation_id"`
 	ConfirmedAt        time.Time  `json:"confirmed_at"`
 	PlatformSubsidyYen int32      `json:"platform_subsidy_yen"`
+	FormerCoachID      *uuid.UUID `json:"former_coach_id"`
+	FormerCoachName    *string    `json:"former_coach_name"`
+	FormerCoachCountry *string    `json:"former_coach_country"`
 }
 
 type CoachEmailLoginCode struct {
@@ -283,17 +286,20 @@ type CoachOfferApplicationVideo struct {
 }
 
 type CoachPayout struct {
-	ID                uuid.UUID  `json:"id"`
-	CoachID           *uuid.UUID `json:"coach_id"`
-	Month             time.Time  `json:"month"`
-	AmountYen         int32      `json:"amount_yen"`
-	Status            string     `json:"status"`
-	StripeTransferID  *string    `json:"stripe_transfer_id"`
-	Failure           *string    `json:"failure"`
-	CreatedAt         time.Time  `json:"created_at"`
-	PaidAt            *time.Time `json:"paid_at"`
-	Method            string     `json:"method"`
-	ExternalReference *string    `json:"external_reference"`
+	ID                 uuid.UUID  `json:"id"`
+	CoachID            *uuid.UUID `json:"coach_id"`
+	Month              time.Time  `json:"month"`
+	AmountYen          int32      `json:"amount_yen"`
+	Status             string     `json:"status"`
+	StripeTransferID   *string    `json:"stripe_transfer_id"`
+	Failure            *string    `json:"failure"`
+	CreatedAt          time.Time  `json:"created_at"`
+	PaidAt             *time.Time `json:"paid_at"`
+	Method             string     `json:"method"`
+	ExternalReference  *string    `json:"external_reference"`
+	FormerCoachID      *uuid.UUID `json:"former_coach_id"`
+	FormerCoachName    *string    `json:"former_coach_name"`
+	FormerCoachCountry *string    `json:"former_coach_country"`
 }
 
 type CoachPremiumRewardTerm struct {

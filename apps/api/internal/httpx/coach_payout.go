@@ -533,6 +533,11 @@ func (s *Server) adminCoachPayouts(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	withdrawnByCoach, err := s.q.AdminWithdrawnUnpaidByCoach(r.Context())
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
 	type payoutCoach struct {
 		db.AdminListPayoutCoachesRow
 		Blockers []string `json:"payout_blockers"`
@@ -560,21 +565,42 @@ func (s *Server) adminCoachPayouts(w http.ResponseWriter, r *http.Request) {
 			"amount_yen": p.AmountYen, "status": p.Status, "failure": p.Failure, "paid_at": p.PaidAt, "created_at": p.CreatedAt, "method": p.Method,
 		})
 	}
-	var withdrawnOldest *string
-	if withdrawn.Oldest.Year() > 1970 {
-		v := withdrawn.Oldest.In(jst.Zone).Format("2006-01-02")
-		withdrawnOldest = &v
+	oldestDate := func(t time.Time) *string {
+		if t.Year() <= 1970 {
+			return nil
+		}
+		v := t.In(jst.Zone).Format("2006-01-02")
+		return &v
+	}
+	withdrawnOldest := oldestDate(withdrawn.Oldest)
+	// 退会済み未送金の人別の内訳（本体 #2406）。former_coach_id が null の行は帰属未特定で、unattributed=true の記録でまとめてだけ精算できる。
+	byCoach := make([]map[string]any, 0, len(withdrawnByCoach))
+	for _, c := range withdrawnByCoach {
+		var name, country *string
+		if c.Name != "" {
+			name = &c.Name
+		}
+		if c.CountryCode != "" {
+			country = &c.CountryCode
+		}
+		byCoach = append(byCoach, map[string]any{
+			"former_coach_id": c.FormerCoachID, "name": name, "country_code": country,
+			"earnings": c.Earnings, "unpaid_yen": c.UnpaidYen, "settleable_yen": c.SettleableYen,
+			"open_payout_yen": c.OpenPayoutYen, "oldest": oldestDate(c.Oldest),
+		})
 	}
 	JSON(w, http.StatusOK, map[string]any{"payments": s.stripe.Configured(), "coaches": list, "payouts": outPayouts,
 		"withdrawn_unpaid": map[string]any{
 			"earnings": withdrawn.Earnings, "unpaid_yen": withdrawn.UnpaidYen,
 			"settleable_yen": withdrawn.SettleableYen, "open_payout_yen": withdrawn.OpenPayoutYen,
 			"oldest": withdrawnOldest,
-		}})
+		},
+		"withdrawn_unpaid_by_coach": byCoach})
 }
 
 var errDomesticManualPayout = errors.New("manual payout requires an overseas coach")
 var errWisePayoutAmountChanged = errors.New("Wise payout amount changed or is zero")
+var errManualPayoutReferenceUsed = errors.New("manual payout reference already used")
 
 var errWiseConfirmation = errors.New("wise payout confirmation required")
 
@@ -677,20 +703,34 @@ func (s *Server) adminRecordWiseCoachPayout(w http.ResponseWriter, r *http.Reque
 	}
 }
 
-// adminRecordWithdrawnManualPayout records an external transfer to a coach whose
-// account was deleted (coach_id detached, payout destination gone). The reference
-// is required so unpaid rewards are never marked settled without evidence.
+// adminRecordWithdrawnManualPayout records an external transfer to one coach whose
+// account was deleted (coach_id detached, payout destination gone). The coach is named by
+// former_coach_id (#2406): only that coach's unpaid rewards and open payouts are settled. Rewards
+// without a known coach (detached before 000321) can only be settled together, by asking for them
+// explicitly with unattributed=true; they are never mixed with a known coach's. The reference is
+// required and may not be reused, so unpaid rewards are never marked settled without evidence.
 func (s *Server) adminRecordWithdrawnManualPayout(w http.ResponseWriter, r *http.Request) {
 	admin, ok := s.requireAdmin(w, r)
 	if !ok {
 		return
 	}
 	var in struct {
-		ExpectedUnpaidYen int64   `json:"expected_unpaid_yen"`
-		ExternalReference *string `json:"external_reference"`
+		FormerCoachID     *uuid.UUID `json:"former_coach_id"`
+		Unattributed      bool       `json:"unattributed"`
+		ExpectedUnpaidYen int64      `json:"expected_unpaid_yen"`
+		ExternalReference *string    `json:"external_reference"`
 	}
 	if err := DecodeJSON(r, &in); err != nil || in.ExpectedUnpaidYen <= 0 {
 		Error(w, http.StatusBadRequest, "bad_request", "0円より大きい精算金額を指定してください")
+		return
+	}
+	if in.FormerCoachID != nil && *in.FormerCoachID == uuid.Nil {
+		in.FormerCoachID = nil
+	}
+	// 人を指定するか、帰属未特定の分をまとめて精算すると明示するか、どちらか一方だけ。
+	// 何も指定しない送信で帰属未特定の分が精算されてしまわないよう、unattributed は明示を求める。
+	if (in.FormerCoachID == nil) != in.Unattributed {
+		Error(w, http.StatusBadRequest, "bad_request", "精算する退会済みコーチを指定してください")
 		return
 	}
 	if in.ExternalReference != nil {
@@ -706,13 +746,24 @@ func (s *Server) adminRecordWithdrawnManualPayout(w http.ResponseWriter, r *http
 		return
 	}
 	ctx := r.Context()
+	coach := in.FormerCoachID // nil は帰属未特定の分
 	var payoutID *uuid.UUID
 	err := s.refundTx(ctx, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		if err := q.LockCoachPayouts(ctx); err != nil {
 			return err
 		}
-		summary, err := q.AdminWithdrawnUnpaidSummary(ctx)
+		// 同じ参照番号の使い回しは、別の人でも同じ人でも受け付けない（二重送信・二重記録の防止）。
+		// 1人の open payout を複数まとめて paid にするときは同じ番号が複数行に付くため、DB の一意制約ではなく、
+		// 記録をすべて直列にする LockCoachPayouts の下でここで確かめる。
+		used, err := q.ManualPayoutReferenceUsed(ctx, *in.ExternalReference)
+		if err != nil {
+			return err
+		}
+		if used {
+			return errManualPayoutReferenceUsed
+		}
+		summary, err := q.AdminWithdrawnUnpaidForCoach(ctx, coach)
 		if err != nil {
 			return err
 		}
@@ -721,7 +772,7 @@ func (s *Server) adminRecordWithdrawnManualPayout(w http.ResponseWriter, r *http
 		}
 		if summary.SettleableYen > 0 {
 			id, err := q.RecordWithdrawnManualPayout(ctx, db.RecordWithdrawnManualPayoutParams{
-				ID: uuid.New(), ExpectedUnpaidYen: int32(summary.SettleableYen), ExternalReference: in.ExternalReference,
+				FormerCoachID: coach, ID: uuid.New(), ExpectedUnpaidYen: int32(summary.SettleableYen), ExternalReference: in.ExternalReference,
 			})
 			if errors.Is(err, pgx.ErrNoRows) {
 				return errWisePayoutAmountChanged
@@ -735,14 +786,18 @@ func (s *Server) adminRecordWithdrawnManualPayout(w http.ResponseWriter, r *http
 			}
 		}
 		if summary.OpenPayoutYen > 0 {
-			if _, err := q.MarkWithdrawnOpenPayoutsPaid(ctx, in.ExternalReference); err != nil {
+			if _, err := q.MarkWithdrawnOpenPayoutsPaid(ctx, db.MarkWithdrawnOpenPayoutsPaidParams{
+				ExternalReference: in.ExternalReference, FormerCoachID: coach,
+			}); err != nil {
 				return err
 			}
 		}
 		return recordAdminAction(ctx, q, r, admin.ID, "record_withdrawn_manual_payout", "coach_payout", uuid.Nil, nil,
-			map[string]any{"payout_id": payoutID, "amount_yen": in.ExpectedUnpaidYen, "method": "manual"})
+			map[string]any{"payout_id": payoutID, "former_coach_id": coach, "unattributed": in.Unattributed, "amount_yen": in.ExpectedUnpaidYen, "method": "manual"})
 	})
 	switch {
+	case errors.Is(err, errManualPayoutReferenceUsed):
+		Error(w, http.StatusConflict, "payout_reference_used", "この送金の参照番号は既に記録に使われています。送金ごとに別の番号を入力してください")
 	case errors.Is(err, errWisePayoutAmountChanged):
 		Error(w, http.StatusConflict, "payout_amount_changed", "精算できる金額が変わったか、精算できる報酬がありません。一覧で最新の金額を確認してください")
 	case err != nil:
