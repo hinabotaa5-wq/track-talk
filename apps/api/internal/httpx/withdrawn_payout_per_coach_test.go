@@ -249,6 +249,44 @@ func TestWithdrawnPayoutPerCoach(t *testing.T) {
 	if rows := withdrawnByCoach(t, h, admin); !sameRow(rows["unattributed"], ru) {
 		t.Fatalf("unattributed changed %+v", rows["unattributed"])
 	}
+
+	// 帰属未特定の分は unattributed=true と明示したときだけ、まとめて精算できる。人の指定と同時は 400。
+	if rec := doJSON(t, h, http.MethodPost, adminPayoutsPath+"/withdrawn-manual", admin,
+		map[string]any{"former_coach_id": a, "unattributed": true, "expected_unpaid_yen": 3900, "external_reference": "bank-u"}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("coach and unattributed %d %s", rec.Code, rec.Body.String())
+	}
+	before := withdrawnByCoach(t, h, admin)
+	if rec := doJSON(t, h, http.MethodPost, adminPayoutsPath+"/withdrawn-manual", admin,
+		map[string]any{"unattributed": true, "expected_unpaid_yen": 3000, "external_reference": "bank-u"}); rec.Code != http.StatusConflict {
+		t.Fatalf("unattributed amount mismatch %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, h, http.MethodPost, adminPayoutsPath+"/withdrawn-manual", admin,
+		map[string]any{"unattributed": true, "expected_unpaid_yen": 3900, "external_reference": "bank-u"}); rec.Code != http.StatusCreated {
+		t.Fatalf("unattributed record %d %s", rec.Code, rec.Body.String())
+	}
+	var uLinked *uuid.UUID
+	queryRowArgs(t, `SELECT payout_id FROM coach_earnings WHERE id=$1`, []any{uEarning}, &uLinked)
+	var uFormer *uuid.UUID
+	var uAmount int
+	if uLinked == nil {
+		t.Fatalf("unattributed earning not linked")
+	}
+	queryRowArgs(t, `SELECT former_coach_id, amount_yen FROM coach_payouts WHERE id=$1`, []any{*uLinked}, &uFormer, &uAmount)
+	if uFormer != nil || uAmount != 3000 {
+		t.Fatalf("unattributed payout former=%v amount=%d", uFormer, uAmount)
+	}
+	var uStatus, uRef string
+	queryRowArgs(t, `SELECT status, external_reference FROM coach_payouts WHERE id=$1`, []any{uOpen}, &uStatus, &uRef)
+	if uStatus != "paid" || uRef != "bank-u" {
+		t.Fatalf("unattributed open payout %s %s", uStatus, uRef)
+	}
+	after := withdrawnByCoach(t, h, admin)
+	if _, ok := after["unattributed"]; ok {
+		t.Fatalf("unattributed row remains %+v", after["unattributed"])
+	}
+	if !sameRow(after[a.String()], before[a.String()]) || !sameRow(after[b.String()], before[b.String()]) {
+		t.Fatalf("coach rows changed by unattributed record %+v", after)
+	}
 }
 
 // 12：記録と open payout の paid 化は同じトランザクション。途中で失敗したら、どちらも進んでいない。

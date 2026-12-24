@@ -309,8 +309,8 @@ it("marks test coaches as excluded from payouts and can remove the flag (#1814)"
 });
 
 // 本体 #2406：退会済みコーチの未送金は人ごとの行で出し、行ごとに参照番号を付けて精算を記録する。
-// 帰属未特定の行は表示だけで、精算の操作を出さない。
-it("records a withdrawn coach payout per coach and leaves the unattributed bucket read-only", async () => {
+// 帰属未特定の行は人別には分けず、unattributed を明示してまとめて精算する。
+it("records a withdrawn coach payout per coach and settles the unattributed bucket only as a whole", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   apiFetch.mockReset();
   const rows = [
@@ -330,8 +330,7 @@ it("records a withdrawn coach payout per coach and leaves the unattributed bucke
     expect(items[0].textContent).toContain("未送金 2件");
     expect(items[1].textContent).toContain("退会コーチB");
     expect(items[2].textContent).toContain("帰属未特定");
-    expect(items[2].querySelector('[data-testid="withdrawn-reference"]')).toBeNull();
-    expect(items[2].querySelector("button")).toBeNull();
+    expect(items[2].textContent).toContain("まとめて精算済みにします");
 
     const input = items[0].querySelector<HTMLInputElement>('[data-testid="withdrawn-reference"]')!;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -348,6 +347,20 @@ it("records a withdrawn coach payout per coach and leaves the unattributed bucke
     const post = apiFetch.mock.calls.find(([path]) => path === "/v1/admin/coaching/payouts/withdrawn-manual");
     expect(post).toBeTruthy();
     expect(JSON.parse(post![1].body)).toEqual({ former_coach_id: "coach-a", expected_unpaid_yen: 2100, external_reference: "bank-a-1" });
+
+    apiFetch.mockClear();
+    const after = [...container.querySelectorAll('[data-testid="withdrawn-coach"]')];
+    const uInput = after[2].querySelector<HTMLInputElement>('[data-testid="withdrawn-reference"]')!;
+    await act(async () => {
+      setter.call(uInput, "bank-u-1");
+      uInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => after[2].querySelector("button")!.click());
+    expect(document.body.textContent).toContain("元のコーチが分からない分の");
+    const confirmU = [...document.querySelectorAll("button")].find((b) => b.textContent === "送金済みにする")!;
+    await act(async () => confirmU.click());
+    const postU = apiFetch.mock.calls.find(([path]) => path === "/v1/admin/coaching/payouts/withdrawn-manual");
+    expect(JSON.parse(postU![1].body)).toEqual({ unattributed: true, expected_unpaid_yen: 3900, external_reference: "bank-u-1" });
   } finally {
     await act(async () => root.unmount());
     container.remove();

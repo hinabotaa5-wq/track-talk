@@ -266,9 +266,10 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
   }
 
   async function recordWithdrawnPayout(coach: AdminWithdrawnUnpaidCoach) {
+    // 帰属未特定（元のコーチが分からない分）は、明示した unattributed でまとめてだけ精算する。
     const id = coach.former_coach_id;
-    if (!id) return; // 帰属未特定は人別の精算の対象にしない。
-    const reference = (withdrawnRefs[id] ?? "").trim();
+    const key = id ?? "unattributed";
+    const reference = (withdrawnRefs[key] ?? "").trim();
     if (!reference) {
       setMessage(L("送金の参照番号を入力してください"));
       return;
@@ -276,13 +277,20 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
     const amountYen = coach.settleable_yen + coach.open_payout_yen;
     const confirmed = await confirmAction({
       title: L("退会済みコーチへの送金を記録しますか？"),
-      body: L("{name} さんに外部で送金済みの {amount}（精算できる報酬 {settleable}・送金待ち／失敗の送金 {open}）を精算済みにします。送金番号：{ref}", {
-        name: coach.name || L("名前なし"),
-        amount: formatYen(amountYen),
-        settleable: formatYen(coach.settleable_yen),
-        open: formatYen(coach.open_payout_yen),
-        ref: reference,
-      }),
+      body: id
+        ? L("{name} さんに外部で送金済みの {amount}（精算できる報酬 {settleable}・送金待ち／失敗の送金 {open}）を精算済みにします。送金番号：{ref}", {
+            name: coach.name || L("名前なし"),
+            amount: formatYen(amountYen),
+            settleable: formatYen(coach.settleable_yen),
+            open: formatYen(coach.open_payout_yen),
+            ref: reference,
+          })
+        : L("元のコーチが分からない分の {amount}（精算できる報酬 {settleable}・送金待ち／失敗の送金 {open}）を、まとめて精算済みにします。誰に送ったかは別に記録を残してください。送金番号：{ref}", {
+            amount: formatYen(amountYen),
+            settleable: formatYen(coach.settleable_yen),
+            open: formatYen(coach.open_payout_yen),
+            ref: reference,
+          }),
       confirmLabel: L("送金済みにする"),
     });
     if (!confirmed || !acquire()) return;
@@ -291,10 +299,14 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
       await apiFetch("/v1/admin/coaching/payouts/withdrawn-manual", {
         method: "POST",
         token,
-        body: JSON.stringify({ former_coach_id: id, expected_unpaid_yen: amountYen, external_reference: reference }),
+        body: JSON.stringify({
+          ...(id ? { former_coach_id: id } : { unattributed: true }),
+          expected_unpaid_yen: amountYen,
+          external_reference: reference,
+        }),
       });
       setMessage(L("退会済みコーチへの送金を記録しました"));
-      setWithdrawnRefs((refs) => ({ ...refs, [id]: "" }));
+      setWithdrawnRefs((refs) => ({ ...refs, [key]: "" }));
       await load();
     } catch (err) {
       if (err instanceof ApiRequestError && err.status === 409) await load();
@@ -351,9 +363,10 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
           <ul className="space-y-2">
             {withdrawn.filter((c) => c.unpaid_yen + c.open_payout_yen > 0).map((c) => {
               const id = c.former_coach_id;
+              const key = id ?? "unattributed";
               const settle = c.settleable_yen + c.open_payout_yen;
               return (
-                <li key={id ?? "unattributed"} data-testid="withdrawn-coach" className="space-y-1 rounded-lg border border-white/20 bg-white/10 p-3 text-sm">
+                <li key={key} data-testid="withdrawn-coach" className="space-y-1 rounded-lg border border-white/20 bg-white/10 p-3 text-sm">
                   <p className="font-semibold text-white">
                     {id ? (c.name || L("名前なし")) : L("帰属未特定（元のコーチが分からない分）")}
                     {id && c.country_code ? <span className="ml-2 text-xs text-slate-300">{c.country_code}</span> : null}
@@ -368,20 +381,21 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
                   </p>
                   {c.oldest ? <p className="text-xs text-slate-200">{L("最も古い確定: {date}", { date: c.oldest })}</p> : null}
                   {!id ? (
-                    <p className="text-xs text-slate-200">{L("誰の分か分からないため、ここからは精算を記録できません。")}</p>
-                  ) : settle > 0 ? (
+                    <p className="text-xs text-slate-200">{L("誰の分か分からないため、人ごとには分けられません。記録すると、この分をまとめて精算済みにします。")}</p>
+                  ) : null}
+                  {settle > 0 ? (
                     <div className="flex flex-wrap items-end gap-2">
                       <label className="block text-xs text-slate-200">
                         {L("送金の参照番号（必須）")}
                         <input
                           data-testid="withdrawn-reference"
-                          value={withdrawnRefs[id] ?? ""}
+                          value={withdrawnRefs[key] ?? ""}
                           maxLength={200}
-                          onChange={(e) => setWithdrawnRefs((refs) => ({ ...refs, [id]: e.target.value }))}
+                          onChange={(e) => setWithdrawnRefs((refs) => ({ ...refs, [key]: e.target.value }))}
                           className="mt-1 block min-h-11 w-56 rounded-lg border border-white/20 bg-white/10 px-3 text-sm text-white"
                         />
                       </label>
-                      <Button type="button" disabled={pending || !(withdrawnRefs[id] ?? "").trim()} onClick={() => void recordWithdrawnPayout(c)} className="min-h-11">
+                      <Button type="button" disabled={pending || !(withdrawnRefs[key] ?? "").trim()} onClick={() => void recordWithdrawnPayout(c)} className="min-h-11">
                         {L("外部送金を記録する")}
                       </Button>
                     </div>

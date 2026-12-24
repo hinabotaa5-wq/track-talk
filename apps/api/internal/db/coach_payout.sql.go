@@ -233,7 +233,7 @@ FROM (
       AND (e.payout_id IS NULL OR po.status IN ('pending', 'failed'))
       AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
 ) e
-WHERE e.former_coach_id = $1::uuid
+WHERE e.former_coach_id IS NOT DISTINCT FROM $1::uuid
 `
 
 type AdminWithdrawnUnpaidForCoachRow struct {
@@ -245,7 +245,7 @@ type AdminWithdrawnUnpaidForCoachRow struct {
 }
 
 // 退会済み未送金のうち、元のコーチ1人分（本体 #2406）。精算の記録で LockCoachPayouts のあとに読み、金額の照合に使う。
-func (q *Queries) AdminWithdrawnUnpaidForCoach(ctx context.Context, formerCoachID uuid.UUID) (AdminWithdrawnUnpaidForCoachRow, error) {
+func (q *Queries) AdminWithdrawnUnpaidForCoach(ctx context.Context, formerCoachID *uuid.UUID) (AdminWithdrawnUnpaidForCoachRow, error) {
 	row := q.db.QueryRow(ctx, adminWithdrawnUnpaidForCoach, formerCoachID)
 	var i AdminWithdrawnUnpaidForCoachRow
 	err := row.Scan(
@@ -864,12 +864,12 @@ UPDATE coach_payouts
 SET status = 'paid', method = 'manual', failure = NULL, paid_at = now(),
     external_reference = $1
 WHERE coach_id IS NULL AND status IN ('pending', 'failed')
-  AND former_coach_id = $2::uuid
+  AND former_coach_id IS NOT DISTINCT FROM $2::uuid
 `
 
 type MarkWithdrawnOpenPayoutsPaidParams struct {
-	ExternalReference *string   `json:"external_reference"`
-	FormerCoachID     uuid.UUID `json:"former_coach_id"`
+	ExternalReference *string    `json:"external_reference"`
+	FormerCoachID     *uuid.UUID `json:"former_coach_id"`
 }
 
 // 退会で再送経路が無くなった送金待ち・失敗の送金のうち、元のコーチ1人分を、外部送金の記録で精算済みにする（本体 #2406）。
@@ -1001,7 +1001,7 @@ WITH eligible AS (
            e.amount_yen - COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0) AS net_yen
     FROM coach_earnings e
     WHERE e.coach_id IS NULL AND e.payout_id IS NULL
-      AND e.former_coach_id = $1::uuid
+      AND e.former_coach_id IS NOT DISTINCT FROM $1::uuid
       AND NOT EXISTS (SELECT 1 FROM chargeback_holds h WHERE h.earning_id=e.id)
       AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id)))
       AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
@@ -1023,10 +1023,10 @@ SELECT id FROM recorded
 `
 
 type RecordWithdrawnManualPayoutParams struct {
-	FormerCoachID     uuid.UUID `json:"former_coach_id"`
-	ID                uuid.UUID `json:"id"`
-	ExternalReference *string   `json:"external_reference"`
-	ExpectedUnpaidYen int32     `json:"expected_unpaid_yen"`
+	FormerCoachID     *uuid.UUID `json:"former_coach_id"`
+	ID                uuid.UUID  `json:"id"`
+	ExternalReference *string    `json:"external_reference"`
+	ExpectedUnpaidYen int32      `json:"expected_unpaid_yen"`
 }
 
 // 退会済みコーチ1人分への外部送金（銀行振込・Wise等）を運営が記録する（本体 #2406 で人別に）。

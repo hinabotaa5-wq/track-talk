@@ -318,7 +318,7 @@ FROM (
 -- name: AdminWithdrawnUnpaidByCoach :many
 -- 退会済み未送金を元のコーチ（former_coach_id）ごとに分けた一覧（管理画面用、本体 #2406）。
 -- 列の意味は AdminWithdrawnUnpaidSummary と同じ。former_coach_id が NULL の行は帰属未特定
--- （000321 より前に coach_id が外れた分）で、人別の精算の対象にしない。表示名・登録国は退会時のスナップショット。
+-- （000321 より前に coach_id が外れた分）で、人別の精算には混ぜず、明示したときだけまとめて精算する。表示名・登録国は退会時のスナップショット。
 SELECT
   e.former_coach_id,
   COALESCE(max(e.former_coach_name), '')::text AS name,
@@ -344,6 +344,7 @@ ORDER BY (e.former_coach_id IS NULL), min(e.confirmed_at), e.former_coach_id;
 
 -- name: AdminWithdrawnUnpaidForCoach :one
 -- 退会済み未送金のうち、元のコーチ1人分（本体 #2406）。精算の記録で LockCoachPayouts のあとに読み、金額の照合に使う。
+-- former_coach_id に NULL を渡すと帰属未特定の分だけを返す。
 SELECT
   count(*) FILTER (WHERE e.payout_id IS NULL)::bigint AS earnings,
   COALESCE(sum(e.net_yen) FILTER (WHERE e.payout_id IS NULL), 0)::bigint AS unpaid_yen,
@@ -361,26 +362,26 @@ FROM (
       AND (e.payout_id IS NULL OR po.status IN ('pending', 'failed'))
       AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
 ) e
-WHERE e.former_coach_id = sqlc.arg(former_coach_id)::uuid;
+WHERE e.former_coach_id IS NOT DISTINCT FROM sqlc.narg(former_coach_id)::uuid;
 
 -- name: RecordWithdrawnManualPayout :one
 -- 退会済みコーチ1人分への外部送金（銀行振込・Wise等）を運営が記録する（本体 #2406 で人別に）。
 -- LockCoachPayouts を取得してから実行する。その人（former_coach_id）の精算対象（保留中でない未紐づけ報酬）の
--- 純額合計が expected と一致するときだけ送金行を作り、同じ文で紐づける。帰属未特定（former_coach_id が NULL）の
--- 報酬と、ほかの退会者の報酬は触らない。送金行にも元のコーチのキーとスナップショットを残す。
+-- 純額合計が expected と一致するときだけ送金行を作り、同じ文で紐づける。ほかの退会者の報酬は触らない。
+-- former_coach_id に NULL を渡すと帰属未特定の分だけをまとめて精算し、人の分には触らない。送金行にも元のコーチのキーとスナップショットを残す。
 WITH eligible AS (
     SELECT e.id, e.former_coach_name, e.former_coach_country,
            e.amount_yen - COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0) AS net_yen
     FROM coach_earnings e
     WHERE e.coach_id IS NULL AND e.payout_id IS NULL
-      AND e.former_coach_id = sqlc.arg(former_coach_id)::uuid
+      AND e.former_coach_id IS NOT DISTINCT FROM sqlc.narg(former_coach_id)::uuid
       AND NOT EXISTS (SELECT 1 FROM chargeback_holds h WHERE h.earning_id=e.id)
       AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id)))
       AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
 ), recorded AS (
     INSERT INTO coach_payouts (id, coach_id, former_coach_id, former_coach_name, former_coach_country,
                                month, amount_yen, method, status, paid_at, external_reference)
-    SELECT sqlc.arg(id), NULL, sqlc.arg(former_coach_id)::uuid, max(former_coach_name), max(former_coach_country),
+    SELECT sqlc.arg(id), NULL, sqlc.narg(former_coach_id)::uuid, max(former_coach_name), max(former_coach_country),
            date_trunc('month', now() AT TIME ZONE 'Asia/Tokyo')::date,
            sum(net_yen)::int, 'manual', 'paid', now(), sqlc.arg(external_reference)
     FROM eligible
@@ -395,11 +396,12 @@ SELECT id FROM recorded;
 
 -- name: MarkWithdrawnOpenPayoutsPaid :execrows
 -- 退会で再送経路が無くなった送金待ち・失敗の送金のうち、元のコーチ1人分を、外部送金の記録で精算済みにする（本体 #2406）。
+-- former_coach_id に NULL を渡すと帰属未特定の分だけが対象。
 UPDATE coach_payouts
 SET status = 'paid', method = 'manual', failure = NULL, paid_at = now(),
     external_reference = sqlc.arg(external_reference)
 WHERE coach_id IS NULL AND status IN ('pending', 'failed')
-  AND former_coach_id = sqlc.arg(former_coach_id)::uuid;
+  AND former_coach_id IS NOT DISTINCT FROM sqlc.narg(former_coach_id)::uuid;
 
 -- name: ManualPayoutReferenceUsed :one
 -- 手動送金の参照番号が既に使われているか（本体 #2406）。同じ番号を別の人・別の記録に使い回すと、
