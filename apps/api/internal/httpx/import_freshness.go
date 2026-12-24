@@ -23,8 +23,15 @@ var updateQueries = map[string]string{
 }
 
 func importStale(key string, updated *time.Time, now time.Time) bool {
+	// 国際大会は週次実行だが、前回更新から6日未満だと取得を省略するため、
+	// 実取り込みの位相がずれると正常でも更新間隔が約13日まで伸びる（#2409）。
+	// 8日だと誤警報になるので、遅延の猶予を足して15日とする。
+	// 国内・米国は省略がなく毎週取得するので8日、開催地は年3回で135日。
 	days := 8
-	if key == "hosts" {
+	switch key {
+	case "international":
+		days = 15
+	case "hosts":
 		days = 135
 	}
 	return updated == nil || now.Sub(*updated) > time.Duration(days)*24*time.Hour
