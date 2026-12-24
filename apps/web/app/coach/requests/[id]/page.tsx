@@ -102,7 +102,9 @@ function AutoGrowTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
+    // border-box の高さには scrollHeight に含まれない上下の枠線も足す。
+    const borders = el.offsetHeight - el.clientHeight;
+    el.style.height = `${el.scrollHeight + borders}px`;
   }, [props.value]);
   return <Textarea ref={ref} {...props} className="max-h-[50vh] resize-none overflow-y-auto" />;
 }
