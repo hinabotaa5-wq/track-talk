@@ -193,6 +193,17 @@ export function hidesBottomNav(pathname: string) {
   return bottomNavHidden.has(pathname);
 }
 
+// 選択中タブの背後で滑るガラスのピル（本体 #2411）。ピル幅は1タブ分から左右の内側余白0.5remを引いた幅で、
+// 1タブ分の移動量はピル幅＋0.5rem（translateX の % はピル自身の幅基準）。left や width はアニメーションしない。
+// index が負（所属タブが mainTabs に無い画面）のときは表示しない。
+export function bottomNavPillStyle(index: number, count: number) {
+  return {
+    width: `calc(100% / ${count} - 0.5rem)`,
+    transform: `translateX(calc(${Math.max(index, 0)} * (100% + 0.5rem)))`,
+    opacity: index < 0 ? 0 : 1,
+  };
+}
+
 export function BottomNav() {
   const pathname = usePathname();
   const { session } = useAuth();
@@ -200,33 +211,39 @@ export function BottomNav() {
   const guardedClick = useGuardedLinkClick();
   const current = useCurrentMainTab(pathname);
   if (hidesBottomNav(pathname)) return null;
+  // ピルは pathname 変化（遷移完了）で動く。タップ直後には動かさない（離脱ガードで止まったときにピルだけ移るのを防ぐ）。
+  const activeIndex = mainTabs.findIndex((tab) => tab.id === current);
 
   return (
     <>
       <div className="h-[calc(3.5rem+env(safe-area-inset-bottom))] md:hidden [body[data-comment-typing]_&]:hidden" aria-hidden />
+      {/* 浮遊するガラスのピル（本体 #2411）。ピル高さ3rem＋下余白0.5rem＋セーフエリアで、合計の占有高さは従来の 3.5rem＋セーフエリアのまま。 */}
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-500/25 bg-surface/90 backdrop-blur-md md:hidden [body[data-comment-typing]_&]:hidden"
-        // タブの内容は、セーフエリアの下余白から最大6pxを上へ回して 6px 下げる。合計高さは変えない（2026-12-10 運営者指示）（本体 #1506）。
-        style={{
-          paddingTop: "min(6px, env(safe-area-inset-bottom))",
-          paddingBottom: "calc(env(safe-area-inset-bottom) - min(6px, env(safe-area-inset-bottom)))",
-        }}
+        className="glass fixed inset-x-3 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md rounded-full border border-white/25 bg-surface/70 shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_10px_30px_-12px_rgb(0_0_0/0.45)] md:hidden [body[data-comment-typing]_&]:hidden"
         aria-label={t(locale, "nav.main")}
         data-main-nav=""
       >
-        <ul className={`mx-auto grid h-14 max-w-5xl ${mainTabs.length === 3 ? "grid-cols-3" : "grid-cols-4"}`}>
+        {/* 境界線1pxぶん上下に食い込ませ、境界込みのピル高さを 3rem ちょうどに保つ。 */}
+        <ul className={`relative -my-px grid h-12 ${mainTabs.length === 3 ? "grid-cols-3" : "grid-cols-4"}`}>
+          {/* ul の子は li に限るため、ピルも li にする。absolute なのでグリッドの列には入らない。 */}
+          <li
+            aria-hidden
+            data-bottom-nav-pill=""
+            className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-full border border-white/20 bg-white/15 shadow-[inset_0_1px_0_rgb(255_255_255/0.35)] transition-[transform,opacity] duration-[600ms] ease-[cubic-bezier(0.3,1.45,0.36,1)] motion-reduce:transition-none"
+            style={bottomNavPillStyle(activeIndex, mainTabs.length)}
+          />
           {mainTabs.map((tab) => {
             const Icon = tab.icon;
             const active = current === tab.id;
             const href = mainTabHref(tab.id, !!session);
             return (
-              <li key={tab.id}>
+              <li key={tab.id} className="relative z-10">
                 <MainTabLink
                   pendingDelay={200}
                   prefetch={tab.id === "competitions" ? true : undefined}
                   href={href}
                   onClick={(event) => guardedClick(event, href)}
-                  className={`flex h-14 min-h-11 flex-col items-center justify-center gap-0.5 text-xs transition-colors duration-150 active:bg-slate-500/15 ${
+                  className={`flex h-12 min-h-11 flex-col items-center justify-center gap-0.5 rounded-full text-xs transition-colors duration-150 active:bg-slate-500/15 ${
                     active ? "font-semibold text-blue-400" : "text-slate-200 hover:text-white"
                   }`}
                   aria-current={active ? "page" : undefined}

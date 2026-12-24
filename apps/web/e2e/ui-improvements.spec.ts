@@ -152,6 +152,36 @@ test("募集のみの間は直接URLでも準備中を案内し、コーチタ�
   }
 });
 
+test("スマホの下部タブは浮遊するガラスのピルで、選択中の背景ピルがタブ切り替えで移る（本体 #2411）", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/coaching");
+  const nav = page.getByRole("navigation", { name: "メイン", exact: true }).and(page.locator("nav.fixed"));
+  await expect(nav).toBeVisible();
+  // 左右12px・下8px（セーフエリア0）・高さ48px・上端は画面下から56px（合計の占有高さは従来の 3.5rem のまま）。
+  const box = (await nav.boundingBox())!;
+  expect(box.x).toBe(12);
+  expect(390 - (box.x + box.width)).toBe(12);
+  expect(box.height).toBe(48);
+  expect(844 - (box.y + box.height)).toBe(8);
+  expect(844 - box.y).toBe(56);
+  const pill = nav.locator("[data-bottom-nav-pill]");
+  const coach = nav.getByRole("link", { name: "コーチ", exact: true });
+  const memo = nav.getByRole("link", { name: "メモ", exact: true });
+  const center = async (locator: typeof pill) => { const b = (await locator.boundingBox())!; return b.x + b.width / 2; };
+  await expect(coach).toHaveAttribute("aria-current", "page");
+  await expect.poll(async () => Math.abs((await center(pill)) - (await center(coach)))).toBeLessThan(1);
+  await memo.click();
+  await expect(page).toHaveURL(/\/memo$/);
+  await expect(memo).toHaveAttribute("aria-current", "page");
+  await expect(coach).not.toHaveAttribute("aria-current", "page");
+  await expect.poll(async () => Math.abs((await center(pill)) - (await center(memo)))).toBeLessThan(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  // デスクトップ幅では下部タブは出ず、ヘッダーのナビが出る。
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(nav).toBeHidden();
+  await expect(page.locator("header nav[data-main-nav]")).toBeVisible();
+});
+
 // フィードを当面閉じたため skip（#1008）。フィード復帰時に戻す。
 test.skip("投稿を左へ横送りすると続きが追加され、先の投稿も残る", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 640 });

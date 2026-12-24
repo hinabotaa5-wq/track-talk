@@ -150,16 +150,54 @@ it("選手ページ（/player）は戻るだけのヘッダーで、履歴がな
   for (const path of ["/", "/coaching", "/competitions", "/memo", "/injury"]) expect(showsBackButton(path), path).toBe(false);
 });
 
-describe("下部タブの位置（本体 #1506）", () => {
+describe("浮遊するガラスの下部タブ（本体 #2411）", () => {
   const source = readFileSync(path.resolve(process.cwd(), "components/bottom-nav.tsx"), "utf8");
-  it("セーフエリアの下余白から最大6pxを上へ回し、タブの内容を 6px 下げる（T3）", () => {
-    expect(source).toContain('paddingTop: "min(6px, env(safe-area-inset-bottom))"');
-    expect(source).toContain('paddingBottom: "calc(env(safe-area-inset-bottom) - min(6px, env(safe-area-inset-bottom)))"');
-    expect(source).not.toContain('style={{ paddingBottom: "env(safe-area-inset-bottom)" }}');
-  });
-  it("合計高さの前提（スペーサー・ul・リンクの h-14）は変えない（T4）", () => {
+  it("スペーサーの高さ式は従来どおり（合計の占有高さ 3.5rem＋セーフエリアを変えない）", () => {
     expect(source).toContain('<div className="h-[calc(3.5rem+env(safe-area-inset-bottom))] md:hidden [body[data-comment-typing]_&]:hidden" aria-hidden />');
+  });
+  it("nav は左右余白・下余白0.5rem＋セーフエリア・rounded-full・.glass の浮遊ピル", () => {
+    const nav = /<nav\s+className="([^"]+)"/.exec(source)?.[1] ?? "";
+    for (const token of ["glass", "fixed", "inset-x-3", "bottom-[calc(0.5rem+env(safe-area-inset-bottom))]", "z-30", "mx-auto", "max-w-md", "rounded-full", "border", "border-white/25", "bg-surface/70", "md:hidden", "[body[data-comment-typing]_&]:hidden"]) {
+      expect(nav.split(/\s+/), token).toContain(token);
+    }
+    expect(nav).not.toContain("inset-x-0");
+    // #1506 の paddingTop/paddingBottom 式は外し、下余白の式がセーフエリアを担う。
+    expect(source).not.toContain("paddingTop:");
+    expect(source).not.toContain("paddingBottom:");
+  });
+  it("ul とリンクは h-12 で、リンクの min-h-11（タップ領域44px以上）は残す", () => {
+    expect(source).toMatch(/<ul className=\{`relative -my-px grid h-12 /);
     expect(source).toContain('mainTabs.length === 3 ? "grid-cols-3" : "grid-cols-4"');
-    expect(source).toContain("flex h-14 min-h-11 flex-col items-center justify-center gap-0.5 text-xs");
+    expect(source).toContain("flex h-12 min-h-11 flex-col items-center justify-center gap-0.5");
+    expect(source).not.toContain("h-14");
+    expect(source).toContain('<li key={tab.id} className="relative z-10">');
+  });
+  it("ピルは aria-hidden・pointer-events-none で、transform だけの弾む遷移と motion-reduce:transition-none を持つ", () => {
+    const pill = /<li\s+aria-hidden\s+data-bottom-nav-pill=""\s+className="([^"]+)"/.exec(source)?.[1] ?? "";
+    expect(pill).not.toBe("");
+    for (const token of ["pointer-events-none", "absolute", "top-1", "bottom-1", "left-1", "rounded-full", "transition-[transform,opacity]", "duration-[600ms]", "ease-[cubic-bezier(0.3,1.45,0.36,1)]", "motion-reduce:transition-none"]) {
+      expect(pill.split(/\s+/), token).toContain(token);
+    }
+    expect(pill).not.toMatch(/transition-(all|\[left|\[width)/);
+  });
+  it("ピルの幅と移動量は3件でも4件でも同じ式で割り切れる", async () => {
+    const { bottomNavPillStyle } = await import("./bottom-nav");
+    expect(bottomNavPillStyle(0, 3)).toEqual({ width: "calc(100% / 3 - 0.5rem)", transform: "translateX(calc(0 * (100% + 0.5rem)))", opacity: 1 });
+    expect(bottomNavPillStyle(2, 3).transform).toBe("translateX(calc(2 * (100% + 0.5rem)))");
+    expect(bottomNavPillStyle(3, 4)).toEqual({ width: "calc(100% / 4 - 0.5rem)", transform: "translateX(calc(3 * (100% + 0.5rem)))", opacity: 1 });
+    // 数値で確かめる: ul 幅 W、ピル幅 W/n−8px、left 4px。i 番目のピルの中心が i 番目のタブの中心に一致する。
+    for (const n of [3, 4]) {
+      const W = 366, rem = 16, pillW = W / n - 0.5 * rem;
+      for (let i = 0; i < n; i++) {
+        const center = 0.25 * rem + i * (pillW + 0.5 * rem) + pillW / 2;
+        expect(center).toBeCloseTo((W / n) * (i + 0.5), 6);
+      }
+    }
+  });
+  it("所属タブが無い画面（mainTabs に無い）ではピルを出さない", async () => {
+    const { bottomNavPillStyle } = await import("./bottom-nav");
+    expect(bottomNavPillStyle(-1, 3).opacity).toBe(0);
+    expect(source).toContain("const activeIndex = mainTabs.findIndex((tab) => tab.id === current);");
+    expect(source).toContain("style={bottomNavPillStyle(activeIndex, mainTabs.length)}");
   });
 });
