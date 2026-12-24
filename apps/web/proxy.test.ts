@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { CookieMethodsServer } from "@supabase/ssr";
-import { proxy, serverLoginGate } from "./proxy";
+import fs from "node:fs";
+import path from "node:path";
+import { config, proxy, serverLoginGate } from "./proxy";
 
 const { getClaims, sessionOptions } = vi.hoisted(() => ({
   getClaims: vi.fn(),
@@ -359,5 +361,61 @@ describe("proxy 存在しない URL の CSP", () => {
       expect(response.headers.get("content-security-policy")).toMatch(/'nonce-[^']+'/);
       expect(response.headers.get("content-security-policy")?.match(/script-src [^;]*/)?.[0]).not.toContain("'unsafe-inline'");
     }
+  });
+});
+
+// nonce 付き CSP の範囲（config.matcher）のページが notFound() を呼ぶと、Next が描く「ページが見つかりません」画面の
+// スクリプトには nonce が付かず、画面のスクリプトがすべて CSP で止まる（本体 #2438 の対象外だった残り）。
+// いまはこの範囲で notFound() を呼ぶページは無いので、足されたときにここで気づけるようにする。
+// 見つからない状態は、画面側の表示（「見つかりません」の文言）か、proxy で存在しない経路へ rewrite して出す。
+describe("nonce 付き CSP の範囲のページは notFound() を呼ばない", () => {
+  // proxy が描画の前に rewrite して公開ページと同じ CSP を返すので、ページの notFound() には届かない（本体 #2422）。
+  const handledByProxy = new Set(["/legal/platform"]);
+
+  // Next の matcher の書き方（:path* と :name）を正規表現にする。config.matcher で使っている形だけ扱う。
+  function matcherRegExp(pattern: string): RegExp {
+    const body = pattern
+      .split("/")
+      .slice(1)
+      .map((part) => (part === ":path*" ? "(?:/.*)?" : part.startsWith(":") ? "/[^/]+" : `/${part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`))
+      .join("");
+    return new RegExp(`^${body}/?$`);
+  }
+
+  function pageFiles(dir: string, segments: string[] = []): { route: string; files: string[] }[] {
+    const out: { route: string; files: string[] }[] = [];
+    const here = fs.readdirSync(dir, { withFileTypes: true });
+    const own = here.filter((e) => e.isFile() && /^(page|layout|template)\.(tsx|ts|jsx|js)$/.test(e.name)).map((e) => path.join(dir, e.name));
+    if (own.some((f) => /\/page\.[jt]sx?$/.test(f))) out.push({ route: "/" + segments.join("/"), files: own });
+    for (const entry of here) {
+      if (!entry.isDirectory() || entry.name.startsWith("_") || entry.name.startsWith("@")) continue;
+      const next = /^\(.*\)$/.test(entry.name) ? segments : [...segments, entry.name];
+      for (const child of pageFiles(path.join(dir, entry.name), next)) out.push({ route: child.route, files: [...own.filter((f) => !/\/page\.[jt]sx?$/.test(f)), ...child.files] });
+    }
+    return out;
+  }
+
+  it("config.matcher に当たるページ（とその layout・template）に notFound( が無い", () => {
+    const matchers = (config.matcher as string[]).map(matcherRegExp);
+    const offenders: string[] = [];
+    for (const { route, files } of pageFiles(path.resolve(__dirname, "app"))) {
+      if (handledByProxy.has(route)) continue;
+      // 動的な区切りは仮の値で埋めて matcher に当てる。
+      const sample = route.replace(/\[\[?\.\.\.[^\]]+\]\]?/g, "x/y").replace(/\[[^\]]+\]/g, "x");
+      if (!matchers.some((m) => m.test(sample))) continue;
+      for (const file of files) {
+        if (/\bnotFound\s*\(/.test(fs.readFileSync(file, "utf8"))) offenders.push(`${route}: ${path.relative(__dirname, file)}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("matcher の変換は範囲の内外を正しく分ける", () => {
+    expect(matcherRegExp("/admin/:path*").test("/admin")).toBe(true);
+    expect(matcherRegExp("/admin/:path*").test("/admin/coaching/x")).toBe(true);
+    expect(matcherRegExp("/admin/:path*").test("/administrator")).toBe(false);
+    expect(matcherRegExp("/posts/:id/edit").test("/posts/x/edit")).toBe(true);
+    expect(matcherRegExp("/posts/:id/edit").test("/posts/x/y/edit")).toBe(false);
+    expect(matcherRegExp("/coach").test("/coach/about")).toBe(false);
   });
 });
