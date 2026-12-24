@@ -8,7 +8,8 @@ import { LocaleProvider, useLocale } from "./locale-provider";
 // 表示言語の決め方（運営者決定 2026-11-13）：ブラウザ言語の自動判定だけ。
 // 端末保存・プロフィール locale・過去の手動選択は使わない（残っていても無視する）。
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
+let pathname = "/";
+vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 
 function Probe() {
   const locale = useLocale();
@@ -60,6 +61,7 @@ afterEach(async () => {
   if (realLanguages) Object.defineProperty(window.navigator, "languages", realLanguages);
   setActiveLocale("ja");
   document.documentElement.lang = "";
+  pathname = "/";
 });
 
 describe("LocaleProvider（ブラウザ言語の自動判定）", () => {
@@ -80,6 +82,26 @@ describe("LocaleProvider（ブラウザ言語の自動判定）", () => {
       expect(fetchMock).not.toHaveBeenCalledWith("/geo-country", expect.anything());
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+
+  it("#2423：管理画面（/admin 配下）は英語ブラウザでも日本語で出し、html の lang も ja にする", async () => {
+    setBrowserLanguage("en-US");
+    for (const path of ["/admin", "/admin/coaching/health-review", "/admin/tax-calendar"]) {
+      pathname = path;
+      await render(<Probe />);
+      expect(probe()).toBe("ja:フィード");
+      expect(document.documentElement.lang).toBe("ja");
+    }
+  });
+
+  it("#2423：コーチ画面・マイページ・/administrator のような別の経路は従来どおり英語ブラウザで英語", async () => {
+    setBrowserLanguage("en-US");
+    for (const path of ["/coach", "/coach/history", "/me", "/administrator"]) {
+      pathname = path;
+      await render(<Probe />);
+      expect(probe()).toBe("en:Feed");
+      expect(document.documentElement.lang).toBe("en");
     }
   });
 

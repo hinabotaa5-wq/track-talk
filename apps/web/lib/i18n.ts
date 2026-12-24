@@ -31,6 +31,12 @@ export function detectBrowserLocale(): Locale {
   return "ja";
 }
 
+// 管理画面（/admin 配下）は運営者専用で、ブラウザ言語によらず日本語で出す（本体 #530 の運営者決定 2026-11-11、#2423）。
+// コーチ画面（/coach）・マイページは従来どおりブラウザ言語で決める。
+export function isJapaneseOnlyPath(pathname: string | null | undefined): boolean {
+  return typeof pathname === "string" && /^\/admin(?:\/|$)/i.test(pathname);
+}
+
 const ja = {
   "nav.main": "メイン",
   "nav.home": "フィード",
@@ -500,7 +506,7 @@ export function translateStoredText(text: string, locale: Locale = activeLocale)
 // 英語の人は、辞書を当てるまで画面を隠す（日本語が一瞬見えるのを防ぐ）。3秒で必ず見せる。
 // 判定はブラウザ言語だけを見る（運営者決定 2026-11-13）。描画前の同期実行でチラつきを避ける。
 export const localePendingClass = "locale-pending";
-export const localeStartupScript = `try{var ls=[navigator.language].concat(navigator.languages||[]);var e=false;for(var i=0;i<ls.length;i++){var l=(ls[i]||"").toLowerCase();if(l.indexOf("en")===0){e=true;break}if(l.indexOf("ja")===0){break}}var d=document.documentElement;d.lang=e?"en":"ja";if(e){d.classList.add(${JSON.stringify(localePendingClass)});setTimeout(function(){d.classList.remove(${JSON.stringify(localePendingClass)})},3000)}}catch(e){}`;
+export const localeStartupScript = `try{var ls=/^\\/admin(?:\\/|$)/i.test(location.pathname)?[]:[navigator.language].concat(navigator.languages||[]);var e=false;for(var i=0;i<ls.length;i++){var l=(ls[i]||"").toLowerCase();if(l.indexOf("en")===0){e=true;break}if(l.indexOf("ja")===0){break}}var d=document.documentElement;d.lang=e?"en":"ja";if(e){d.classList.add(${JSON.stringify(localePendingClass)});setTimeout(function(){d.classList.remove(${JSON.stringify(localePendingClass)})},3000)}}catch(e){}`;
 
 // 動画の本数の表記（本体 #1293）。英語は1本のとき単数形にする。日本語は「{n}本」のまま。
 export function videoCountLabel(n: number): string {

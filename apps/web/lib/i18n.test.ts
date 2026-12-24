@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  isJapaneseOnlyPath,
+  localeStartupScript,
   detectBrowserLocale,
   installEnglish,
   L,
@@ -121,5 +123,33 @@ describe("英語の単複（英語化残件）", () => {
     expect(L("{days}日", { days: 30 })).toBe("30 days");
     expect(t("en", "notify.unread", { count: 1 })).toBe("1 unread notification");
     expect(t("en", "notify.unread", { count: 3 })).toBe("3 unread notifications");
+  });
+});
+
+// 本体 #2423：管理画面はブラウザ言語によらず日本語。起動スクリプトも同じ判定にする。
+describe("isJapaneseOnlyPath / localeStartupScript（#2423）", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    document.documentElement.lang = "";
+  });
+
+  it("/admin・/admin/... だけを日本語固定の経路とみなす", () => {
+    for (const path of ["/admin", "/admin/", "/admin/ops", "/Admin/ops"]) expect(isJapaneseOnlyPath(path)).toBe(true);
+    for (const path of ["/", "/coach", "/me", "/administrator", "", null, undefined]) expect(isJapaneseOnlyPath(path)).toBe(false);
+  });
+
+  it("起動スクリプトは英語ブラウザでも /admin 配下なら lang を ja にし、/coach では en にする", () => {
+    const language = Object.getOwnPropertyDescriptor(window.navigator, "language");
+    Object.defineProperty(window.navigator, "language", { value: "en-US", configurable: true });
+    try {
+      window.history.replaceState(null, "", "/admin/ops");
+      new Function(localeStartupScript)();
+      expect(document.documentElement.lang).toBe("ja");
+      window.history.replaceState(null, "", "/coach");
+      new Function(localeStartupScript)();
+      expect(document.documentElement.lang).toBe("en");
+    } finally {
+      if (language) Object.defineProperty(window.navigator, "language", language);
+    }
   });
 });

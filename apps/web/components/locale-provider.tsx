@@ -9,6 +9,7 @@ import { usePathname } from "next/navigation";
 import {
   detectBrowserLocale,
   englishLoaded,
+  isJapaneseOnlyPath,
   loadEnglish,
   localePendingClass,
   registerTitlePart,
@@ -38,7 +39,8 @@ function useBrowserLocale(): Locale {
 export function LocaleProvider({ children }: { children: ReactNode }) {
   const browser = useBrowserLocale();
   const pathname = usePathname();
-  const wanted: Locale = browser;
+  // 管理画面はブラウザ言語によらず日本語にする（本体 #2423）。
+  const wanted: Locale = isJapaneseOnlyPath(pathname) ? "ja" : browser;
   const [applied, setApplied] = useState<Locale>("ja");
 
   useEffect(() => {

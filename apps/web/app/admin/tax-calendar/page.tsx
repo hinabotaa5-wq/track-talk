@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiFetch } from "@/lib/api";
 import { useEffect, useState } from "react";
+import { form1099Text } from "@/lib/tax-calendar-text";
 
 // US配線 A20: 税務カレンダー（義務・期限通知・根拠記録・預託記録・
 // 支払い前源泉判定）。実申告・実預託はここでは実行しない。EINはfaxのみ。
@@ -61,7 +62,7 @@ export default function TaxCalendarAdminPage() {
       {data ? (
         <p className="text-sm">
           30日以内 {data.upcoming_count}件 / 期限超過 {data.overdue_count}件 /
-          Form 1099義務 {data.form_1099_required ? "あり" : "なし"}（{data.form_1099_basis}）
+          Form 1099義務 {form1099Text(data.form_1099_required)}
         </p>
       ) : null}
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
