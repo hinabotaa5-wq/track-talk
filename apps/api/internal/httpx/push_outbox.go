@@ -182,8 +182,8 @@ func (s *Server) sendToSubscriptionsWithQueries(ctx context.Context, q *db.Queri
 		return 0, 0, 0, err
 	}
 	msg = localizePushMessage(notificationLocaleForProfile(ctx, q, profileID, msg.URL, profile.Locale), msg)
-	// アイコンバッジ用に、その時点の受け手の未読総数を付ける。ベルの未読に役割付きの
-	// コーチング通知の未読も含めた全未読（CountUnreadNotificationsForBadge、#1142）で、
+	// アイコンバッジ用に、その時点の受け手の未読数を付ける。ベルの未読に、役割付きの
+	// コーチング通知のうち既読にできる行き先の未読を足したもの（CountUnreadNotificationsForBadge、#1142・#2408）で、
 	// 可視性の条件はベルと同一。送る直前に数え直すので DB の変更は要らない。
 	// 読めなかったら付けずに送り、バッジは触らせない。抑止・照合の流れは変えない。
 	if unread, err := q.CountUnreadNotificationsForBadge(ctx, profileID); err != nil {

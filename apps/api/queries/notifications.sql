@@ -148,9 +148,15 @@ WHERE n.recipient_id = sqlc.arg('recipient_id')
   );
 
 -- name: CountUnreadNotificationsForBadge :one
--- アプリアイコンのバッジ用の未読総数。ベルの未読（役割なし）に加えて、役割付きの
--- コーチング通知の未読も数える。可視性の条件は CountUnreadNotifications と同一で、
--- coach 宛は承認済みコーチだけを数える（#1268 補足）。
+-- アプリアイコンのバッジ用の未読総数（本体 #2408）。利用者が実際に既読にできる未読だけを数える。
+-- ベルの未読（役割なし）はベルで既読にできるので従来どおり数える。役割付きのコーチング通知は
+-- ベルに出ず、行き先の画面を開いたときにだけ既読になる（MarkCoachingNotificationsRead）ので、
+-- 既読化の呼び出し（httpx の coachingReadOnSuccess）がある行き先で、受信者がその画面を開ける
+-- ものだけを数える。既読化の経路がない行き先（例：/coach/payouts・/coach/support-consults・
+-- /coach/contracts）や、行き先が消えた・開けなくなったもの（相手の退会で消えた個人契約、
+-- 担当でなくなった依頼など）は、残っていても利用者には消せないので数えない（行は消さず、保持期間で消える）。
+-- 可視性の条件は CountUnreadNotifications と同一で、coach 宛は承認済みコーチだけを数える（#1268 補足）。
+-- 行き先を足したり既読化の呼び出しを変えたりしたら、ここと httpx/badge_reachable_test.go の表を一緒に直すこと。
 SELECT count(*)
 FROM notifications n
 LEFT JOIN posts p ON p.id = n.post_id
@@ -161,12 +167,58 @@ WHERE n.recipient_id = sqlc.arg('recipient_id')
     SELECT 1 FROM coach_profiles cp
     WHERE cp.profile_id = sqlc.arg('recipient_id') AND cp.status = 'approved'
   ))
-  -- 役割付きのコーチング通知は、行き先の画面を開いたときにだけ既読になる。行き先の契約が相手の退会で
-  -- 消えていると開けず既読にならないので数えない（ベルの行は押せば既読にできるので、ベルの未読数と揃えて数える）。
-  AND (n.coaching_role IS NULL OR NOT COALESCE(split_part(n.url, '#', 1) ~ '^/coaching/personal/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-        AND NOT EXISTS (SELECT 1 FROM coaching_contracts gc
-            WHERE gc.id = CASE WHEN split_part(n.url, '#', 1) ~ '^/coaching/personal/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-                THEN substring(split_part(n.url, '#', 1) FROM 20)::uuid END), false))
+  AND (
+    n.coaching_role IS NULL
+    OR (n.coaching_role = 'coach' AND (
+      -- GET /v1/coach/me（/coach・/coach/apply・/coach/reviewing）、/coach/me/prices と
+      -- /coach/me/offers（/coach/price）、/coach/feedback。
+      split_part(n.url, '#', 1) IN ('/coach', '/coach/apply', '/coach/reviewing', '/coach/price', '/coach/feedback')
+      -- GET /v1/coach/requests/{id}：担当の依頼で、開ける状態（GetCoachReviewRequest と同じ）かつ表示停止中でない
+      -- （表示停止中は既読化せずに返すため）。行き先の URL か依頼 ID のどちらかで既読になる。
+      OR EXISTS (
+        SELECT 1 FROM review_requests rr
+        WHERE rr.id = COALESCE(n.review_request_id, CASE WHEN split_part(n.url, '#', 1) ~ '^/coach/requests/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                THEN substring(split_part(n.url, '#', 1) FROM 17)::uuid END)
+          AND rr.coach_id = sqlc.arg('recipient_id')
+          AND rr.status IN ('in_review', 'needs_info', 'returned', 'clarifying')
+          AND rr.health_hold_at IS NULL)
+      -- GET /v1/coach/support-contracts/{id}：自分が担当の契約が残っている。
+      OR EXISTS (
+        SELECT 1 FROM coaching_contracts sc
+        WHERE sc.id = CASE WHEN split_part(n.url, '#', 1) ~ '^/coach/support-contracts/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                THEN substring(split_part(n.url, '#', 1) FROM 26)::uuid END
+          AND sc.coach_id = sqlc.arg('recipient_id'))
+      -- GET /v1/coaching/contracts/{id}（/coaching/personal/{id}）：コーチとして当事者の契約が残っている。
+      OR EXISTS (
+        SELECT 1 FROM coaching_contracts pc
+        WHERE pc.id = CASE WHEN split_part(n.url, '#', 1) ~ '^/coaching/personal/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                THEN substring(split_part(n.url, '#', 1) FROM 20)::uuid END
+          AND pc.coach_id = sqlc.arg('recipient_id'))
+    ))
+    OR (n.coaching_role = 'player' AND (
+      -- GET /v1/me/coaching（/me/coaching）、GET /v1/me/coaching/coupons（/me/coaching/tickets と、旧紹介特典の /me）。
+      split_part(n.url, '#', 1) IN ('/me/coaching', '/me/coaching/tickets')
+      OR (n.url = '/me' AND n.title LIKE '紹介特典：%')
+      -- GET /v1/coaching/requests/{id}：自分が頼んだ依頼が残っている。行き先の URL か依頼 ID のどちらかで既読になる。
+      OR EXISTS (
+        SELECT 1 FROM review_requests pr
+        WHERE pr.id = COALESCE(n.review_request_id, CASE WHEN split_part(n.url, '#', 1) ~ '^/coaching/requests/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                THEN substring(split_part(n.url, '#', 1) FROM 20)::uuid END)
+          AND pr.requester_id = sqlc.arg('recipient_id'))
+      -- GET /v1/coaching/support-consults/{id}：選手として自分の相談が残っている。
+      OR EXISTS (
+        SELECT 1 FROM support_consults ac
+        WHERE ac.id = CASE WHEN split_part(n.url, '#', 1) ~ '^/coaching/support-consults/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                THEN substring(split_part(n.url, '#', 1) FROM 28)::uuid END
+          AND ac.athlete_id = sqlc.arg('recipient_id'))
+      -- GET /v1/coaching/contracts/{id}（/coaching/personal/{id}）：選手として当事者の契約が残っている。
+      OR EXISTS (
+        SELECT 1 FROM coaching_contracts rc
+        WHERE rc.id = CASE WHEN split_part(n.url, '#', 1) ~ '^/coaching/personal/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                THEN substring(split_part(n.url, '#', 1) FROM 20)::uuid END
+          AND rc.requester_id = sqlc.arg('recipient_id'))
+    ))
+  )
   AND p.deleted_at IS NULL
   AND p.hidden_at IS NULL
   AND (
