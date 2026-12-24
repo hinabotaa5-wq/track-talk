@@ -171,6 +171,9 @@ describe("浮遊するガラスの下部タブ（本体 #2411）", () => {
     expect(source).toContain("flex h-12 min-h-11 flex-col items-center justify-center gap-0.5");
     expect(source).not.toContain("h-14");
     expect(source).toContain('<li key={tab.id} className="relative z-10">');
+    // アイコンと文字がピル（高さ40px）の内側に収まる大きさ。
+    expect(source).toContain('<Icon className="size-[18px]"');
+    expect(source).toContain('<span className="leading-none">{mainTabLabel(tab.id, locale)}</span>');
   });
   it("ピルは aria-hidden・pointer-events-none で、transform だけの弾む遷移と motion-reduce:transition-none を持つ", () => {
     const pill = /<li\s+aria-hidden\s+data-bottom-nav-pill=""\s+className="([^"]+)"/.exec(source)?.[1] ?? "";

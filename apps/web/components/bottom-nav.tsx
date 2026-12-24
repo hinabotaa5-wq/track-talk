@@ -248,8 +248,9 @@ export function BottomNav() {
                   }`}
                   aria-current={active ? "page" : undefined}
                 >
-                  <Icon className="size-5" strokeWidth={active ? 2.4 : 2} aria-hidden />
-                  <span>{mainTabLabel(tab.id, locale)}</span>
+                  {/* ピル（上下4px内側、高さ40px）の中に収める: アイコン18px＋間2px＋文字12px（leading-none）＝32px で、ピルの内側に上下4pxずつ余白が残る。 */}
+                  <Icon className="size-[18px]" strokeWidth={active ? 2.4 : 2} aria-hidden />
+                  <span className="leading-none">{mainTabLabel(tab.id, locale)}</span>
                 </MainTabLink>
               </li>
             );

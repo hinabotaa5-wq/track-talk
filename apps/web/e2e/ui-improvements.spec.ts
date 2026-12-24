@@ -170,6 +170,14 @@ test("スマホの下部タブは浮遊するガラスのピルで、選択中�
   const center = async (locator: typeof pill) => { const b = (await locator.boundingBox())!; return b.x + b.width / 2; };
   await expect(coach).toHaveAttribute("aria-current", "page");
   await expect.poll(async () => Math.abs((await center(pill)) - (await center(coach)))).toBeLessThan(1);
+  // アイコンと文字がピルの内側に上下2px以上の余白を持って収まる。
+  const pillBox = (await pill.boundingBox())!;
+  const content = await coach.evaluate((link) => {
+    const rects = [...link.querySelectorAll("svg, span")].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+    return { top: Math.min(...rects.map((r) => r.top)), bottom: Math.max(...rects.map((r) => r.bottom)) };
+  });
+  expect(content.top - pillBox.y).toBeGreaterThanOrEqual(2);
+  expect(pillBox.y + pillBox.height - content.bottom).toBeGreaterThanOrEqual(2);
   await memo.click();
   await expect(page).toHaveURL(/\/memo$/);
   await expect(memo).toHaveAttribute("aria-current", "page");
