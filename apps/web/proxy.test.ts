@@ -318,11 +318,12 @@ describe("proxy japanese legal guidance", () => {
 
 // 本体 #2422：未公開の /legal/platform は描画に入る前に 404 の経路へ回す（ページ側の notFound() だけでは 200 になる）。
 describe("proxy /legal/platform（#2422）", () => {
-  it("公開前は、どのページにも当たらない経路へ rewrite し、nonce 付き CSP を付ける", async () => {
+  it("公開前は、どのページにも当たらない経路へ rewrite し、404 画面が動くよう nonce なしの CSP を付ける", async () => {
     for (const path of ["/legal/platform", "/legal/platform/"]) {
       const response = await proxy(new NextRequest(`https://tracktalk.example${path}`, { headers: { "accept-language": "ja-JP" } }));
       expect(response.headers.get("x-middleware-rewrite")).toBe("https://tracktalk.example/legal/platform-unavailable");
-      expect(response.headers.get("content-security-policy")).toMatch(/'nonce-[^']+'/);
+      expect(response.headers.get("content-security-policy")).not.toMatch(/'nonce-/);
+      expect(response.headers.get("content-security-policy")).toMatch(/script-src [^;]*'unsafe-inline'/);
     }
   });
 
@@ -335,5 +336,28 @@ describe("proxy /legal/platform（#2422）", () => {
     getClaims.mockResolvedValue({ data: { claims: null } });
     const response = await proxy(new NextRequest("https://tracktalk.example/legal/commerce", { headers: { "accept-language": "ja-JP" } }));
     expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+});
+
+// 存在しない URL の 404 画面は Next がスクリプトに nonce を付けないので、nonce 付き CSP を返すと画面のスクリプトがすべて止まっていた。
+describe("proxy 存在しない URL の CSP", () => {
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://auth.example");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-key");
+    getClaims.mockResolvedValue({ data: { claims: { sub: "admin" } } });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("/admin/存在しない には nonce なしの CSP、/admin/ops・動的な経路には従来どおり nonce 付きの CSP を返す", async () => {
+    const missing = await proxy(new NextRequest("https://tracktalk.example/admin/zzz"));
+    expect(missing.headers.get("content-security-policy")).not.toMatch(/'nonce-/);
+    expect(missing.headers.get("content-security-policy")).toMatch(/script-src [^;]*'unsafe-inline'/);
+    // 権限のある画面の計測の扱い（#2189）は存在しない URL でも変えない。
+    expect(missing.headers.get("content-security-policy")).not.toContain("cloud.umami.is");
+    for (const path of ["/admin/ops", "/admin/coaching/abc", "/coach/requests/r-1"]) {
+      const response = await proxy(new NextRequest(`https://tracktalk.example${path}`));
+      expect(response.headers.get("content-security-policy")).toMatch(/'nonce-[^']+'/);
+      expect(response.headers.get("content-security-policy")?.match(/script-src [^;]*/)?.[0]).not.toContain("'unsafe-inline'");
+    }
   });
 });

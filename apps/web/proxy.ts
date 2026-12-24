@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isPrivilegedPath } from "./lib/analytics";
+import { isKnownAppRoute } from "./lib/app-routes";
 import { contentSecurityPolicy } from "./lib/csp";
 import { platformMeasuresEnabled } from "./lib/features";
 import { shouldShowJapaneseLegalGuidance } from "./lib/server-legal-locale";
@@ -17,10 +18,9 @@ export async function proxy(request: NextRequest) {
   // ページ側の notFound() だけでは、ルートの loading.tsx で応答を先に流し始めるため状態が 200 のままになり、
   // タブ名にも本来の題名が出ていた。描画に入る前に、どのページにも当たらない経路へ rewrite する。
   if (!platformMeasuresEnabled && request.nextUrl.pathname.replace(/\/+$/, "") === "/legal/platform") {
-    const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
-    const csp = contentSecurityPolicy(nonce);
+    // 行き先は 404 画面。Next は 404 画面のスクリプトに nonce を付けないので、公開ページと同じ CSP を返す（存在しない経路と同じ扱い）。
+    const csp = contentSecurityPolicy();
     const headers = new Headers(request.headers);
-    headers.set("x-nonce", nonce);
     headers.set("Content-Security-Policy", csp);
     const rewrite = NextResponse.rewrite(new URL(unavailablePlatformMeasuresPath, request.nextUrl.origin), { request: { headers } });
     rewrite.headers.set("Content-Security-Policy", csp);
@@ -55,14 +55,17 @@ export async function proxy(request: NextRequest) {
 
   // https のときだけ Secure を付ける。http（ローカル開発など）で付けるとセッションを保存できない。
   const secure = request.nextUrl.protocol === "https:";
-  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  // どのページにも当たらない URL（/admin/存在しない など）は Next が 404 画面を描くが、404 画面のスクリプトには
+  // nonce が付かない（Next の挙動）。nonce 付き CSP を返すと 404 画面のスクリプトがすべて止まるので、
+  // その URL だけ公開ページと同じ CSP（nonce なし）を返す。
+  const nonce = isKnownAppRoute(request.nextUrl.pathname) ? Buffer.from(crypto.randomUUID()).toString("base64") : undefined;
   // 管理画面・コーチ画面は計測（Umami）の読み込み先・送信先も許可しない（#2189）。
   const csp = contentSecurityPolicy(nonce, { analytics: !isPrivilegedPath(request.nextUrl.pathname) });
   // Next はリクエスト側の CSP ヘッダーから nonce を読み、描くスクリプトに付ける。
   // Cookie の更新を取りこぼさないよう、レスポンスを作るたびに現在のヘッダーから組み直す。
   const next = () => {
     const headers = new Headers(request.headers);
-    headers.set("x-nonce", nonce);
+    if (nonce) headers.set("x-nonce", nonce);
     headers.set("Content-Security-Policy", csp);
     return NextResponse.next({ request: { headers } });
   };
