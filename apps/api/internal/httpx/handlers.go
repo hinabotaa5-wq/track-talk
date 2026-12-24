@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -1782,8 +1783,11 @@ func (s *Server) listInquiries(w http.ResponseWriter, r *http.Request) {
 		rows = []db.ListAdminInquiriesRow{}
 	}
 	if source == "feedback" || source == "contact" {
-		// 表示ページにかかわらず、このタブ全体を既読にする。更新に失敗しても一覧は返す。
-		_ = s.q.MarkAdminInquiriesSeen(r.Context(), source)
+		// 表示ページにかかわらず、このタブ全体を既読にする。更新に失敗しても一覧は返すが、
+		// 失敗を握り潰すと赤い印が消えないまま気づけない（#2460）のでログに残す。
+		if err := s.q.MarkAdminInquiriesSeen(r.Context(), source); err != nil {
+			slog.Warn("mark admin inquiries seen", "event", "admin_inquiries_seen_failed", "source", source, "err", err)
+		}
 	}
 	JSON(w, http.StatusOK, map[string]any{
 		"inquiries": rows,

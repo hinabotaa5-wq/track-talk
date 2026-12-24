@@ -1,8 +1,11 @@
 package httpx_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -203,12 +206,19 @@ func TestAdminInquirySeen(t *testing.T) {
 			t.Fatalf("list %d %s", rec.Code, rec.Body.String())
 		}
 	}
-	// 更新だけを失敗させても一覧と全件数は返る。
+	// 更新だけを失敗させても一覧と全件数は返る。失敗は握り潰さずログに残る（#2460）。
 	func() {
+		var logs bytes.Buffer
+		previous := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		defer slog.SetDefault(previous)
 		actionSeed(t, "ALTER TABLE inquiries ADD CONSTRAINT test_block_seen CHECK (admin_seen_at IS NULL) NOT VALID")
 		defer actionSeed(t, "ALTER TABLE inquiries DROP CONSTRAINT test_block_seen")
 		list()
 		check()
+		if !strings.Contains(logs.String(), "admin_inquiries_seen_failed") {
+			t.Fatalf("既読化失敗のログが無い: %q", logs.String())
+		}
 	}()
 	list()
 	want.FeedbackUnseen = 0
