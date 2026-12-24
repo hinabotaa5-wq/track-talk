@@ -38,7 +38,9 @@ export function inlineScriptHashes(): string[] {
 export const publicCspSource =
   "/((?!upload(?:/|$)|me(?:/|$)|posts/(?:new|video|url|youtube|instagram|practice|recruit)(?:/|$)|posts/[^/]+/edit(?:/|$)" +
   "|admin(?:/|$)|coach$|coach/(?:apply|commerce|consultations|contracts|feedback|history|offers|payouts|plans|price|profile|requests|reviewing|support-consults|withdraw)(?:/|$)" +
-  "|coaching/(?:personal|requests|support-consults)(?:/|$)|player(?:/|$)|consent(?:/|$)|terms$|privacy$|legal/(?:commerce|platform)$).*)";
+  "|coaching/(?:personal|requests|support-consults|new|checkout)(?:/|$)|player(?:/|$)|consent(?:/|$)|terms$|privacy$|legal/(?:commerce|platform)$" +
+  // #2405：資格情報・トークン・決済・個人データを扱う画面と、権限のある画面への入口（/en/coach/requests）。
+  "|login(?:/|$)|register(?:/|$)|reset-password(?:/|$)|guardian(?:/|$)|memo(?:/|$)|en/coach/requests(?:/|$)).*)";
 
 // nonce を渡すとログイン必須エリア向け（script-src から 'unsafe-inline' を外し、
 // Next が描くスクリプトは nonce、レイアウトの固定スクリプトは hash で許可する）。
@@ -67,7 +69,10 @@ export function contentSecurityPolicy(nonce?: string, { analytics = true }: { an
   ];
   // 公開ページに 'unsafe-inline' を残す理由（防御監査 INF-FULL-25）: 公開ページは端で
   // キャッシュする静的描画で、リクエストごとの nonce を付けられない。ログイン必須エリアは
-  // proxy が nonce を付けるので、そちらだけ外した（#1423 項目7、C案）。
+  // proxy が nonce を付けるので、そちらだけ外した（#1423 項目7、C案）。公開ページのうち資格情報・
+  // トークン・決済・個人データを扱う画面（/login・/register・/reset-password・/guardian・/memo・
+  // /coaching/new・/coaching/checkout）も nonce の範囲に入れた（#2405）ので、'unsafe-inline' が残るのは
+  // 静的・端キャッシュの公開ページ（と、matcher で列挙できない 404・エラー文書）だけ。
   // 外部スクリプトの読み込み先は Umami と Turnstile の2ドメインに限定している（権限のある画面は Turnstile だけ）。
   const script = nonce
     ? ["'self'", `'nonce-${nonce}'`, ...inlineScriptHashes(), ...umami, "https://challenges.cloudflare.com"]

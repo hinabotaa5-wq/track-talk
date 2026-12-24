@@ -77,7 +77,7 @@ export async function proxy(request: NextRequest) {
     claims = data?.claims ?? null;
   }
 
-  // #1466 で足した範囲は nonce 付き CSP を返すだけで、未ログインでも通す（ログインへの誘導や
+  // #1466・#2405 で足した範囲は nonce 付き CSP を返すだけで、未ログインでも通す（ログインへの誘導や
   // コーチング準備中の案内は従来どおり画面側が行う）。サーバー側でログインへ送るのは #1447 までの範囲だけ。
   if (claims || !serverLoginGate(request.nextUrl.pathname)) {
     response.headers.set("Content-Security-Policy", csp);
@@ -141,6 +141,16 @@ export const config = {
     "/coaching/support-consults/:path*",
     "/player/:path*",
     "/consent/:path*",
+    // 以下は #2405 で追加（公開ページのうち、資格情報・トークン・決済・個人データを扱う画面と、権限のある画面への入口）。
+    // nonce 付き CSP のみで、未ログイン時の扱いは画面側のまま（serverLoginGate の対象外。/login を入れると無限転送になる）。
+    "/login/:path*",
+    "/register/:path*",
+    "/reset-password/:path*",
+    "/guardian/:path*",
+    "/memo/:path*",
+    "/coaching/new/:path*",
+    "/coaching/checkout/:path*",
+    "/en/coach/requests/:path*",
     // 日本語文書ページ（英語の希望言語では案内ページへ rewrite する）。
     "/terms",
     "/privacy",

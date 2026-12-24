@@ -124,28 +124,34 @@ describe("CSP の範囲（#1423 項目7）", () => {
       "/",
       "/coaching",
       "/competitions",
-      "/login",
       "/guide",
       "/posts/123e4567-e89b-12d3-a456-426614174000",
       "/media",
       "/uploads",
       // #1466：/coach・/coaching の公開ページと、未ログインでも開ける画面は一律 CSP のまま。
-      "/coaching/new",
       "/coach/about",
       "/coach/payout-guide",
       "/coaches",
       "/coaching-x",
       "/coachx",
-      "/memo",
       "/reviews/123e4567-e89b-12d3-a456-426614174000",
-      "/guardian/token",
-      "/guardian/paid",
       "/injury",
       "/practice",
       "/referral",
-      "/register",
+      // #2405：nonce の範囲に入れた画面の前方一致の紛れと、対象外の公開ページは一律 CSP のまま。
+      "/loginx",
+      "/registerx",
+      "/reset-passwordx",
+      "/guardianx",
+      "/memo-x",
+      "/coaching/newx",
+      "/coaching/checkoutx",
+      "/en/coach/requestsx",
+      "/en/coaching",
+      "/contact",
+      "/auth/callback",
     ]) {
-      expect(cspPattern.test(path)).toBe(true);
+      expect(cspPattern.test(path), path).toBe(true);
     }
   });
 
@@ -157,7 +163,9 @@ describe("CSP の範囲（#1423 項目7）", () => {
       return pattern.includes(":path*") ? [base, `${base}/child`] : [base];
     });
     expect(samples.length).toBeGreaterThan(0);
-    for (const path of samples) expect(cspPattern.test(path)).toBe(false);
+    // #2405 で足した範囲も matcher からのサンプルに入る。
+    expect(samples).toEqual(expect.arrayContaining(["/login", "/guardian/child", "/coaching/new", "/coaching/checkout/child", "/en/coach/requests"]));
+    for (const path of samples) expect(cspPattern.test(path), path).toBe(false);
   });
 });
 
@@ -204,6 +212,32 @@ describe("nonce 対象ページの動的描画（#1466）", () => {
     expect(routes).toContain("/me");
     expect(routes).not.toContain("/coach/about");
     expect(routes).not.toContain("/coach/payout-guide");
+  });
+
+  it("#2405 で足した画面が範囲に入る（publicCspSource の書き間違いで静かに外れないように）", () => {
+    const routes = covered.map(routeOf);
+    const id = "123e4567-e89b-12d3-a456-426614174000";
+    for (const route of [
+      "/login",
+      "/register",
+      "/register/sent",
+      "/reset-password",
+      "/reset-password/update",
+      "/guardian/paid",
+      `/guardian/${id}`,
+      `/guardian/${id}/reviews/${id}`,
+      `/guardian/${id}/personal/${id}`,
+      "/memo",
+      "/coaching/new",
+      `/coaching/checkout/${id}`,
+      `/en/coach/requests/${id}`,
+    ]) {
+      expect(routes, route).toContain(route);
+    }
+    // 対象外の公開ページは範囲に入らない。
+    for (const route of ["/coaching", "/en/coaching", "/contact", "/referral", "/"]) {
+      expect(routes, route).not.toContain(route);
+    }
   });
 
   it("範囲内のページはすべて force-dynamic", () => {
