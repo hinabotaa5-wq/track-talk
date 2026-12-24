@@ -614,6 +614,8 @@ function CoachSlides({ coaches, current, onChange, children }: { coaches: Public
   // スクロール途中の位置で前のコーチへ巻き戻さない（クリック起点と位置起点の2系統が競合して 新→旧→新 と往復していた）。
   const target = useRef<number | null>(null);
   const moved = useRef(false);
+  // 最後に処理した scroll の位置（本体 #2419）。静まったかの判定で、この位置から実際に動いていないかを確かめる。
+  const lastLeft = useRef(0);
   // ?coach=指定で途中から始める場合（本体 #2282）は、描画前にそのスライドの位置へ合わせる。
   const initialCurrent = useRef(current);
   useLayoutEffect(() => {
@@ -713,8 +715,17 @@ function CoachSlides({ coaches, current, onChange, children }: { coaches: Public
     clearTimeout(settleTimer.current);
     settleTimer.current = setTimeout(() => {
       if (target.current === null) return;
-      release();
       const el = scroller.current;
+      // 本体 #2419：描き直しなどで主スレッドが塞がると、スムーズスクロール自体は進んでいても scroll の通知が
+      // 150ms 以上届かないことがある。位置が最後に処理した scroll から動いていれば、まだスクロール中とみなして待ち続ける
+      // （ここで目標を外すと、後から届く途中位置の scroll で間のコーチを一瞬表示してしまう）。
+      if (el && Math.abs(el.scrollLeft - lastLeft.current) >= 1) {
+        lastLeft.current = el.scrollLeft;
+        moved.current = true;
+        scheduleSettle();
+        return;
+      }
+      release();
       // 閉じ込めた current は古いことがあるので比べずに渡す（同じ値なら描き直さない）。
       if (moved.current && el && el.clientWidth) onChange(positionIndex(el));
     }, slideSettleMs);
@@ -727,6 +738,7 @@ function CoachSlides({ coaches, current, onChange, children }: { coaches: Public
     // 高さはスクロール位置から決める（本体 #1406）。保持した実測値だけを使い、ここでは DOM を実測しない。
     // 矢印・ドットの目標（本体 #1405）の有無に関わらず、見えているスライドに合わせる。
     if (typeof ResizeObserver !== "undefined") applySlideViewportHeight(el, slideHeights.current, coaches.length);
+    lastLeft.current = el.scrollLeft;
     if (target.current !== null) {
       moved.current = true;
       // 目標に着いたら確定。着くまでは途中の位置で表示を変えない。
@@ -749,6 +761,7 @@ function CoachSlides({ coaches, current, onChange, children }: { coaches: Public
     if (el && typeof el.scrollTo === "function") {
       target.current = next;
       moved.current = false;
+      lastLeft.current = el.scrollLeft;
       scheduleSettle();
       el.scrollTo({ left: next * el.clientWidth, behavior: "smooth" });
     }

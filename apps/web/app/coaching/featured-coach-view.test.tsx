@@ -2268,6 +2268,35 @@ it("#1405 中断3：スクロールが一度も起きないまま静まったと
   expect(currentDot()).toBe(1);
 });
 
+// 本体 #2419：描き直しなどで主スレッドが塞がり、スムーズスクロールは進んでいるのに scroll の通知が 150ms 以上届かないことがある。
+// そのとき目標を外すと、後から届いた途中位置の scroll で間のコーチ（ここでは1人目）を一瞬表示していた（本番で 黒木→Cravon→Elliot→黒木）。
+it("#2419：scroll の通知が遅れても、位置が動いている間は目標を外さず、途中のコーチを挟まずに目標で確定する", async () => {
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  const { el, scrollAt } = programmaticScroll();
+  const seen: (string | null | undefined)[] = [cta()?.textContent];
+  const record = () => { if (seen[seen.length - 1] !== cta()?.textContent) seen.push(cta()?.textContent); };
+
+  await act(async () => dots()[1].click());
+  record();
+  expect(visibleName()).toBe("🇯🇵 テスト次郎");
+  // ブラウザ側ではスクロールが進んでいる（scrollLeft は動いた）が、scroll の通知はまだ来ないまま 150ms を超える。
+  el.scrollLeft = 60;
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)); });
+  record();
+  // 遅れて届いた途中位置（半分より手前＝位置だけなら1人目）の scroll でも、2人目のまま。
+  await scrollAt(120);
+  record();
+  expect(visibleName()).toBe("🇯🇵 テスト次郎");
+  await scrollAt(360);
+  record();
+  expect(visibleName()).toBe("🇯🇵 テスト次郎");
+  expect(currentDot()).toBe(1);
+  // CTA は 1人目 → 2人目 の1回だけ変わる。
+  expect(seen).toHaveLength(2);
+  expect(seen[1]).toContain("スタンダード ¥1,500（税込）");
+});
+
 // 本体 #1413（補足1・3・4・5）：SNS 行の左詰め、先頭の証拠リンク（公式記録）、SNS 直下の写真列と拡大表示。
 const proofURL = "https://worldathletics.org/athletes/japan/example-14728195";
 const proofImage = "https://res.cloudinary.com/demo/image/upload/c_limit,w_1600,q_auto,f_auto/track-talk/proof";
