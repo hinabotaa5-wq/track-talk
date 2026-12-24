@@ -37,6 +37,12 @@ export function isJapaneseOnlyPath(pathname: string | null | undefined): boolean
   return typeof pathname === "string" && /^\/admin(?:\/|$)/i.test(pathname);
 }
 
+// /en 配下（英語版の共有用 URL：/en・/en/coaching・/en/coach/requests/…）は、タブ名・共有用メタを英語で返している。
+// 本文と html の lang もそれに揃え、ブラウザ言語によらず英語で出す（本体 #2421）。それ以外の経路は従来どおりブラウザ言語で決める。
+export function isEnglishPath(pathname: string | null | undefined): boolean {
+  return typeof pathname === "string" && /^\/en(?:\/|$)/.test(pathname);
+}
+
 const ja = {
   "nav.main": "メイン",
   "nav.home": "フィード",
@@ -506,7 +512,7 @@ export function translateStoredText(text: string, locale: Locale = activeLocale)
 // 英語の人は、辞書を当てるまで画面を隠す（日本語が一瞬見えるのを防ぐ）。3秒で必ず見せる。
 // 判定はブラウザ言語だけを見る（運営者決定 2026-11-13）。描画前の同期実行でチラつきを避ける。
 export const localePendingClass = "locale-pending";
-export const localeStartupScript = `try{var ls=/^\\/admin(?:\\/|$)/i.test(location.pathname)?[]:[navigator.language].concat(navigator.languages||[]);var e=false;for(var i=0;i<ls.length;i++){var l=(ls[i]||"").toLowerCase();if(l.indexOf("en")===0){e=true;break}if(l.indexOf("ja")===0){break}}var d=document.documentElement;d.lang=e?"en":"ja";if(e){d.classList.add(${JSON.stringify(localePendingClass)});setTimeout(function(){d.classList.remove(${JSON.stringify(localePendingClass)})},3000)}}catch(e){}`;
+export const localeStartupScript = `try{var a=/^\\/admin(?:\\/|$)/i.test(location.pathname);var ls=a?[]:[navigator.language].concat(navigator.languages||[]);var e=!a&&/^\\/en(?:\\/|$)/.test(location.pathname);for(var i=0;i<ls.length;i++){var l=(ls[i]||"").toLowerCase();if(l.indexOf("en")===0){e=true;break}if(l.indexOf("ja")===0){break}}var d=document.documentElement;d.lang=e?"en":"ja";if(e){d.classList.add(${JSON.stringify(localePendingClass)});setTimeout(function(){d.classList.remove(${JSON.stringify(localePendingClass)})},3000)}}catch(e){}`;
 
 // 動画の本数の表記（本体 #1293）。英語は1本のとき単数形にする。日本語は「{n}本」のまま。
 export function videoCountLabel(n: number): string {

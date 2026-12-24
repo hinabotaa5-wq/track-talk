@@ -10,6 +10,7 @@ import {
   detectBrowserLocale,
   englishLoaded,
   isJapaneseOnlyPath,
+  isEnglishPath,
   loadEnglish,
   localePendingClass,
   registerTitlePart,
@@ -39,8 +40,8 @@ function useBrowserLocale(): Locale {
 export function LocaleProvider({ children }: { children: ReactNode }) {
   const browser = useBrowserLocale();
   const pathname = usePathname();
-  // 管理画面はブラウザ言語によらず日本語にする（本体 #2423）。
-  const wanted: Locale = isJapaneseOnlyPath(pathname) ? "ja" : browser;
+  // 管理画面はブラウザ言語によらず日本語（本体 #2423）、/en 配下は英語版の URL なので英語（本体 #2421）。
+  const wanted: Locale = isJapaneseOnlyPath(pathname) ? "ja" : isEnglishPath(pathname) ? "en" : browser;
   const [applied, setApplied] = useState<Locale>("ja");
 
   useEffect(() => {

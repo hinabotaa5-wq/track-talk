@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   isJapaneseOnlyPath,
+  isEnglishPath,
   localeStartupScript,
   detectBrowserLocale,
   installEnglish,
@@ -148,6 +149,34 @@ describe("isJapaneseOnlyPath / localeStartupScript（#2423）", () => {
       window.history.replaceState(null, "", "/coach");
       new Function(localeStartupScript)();
       expect(document.documentElement.lang).toBe("en");
+    } finally {
+      if (language) Object.defineProperty(window.navigator, "language", language);
+    }
+  });
+});
+
+// 本体 #2421：/en 配下は英語版の URL。起動スクリプトも本文も英語に揃える。
+describe("isEnglishPath / localeStartupScript（#2421）", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    document.documentElement.lang = "";
+  });
+
+  it("/en・/en/... だけを英語版の経路とみなす", () => {
+    for (const path of ["/en", "/en/", "/en/coaching", "/en/coach/requests/x"]) expect(isEnglishPath(path)).toBe(true);
+    for (const path of ["/", "/coaching", "/english", "/enroll", "", null, undefined]) expect(isEnglishPath(path)).toBe(false);
+  });
+
+  it("起動スクリプトは日本語ブラウザでも /en 配下なら lang を en にし、/coaching では ja のまま", () => {
+    const language = Object.getOwnPropertyDescriptor(window.navigator, "language");
+    Object.defineProperty(window.navigator, "language", { value: "ja-JP", configurable: true });
+    try {
+      window.history.replaceState(null, "", "/en/coaching");
+      new Function(localeStartupScript)();
+      expect(document.documentElement.lang).toBe("en");
+      window.history.replaceState(null, "", "/coaching");
+      new Function(localeStartupScript)();
+      expect(document.documentElement.lang).toBe("ja");
     } finally {
       if (language) Object.defineProperty(window.navigator, "language", language);
     }

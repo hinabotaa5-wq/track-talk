@@ -71,6 +71,24 @@ describe("LocaleProvider（ブラウザ言語の自動判定）", () => {
     expect(document.documentElement.lang).toBe("ja");
   });
 
+  it("#2421：/en 配下は日本語ブラウザでも英語で出し、html の lang も en にする", async () => {
+    for (const path of ["/en", "/en/coaching", "/en/coach/requests/abc"]) {
+      pathname = path;
+      await render(<Probe />);
+      expect(probe()).toBe("en:Feed");
+      expect(document.documentElement.lang).toBe("en");
+    }
+  });
+
+  it("#2421：/en で始まっても別の経路（/english 等）や /coaching は従来どおりブラウザ言語で決める", async () => {
+    for (const path of ["/coaching", "/english", "/enroll"]) {
+      pathname = path;
+      await render(<Probe />);
+      expect(probe()).toBe("ja:フィード");
+      expect(document.documentElement.lang).toBe("ja");
+    }
+  });
+
   it("en-US ブラウザはプロンプトなしで最初から英語で出す", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);

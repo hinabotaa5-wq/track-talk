@@ -53,6 +53,25 @@ describe("UmamiScript（#2189）", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it("#2420：権限のある画面（/coach・/admin）の文書から画面内遷移で /login などの一般画面へ来ても、文書を読み直すまでは読み込まない（CSP 違反を出さない）", async () => {
+    for (const start of ["/coach", "/admin"]) {
+      await renderAt(start);
+      await renderAt("/login");
+      expect(document.getElementById(umamiScriptId)).toBeNull();
+      expect(document.querySelector(`script[src="${umamiScriptSrc}"]`)).toBeNull();
+      await renderAt("/coaching");
+      expect(document.getElementById(umamiScriptId)).toBeNull();
+      expect(reload).not.toHaveBeenCalled();
+      await act(async () => root.unmount());
+      root = createRoot(container);
+    }
+  });
+
+  it("#2420：/login を直接開いた文書では従来どおり読み込む", async () => {
+    await renderAt("/login");
+    expect(document.getElementById(umamiScriptId)).not.toBeNull();
+  });
+
   it("一般画面で読み込んだ後に画面内遷移で管理画面へ来たら、スクリプトを捨てるため文書ごと読み直す", async () => {
     await renderAt("/coaching");
     expect(document.getElementById(umamiScriptId)).not.toBeNull();

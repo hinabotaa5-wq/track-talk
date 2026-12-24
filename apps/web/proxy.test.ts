@@ -315,3 +315,25 @@ describe("proxy japanese legal guidance", () => {
     }
   });
 });
+
+// 本体 #2422：未公開の /legal/platform は描画に入る前に 404 の経路へ回す（ページ側の notFound() だけでは 200 になる）。
+describe("proxy /legal/platform（#2422）", () => {
+  it("公開前は、どのページにも当たらない経路へ rewrite し、nonce 付き CSP を付ける", async () => {
+    for (const path of ["/legal/platform", "/legal/platform/"]) {
+      const response = await proxy(new NextRequest(`https://tracktalk.example${path}`, { headers: { "accept-language": "ja-JP" } }));
+      expect(response.headers.get("x-middleware-rewrite")).toBe("https://tracktalk.example/legal/platform-unavailable");
+      expect(response.headers.get("content-security-policy")).toMatch(/'nonce-[^']+'/);
+    }
+  });
+
+  it("英語の希望言語でも案内ページではなく 404 の経路へ回す", async () => {
+    const response = await proxy(new NextRequest("https://tracktalk.example/legal/platform", { headers: { "accept-language": "en-US" } }));
+    expect(response.headers.get("x-middleware-rewrite")).toBe("https://tracktalk.example/legal/platform-unavailable");
+  });
+
+  it("他の日本語文書（/legal/commerce）は巻き込まない", async () => {
+    getClaims.mockResolvedValue({ data: { claims: null } });
+    const response = await proxy(new NextRequest("https://tracktalk.example/legal/commerce", { headers: { "accept-language": "ja-JP" } }));
+    expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+});

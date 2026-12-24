@@ -2,7 +2,7 @@
 
 // 英語表示では辞書の読み込み状態によらず英語で出す（本体 #1834）。日本語表示は従来どおり。
 // /en 配下の URL は英語の入口なので、ブラウザ言語が日本語でも英語の404を出す（本体 #2096）。
-// 表示言語そのものはブラウザ言語の自動判定だけで決まる（/en は言語切替ではない）。
+// /en 配下はブラウザ言語によらず英語で表示する（本体 #2421、LocaleProvider の isEnglishPath）。それ以外はブラウザ言語の自動判定で決まる。
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLocale } from "@/components/locale-provider";
