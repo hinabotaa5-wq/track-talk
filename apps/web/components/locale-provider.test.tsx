@@ -103,6 +103,28 @@ describe("LocaleProvider（ブラウザ言語の自動判定）", () => {
     }
   });
 
+  it("#2423：管理画面（/admin 配下）は英語ブラウザでも日本語で出し、html の lang も ja にする", async () => {
+    setBrowserLanguage("en-US");
+    for (const path of ["/admin", "/admin/coaching/health-review", "/admin/tax-calendar"]) {
+      pathname = path;
+      document.title = "アプリ管理｜TrackTalk";
+      await render(<Probe />);
+      expect(document.title).toBe("アプリ管理｜TrackTalk");
+      expect(probe()).toBe("ja:フィード");
+      expect(document.documentElement.lang).toBe("ja");
+    }
+  });
+
+  it("#2423：コーチ画面・マイページ・/administrator のような別の経路は従来どおり英語ブラウザで英語", async () => {
+    setBrowserLanguage("en-US");
+    for (const path of ["/coach", "/coach/history", "/me", "/administrator"]) {
+      pathname = path;
+      await render(<Probe />);
+      expect(probe()).toBe("en:Feed");
+      expect(document.documentElement.lang).toBe("en");
+    }
+  });
+
   it("en-GB など en で始まる値も英語、その他（fr-FR 等）は日本語", async () => {
     setBrowserLanguage("en-GB");
     await render(<Probe />);
