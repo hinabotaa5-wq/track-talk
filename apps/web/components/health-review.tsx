@@ -3,6 +3,7 @@
 import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { apiFetch, ApiRequestError } from "@/lib/api";
+import { HealthDetectionsAdmin } from "@/components/health-detections";
 import { formatDateTime } from "@/lib/format";
 import { L } from "@/lib/i18n";
 import { useCallback, useEffect, useState } from "react";
@@ -102,6 +103,8 @@ export function HealthReviewList({
 export function HealthReviewAdmin({ token }: { token: string }) {
   const [items, setItems] = useState<HealthReviewItem[] | null>(null);
   const [error, setError] = useState("");
+  // 検知一覧の「表示停止の欄へ」で選んだ依頼ID。表示停止の欄に入れるだけで、停止は運営が押す。
+  const [holdTarget, setHoldTarget] = useState("");
   const load = useCallback(async () => {
     const data = await apiFetch<{ items: HealthReviewItem[] }>(
       "/v1/admin/coaching/health-review",
@@ -152,7 +155,14 @@ export function HealthReviewAdmin({ token }: { token: string }) {
   return (
     <div className="space-y-3">
       <h1 className="text-lg font-semibold">{L("健康情報の審査")}</h1>
-      <HealthHoldPanel token={token} />
+      <HealthHoldPanel key={holdTarget} token={token} initialId={holdTarget} />
+      <HealthDetectionsAdmin
+        token={token}
+        onHold={(requestId) => {
+          setHoldTarget(requestId);
+          if (typeof window !== "undefined") window.scrollTo?.({ top: 0, behavior: "smooth" });
+        }}
+      />
       <p className="text-sm text-muted-foreground">
         {L("原文は保存されていません。マスキング後の内容だけを表示します。審査中はコーチへの通知と翻訳を止めています。")}
       </p>
@@ -181,9 +191,9 @@ type HoldState = {
   masked_at: string | null;
 };
 
-function HealthHoldPanel({ token }: { token: string }) {
+function HealthHoldPanel({ token, initialId = "" }: { token: string; initialId?: string }) {
   const confirm = useConfirm();
-  const [id, setId] = useState("");
+  const [id, setId] = useState(initialId);
   const [state, setState] = useState<HoldState | null>(null);
   const [reason, setReason] = useState("detection_leak");
   const [busy, setBusy] = useState(false);

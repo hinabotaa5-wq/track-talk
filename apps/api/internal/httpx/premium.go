@@ -746,6 +746,13 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 			return
 		}
 	}
+	// 健康情報の検知は記録と運営への通知だけ。回答は書き換えず、返却も止めない（表示停止は運営が判断する）。
+	detection, err := recordHealthDetection(r.Context(), q, rr.ID, healthDetectionAnswer, healthDetectionPremiumResponse,
+		detectPremiumResponseHealth(summary, sections), time.Now())
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
 	// クーポンは返却で使用済にする（本体 #1031 と同じ）。
 	returnedAt := time.Now().UTC()
 	if err := s.markUSDOrderProvidedQ(r.Context(), q, rr.ID, returnedAt, p.ID); err != nil {
@@ -766,6 +773,7 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 		MapDBError(w, err)
 		return
 	}
+	s.notifyHealthDetection(r.Context(), detection)
 	s.captureReturnedReview(r.Context(), rr.ID)
 	// 同じコーチの過去の回答とよく似ていないかを記録する（#2185、記録だけで返却には影響しない）。
 	s.recordAnswerSimilarity(r.Context(), rr.ID, p.ID)

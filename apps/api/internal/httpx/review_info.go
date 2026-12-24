@@ -153,8 +153,13 @@ func (s *Server) requestReviewInfo(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	var detection *db.HealthDetection
 	if healthOutcome.detected() {
 		if _, err := quarantineHealthText(r.Context(), q, "clarification", rr.ID.String(), rr.ID.String(), p.ID, healthOutcome, time.Now()); err != nil {
+			MapDBError(w, err)
+			return
+		}
+		if detection, err = recordHealthDetection(r.Context(), q, rr.ID, healthDetectionAnswer, healthDetectionInfoRequest, healthOutcome, time.Now()); err != nil {
 			MapDBError(w, err)
 			return
 		}
@@ -164,7 +169,7 @@ func (s *Server) requestReviewInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if healthOutcome.detected() {
-		s.notifyAdminsHealthReview(r.Context(), healthOutcome.Level)
+		s.notifyHealthDetection(r.Context(), detection)
 	} else {
 		s.notifyReview(r.Context(), rr.RequesterID, rr.ID, "review_info_request", push.Message{
 			Title: "コーチから依頼内容の確認が届きました",
@@ -286,8 +291,13 @@ func (s *Server) resubmitReviewRequest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var detection *db.HealthDetection
 	if healthOutcome.detected() {
 		if _, err := quarantineHealthText(r.Context(), q, "review_request", rr.ID.String(), rr.ID.String(), rr.RequesterID, healthOutcome, time.Now()); err != nil {
+			MapDBError(w, err)
+			return
+		}
+		if detection, err = recordHealthDetection(r.Context(), q, rr.ID, healthDetectionApplication, healthDetectionResubmission, healthOutcome, time.Now()); err != nil {
 			MapDBError(w, err)
 			return
 		}
@@ -310,9 +320,7 @@ func (s *Server) resubmitReviewRequest(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	if healthOutcome.detected() {
-		s.notifyAdminsHealthReview(r.Context(), healthOutcome.Level)
-	}
+	s.notifyHealthDetection(r.Context(), detection)
 	if replace && rr.VideoPublicID != nil {
 		// 差し替える前の動画は、この依頼だけが使っていた。残しても見る人がいないので消す。
 		s.purgeCoachingVideos([]string{*rr.VideoPublicID})
