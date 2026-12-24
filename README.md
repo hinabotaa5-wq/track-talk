@@ -118,7 +118,7 @@ Webは `http://localhost:3000`、APIは `http://localhost:8080/health`。Makefil
 | `COACH_EMAIL_2FA_REQUIRED` | `1` で承認済みコーチ（管理者を除く）に、ログインのたびにメールの確認コードを求める。手順は `docs/account-security.md` の 4 |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | 登録・ログイン・パスワード再設定の自動操作対策(Cloudflare Turnstile)。先にこれを入れて Web を出し直し、そのあと Supabase の CAPTCHA を有効にする |
 
-募集だけを提供する場合は、`netlify.toml` の `NEXT_PUBLIC_COACHING_ENABLED` を `"0"` にします。APIは「Configure Coaching Availability」ワークフローを `enabled=false` で実行して閉じます。画面のフラグだけでAPIを保護しないでください。再公開時は説明・規約・プライバシーポリシー、決済・返金・未成年者の同意を確認し、両側の設定を合わせます。
+募集だけを提供する場合は、`netlify.toml` の `NEXT_PUBLIC_COACHING_ENABLED` を `"0"` にします。APIは「Configure Coaching Availability」ワークフローを `operation=configure_availability`・`enabled=false`・`confirm_disable_coaching=STOP` で実行して閉じます（既定の `operation=none` は何も変更しません。進行中の依頼が残っていると定期処理・返却・返金が止まるので、先に残りがないことを確かめます）。画面のフラグだけでAPIを保護しないでください。再公開時は説明・規約・プライバシーポリシー、決済・返金・未成年者の同意を確認し、両側の設定を合わせます。
 
 秘密鍵、DB接続文字列、service role、Cloudinary secret、Stripe secretはAPI・ホスティング・GitHub Secretsのみに保存します。ブラウザには `NEXT_PUBLIC_*` の公開値だけを渡してください。
 

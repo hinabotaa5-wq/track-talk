@@ -245,7 +245,7 @@ ol.steps-list > li::marker { font-family: var(--mono); color: var(--accent); }
       <h4>手順：公開 → C → 新規受付だけ開始 → B</h4>
       <p class="note">新規受付の専用操作を追加するPR #287がマージされた後、mainのワークフローで実施する。PayPay承認前には実行しない。以下は開放日の手順で、今回の文書更新では本番実行していない。</p>
       <ol class="steps-list">
-        <li>API：GitHub Actions の「Configure Coaching Availability」（<code>enable-coaching.yml</code>）を <code>operation=configure_availability</code>（既定）、<code>enabled=true</code> で実行する。確認チェックは既定のfalseのまま。<code>COACHING_ENABLED=1</code> と <code>COACHING_NEW_ACCEPTANCE_ENABLED=0</code> を設定し、新規受付を止めた状態で公開する。</li>
+        <li>API：GitHub Actions の「Configure Coaching Availability」（<code>enable-coaching.yml</code>）を <code>operation=configure_availability</code>（既定は何もしない <code>none</code> なので必ず選ぶ）、<code>enabled=true</code> で実行する。確認チェックは既定のfalseのまま。<code>COACHING_ENABLED=1</code> と <code>COACHING_NEW_ACCEPTANCE_ENABLED=0</code> を設定し、新規受付を止めた状態で公開する。</li>
         <li>Web：<code>netlify.toml</code> の <code>NEXT_PUBLIC_COACHING_ENABLED</code> を <code>"1"</code> にする PR をマージし、Actions の「Deploy Web」を1回流す。メッセージ側は <code>"0"</code> のまま。</li>
         <li>新規受付を止めたまま、同日に<a href="#rb-c">手順書C</a>を実施する。Stripe側の実配信200、同時刻のCloud Run受信ログ200、DBの口座状態の一致を確認する。Cが成功しなければ受付を開けず、実決済テストへ進まない。</li>
         <li>C成功後、同じ「Configure Coaching Availability」を <code>operation=open_new_acceptance</code>、<code>confirm_open_new_acceptance=true</code> で別途実行する。この操作では <code>enabled</code> は使わない。<code>COACHING_NEW_ACCEPTANCE_ENABLED=1</code> だけを更新し、<code>COACHING_ENABLED</code>・<code>COACHING_MESSAGING_ENABLED</code>・<code>COACHING_TICKET_SALES_ENABLED</code>・<code>REVIEW_RANDOM_ASSIGN_ENABLED</code> は現在値を保持する。PayPay承認・同日のC成功は運営者が確認する前提で、自動判定ではない。確認入力は既定falseで、未確認なら認証・更新前に失敗する。</li>
@@ -283,7 +283,7 @@ FROM review_payments ORDER BY created_at DESC LIMIT 1;
       <h4 style="margin-top:6px">テスト後にフラグを戻す</h4>
       <ol class="steps-list">
         <li>まず新規受付だけを止める。「Configure Coaching Availability」を <code>operation=configure_availability</code>、<code>enabled=true</code> でもう一度実行すると、<code>COACHING_ENABLED=1</code> のまま <code>COACHING_NEW_ACCEPTANCE_ENABLED=0</code> になる。新規申込は止まり、進行中の取引の取消し・確定・返金は続く（<code>docs/launch.md:74</code>）。</li>
-        <li>テストの取引がすべて終わった（<code>review_payments</code> に <code>pending</code>・<code>authorized</code> が残っていない）ことを確認してから、同じワークフローを <code>operation=configure_availability</code>、<code>enabled=false</code> で実行し、<code>COACHING_ENABLED</code> を切る。先に切ると定期処理が止まり、仮押さえが期限で取り消されなくなる。</li>
+        <li>テストの取引がすべて終わった（<code>review_payments</code> に <code>pending</code>・<code>authorized</code> が残っていない）ことを確認してから、同じワークフローを <code>operation=configure_availability</code>、<code>enabled=false</code>、<code>confirm_disable_coaching=STOP</code> で実行し、<code>COACHING_ENABLED</code> を切る。先に切ると定期処理が止まり、仮押さえが期限で取り消されなくなる。</li>
         <li>Web：<code>netlify.toml</code> を <code>"0"</code> に戻す PR をマージし、「Deploy Web」を流す。</li>
         <li><code>/coaches</code> と <code>/coaching/new</code> が準備中表示に戻ったことを確認する。</li>
         <li>管理画面「コーチングの会計照合」（<code>/admin/coaching/reconciliation</code>）で不一致0、Dashboard の支払い・返金と <code>review_payments</code> の件数・状態が一致することを確認し、日付とともに運営メモへ残す。</li>
