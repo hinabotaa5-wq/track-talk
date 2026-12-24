@@ -96,8 +96,9 @@ const athleteInfoLimits: Record<ReviewAthleteInfoKey, number> = { focus_note: 30
 function athleteInfoPlaceholder(key: ReviewAthleteInfoKey): string {
   switch (key) {
     case "focus_note": return L("例：接地で地面を押すこと");
-    case "pb": return L("例：11秒20（2025年）");
-    case "goal_time": return L("例：10秒台");
+    // 小数キーボードで入力できる例にそろえ、単位はラベルに示す。
+    case "pb": return L("例：11.20");
+    case "goal_time": return L("例：10.90");
     case "wind_speed": return L("例：-1.2（向かい風はマイナス）");
   }
 }
