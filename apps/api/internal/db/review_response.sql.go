@@ -385,6 +385,7 @@ FROM review_requests r
 WHERE r.id = rs.request_id
   AND r.status IN ('returned', 'clarifying')
   AND r.returned_at <= now() - interval '7 days'
+  AND r.health_hold_at IS NULL
   AND rs.helpful_asked_at IS NULL
   AND rs.hidden_at IS NULL
 RETURNING r.id, r.requester_id
@@ -395,7 +396,7 @@ type MarkHelpfulAsksDueRow struct {
 	RequesterID uuid.UUID `json:"requester_id"`
 }
 
-// 返却から7日たった返答に「役に立ちましたか」を一度だけ聞く。
+// 返却から7日たった返答に「役に立ちましたか」を一度だけ聞く。表示停止中は聞かず、解除後の tick で聞く。
 func (q *Queries) MarkHelpfulAsksDue(ctx context.Context) ([]MarkHelpfulAsksDueRow, error) {
 	rows, err := q.db.Query(ctx, markHelpfulAsksDue)
 	if err != nil {

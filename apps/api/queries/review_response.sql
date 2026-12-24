@@ -68,13 +68,14 @@ SET helpful = EXCLUDED.helpful,
 RETURNING *;
 
 -- name: MarkHelpfulAsksDue :many
--- 返却から7日たった返答に「役に立ちましたか」を一度だけ聞く。
+-- 返却から7日たった返答に「役に立ちましたか」を一度だけ聞く。表示停止中は聞かず、解除後の tick で聞く。
 UPDATE review_responses rs
 SET helpful_asked_at = now()
 FROM review_requests r
 WHERE r.id = rs.request_id
   AND r.status IN ('returned', 'clarifying')
   AND r.returned_at <= now() - interval '7 days'
+  AND r.health_hold_at IS NULL
   AND rs.helpful_asked_at IS NULL
   AND rs.hidden_at IS NULL
 RETURNING r.id, r.requester_id;

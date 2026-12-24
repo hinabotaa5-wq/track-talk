@@ -562,7 +562,12 @@ func (s *Server) answerHelpful(w http.ResponseWriter, r *http.Request) {
 }
 
 // reviewAnswered は、返答が届いている依頼かを確かめる。まだなら 409 を書いて false。
+// 表示停止中（health hold）は、中身を伏せているので評価も受け付けない（本体 H-1）。
 func (s *Server) reviewAnswered(w http.ResponseWriter, rr db.ReviewRequest) bool {
+	if rr.HealthHoldAt != nil {
+		Error(w, http.StatusConflict, "conflict", "運営確認中です")
+		return false
+	}
 	if rr.Status != "returned" && rr.Status != "clarifying" {
 		Error(w, http.StatusConflict, "conflict", "返答が届いてから評価できます")
 		return false

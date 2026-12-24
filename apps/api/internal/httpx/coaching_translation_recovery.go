@@ -141,6 +141,11 @@ func (s *Server) claimTranslationItem(ctx context.Context, w translationWork, ha
 			SELECT 1 FROM review_requests WHERE id=$2::uuid AND health_hold_at IS NULL
 			  AND health_masked_at IS NOT DISTINCT FROM $11::timestamptz FOR SHARE
 		)
+		-- 表示停止中の依頼の追加質問も訳さない（本体 A-2/H-1）。契約の追加相談は対象外。
+		AND ($1::text <> 'consultation' OR NOT EXISTS (
+			SELECT 1 FROM coaching_consultations cc JOIN review_requests rq ON rq.id = cc.review_request_id
+			WHERE cc.id=$2::uuid AND rq.health_hold_at IS NOT NULL
+		))
 		ON CONFLICT (ref_type, ref_id, item_key) DO UPDATE SET
 			state = 'generating',
 			translation = CASE WHEN coaching_translation_items.source_hash = EXCLUDED.source_hash

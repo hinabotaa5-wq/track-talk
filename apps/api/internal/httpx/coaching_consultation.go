@@ -396,6 +396,20 @@ func (s *Server) listConsultationRoom(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// 表示停止中の依頼の追加質問は、本文・動画・訳を選手・コーチ・保護者のだれにも見せない（依頼本体の
+	// heldReviewJSON と同じ扱い）。一覧は空で返し、購入もできない形にする。
+	held := consultationRoomHeld(room)
+	if held {
+		w.Header().Set("Cache-Control", "no-store")
+		out := map[string]any{"consultations": []map[string]any{}, "role": role, "price_yen": 0, "can_purchase": false,
+			"block_reason": heldConsultationReason, "requires_video": false, "coach_id": nil, "funding": "cash",
+			"sales_ended": false, "health_hold": true, "translation_consent_prompt": nil}
+		if role != "coach" {
+			out["minor"] = room.minor
+		}
+		JSON(w, 200, out)
+		return
+	}
 	params := db.ListRoomConsultationsParams{}
 	if room.review != nil {
 		params.ReviewRequestID = &room.id
@@ -541,6 +555,10 @@ func (s *Server) saveConsultationDraft(w http.ResponseWriter, r *http.Request) {
 		Error(w, 403, "forbidden", "相談する本人だけが下書きを保存できます")
 		return
 	}
+	if consultationRoomHeld(room) {
+		Error(w, http.StatusConflict, "conflict", heldConsultationReason)
+		return
+	}
 	if !s.requireContractConsultationSales(w, room.contract != nil) {
 		return
 	}
@@ -654,6 +672,17 @@ func (s *Server) saveConsultationDraft(w http.ResponseWriter, r *http.Request) {
 }
 
 // すべての状態変更は親→相談の順にロックする。購入側は先に本人の支出ロックを取得する。
+// errConsultationReviewHeld は、追加質問の元の依頼が表示停止中で、追加質問の操作もできないこと。
+var errConsultationReviewHeld = errors.New("consultation review is on health hold")
+
+// heldConsultationReason は、表示停止中に追加質問を開こうとしたときの文言。依頼本体の 409 と同じ。
+const heldConsultationReason = "運営確認中です"
+
+// consultationRoomHeld は、部屋が表示停止中の依頼のものか。契約の追加相談は表示停止の対象外。
+func consultationRoomHeld(room consultationRoom) bool {
+	return room.review != nil && room.review.HealthHoldAt != nil
+}
+
 func (s *Server) lockConsultation(ctx context.Context, q *db.Queries, c db.CoachingConsultation) (db.CoachingConsultation, consultationRoom, error) {
 	id, review := consultationParent(c)
 	if err := q.LockConsultationRoot(ctx, id); err != nil {
@@ -662,6 +691,11 @@ func (s *Server) lockConsultation(ctx context.Context, q *db.Queries, c db.Coach
 	room, err := s.consultationRoot(ctx, q, id, review)
 	if err != nil {
 		return c, room, err
+	}
+	// 表示停止中の依頼（health hold）の追加質問は、送信・支払い・回答・受諾・辞退・取り消しを止める。
+	// 依頼本体の操作を止めているのと同じ扱いにする（本体 A-2/H-1）。
+	if consultationRoomHeld(room) {
+		return c, room, errConsultationReviewHeld
 	}
 	if room.contract != nil {
 		ct, err := q.LockConsultationContract(ctx, id)
