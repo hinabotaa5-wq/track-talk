@@ -54,7 +54,8 @@ export default function FeaturedBody({ children, preview }: { children?: ReactNo
           {L("もう一度読み込む")}
         </button>
       </div>
-      {children}
+      {/* サーバーで描いたコーチ一覧（preview）があれば消さずに残す。API に届かなくても一覧と価格は読める（本番点検 2026-12-24 の8番）。 */}
+      {preview ?? children}
       </div>
     );
   }
