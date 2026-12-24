@@ -316,3 +316,18 @@ it.each([false, true])("remembers the source on the coaching landing page (Engli
     sessionStorage.removeItem("tracktalk.purchase-source");
   }
 });
+
+it("本番点検 2026-12-24 #8：特集の取得に失敗しても、サーバーで描いたコーチ一覧（preview）は消さずに失敗と再試行を上に出す", async () => {
+  flags.coaching = true;
+  featuredMock.error = true;
+  vi.resetModules();
+  const FeaturedBody = (await import("./featured-body")).default;
+  await act(async () => {
+    root.render(<FeaturedBody preview={<section data-coaching-preview="">テスト一覧</section>}><p data-testid="faq-only">FAQ</p></FeaturedBody>);
+  });
+  await vi.waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toBe("読み込みに失敗しました"));
+  expect(container.querySelector("[data-coaching-preview]")?.textContent).toBe("テスト一覧");
+  expect([...container.querySelectorAll("button")].some((button) => button.textContent === "もう一度読み込む")).toBe(true);
+  // preview があるときは preview（FAQ 込み）を出し、FAQ を二重に出さない。
+  expect(container.querySelector('[data-testid="faq-only"]')).toBeNull();
+});
