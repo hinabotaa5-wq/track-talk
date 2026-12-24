@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => {
   };
   return { api: vi.fn(), replace: vi.fn(), upload: vi.fn(), auth };
 });
+vi.mock("@/lib/features", async (original) => ({ ...await original<typeof import("@/lib/features")>(), coachingEnabled: true }));
 vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
 vi.mock("@/components/auth-provider", () => ({
@@ -75,13 +76,37 @@ afterEach(async () => {
   container.remove();
 });
 
-it("初期表示でタブ件数用に通報と問い合わせ系を読む（本体 #1812）", async () => {
+it("初期表示では通報と提供中の問い合わせ2種類だけを読む（#1812、#2441）", async () => {
   await act(async () => {
     root.render(<Page />);
   });
   await act(async () => {});
   expect(calledPaths()).toContainEqual(expect.stringContaining("/v1/admin/reports"));
-  expect(calledPaths().filter((p) => p.includes("/v1/admin/inquiries")).length).toBe(3);
+  // 商品リクエストは受付入口がなく、管理画面でも一覧を取得しない。
+  const inquiries = calledPaths().filter((p) => p.includes("/v1/admin/inquiries"));
+  expect(inquiries.map((path) => new URL(path, location.origin).searchParams.get("source")).sort()).toEqual(["contact", "feedback"]);
+});
+
+it("読み込み中も管理者判定後も提供中の8項目だけを並べ、各タブに切り替えられる（#2441）", async () => {
+  const labels = ["なんでも書いてね", "お問い合わせ", "コーチ", "パーソナル", "送金", "利用状況", "お知らせ"];
+  mocks.auth.loading = true;
+  mocks.auth.profile = null;
+  const page = () => <ConfirmProvider><Page /></ConfirmProvider>;
+  await act(async () => root.render(page()));
+  const frames = container.querySelectorAll('[aria-busy="true"] > [aria-hidden="true"] > div');
+  expect(Array.from(frames, (frame) => frame.textContent)).toEqual(["通報", ...labels]);
+
+  mocks.auth.loading = false;
+  mocks.auth.profile = { is_admin: true };
+  // タブの切り替えは各一覧の応答を待たずにできる。
+  mocks.api.mockImplementation(() => new Promise(() => {}));
+  await act(async () => root.render(page()));
+  const tabs = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tablist"] [role="tab"]'));
+  expect(tabs.map((tab) => tab.textContent)).toEqual(["通報（未対応）", ...labels]);
+  for (const tab of [...tabs.slice(1), tabs[0]]) {
+    await act(async () => tab.click());
+    expect(tabs.filter((button) => button.getAttribute("aria-selected") === "true")).toEqual([tab]);
+  }
 });
 
 it("コーチタブでは評価の平均・件数・停止表示と「順番に戻す」が出ない", async () => {
@@ -1064,8 +1089,8 @@ function mockCounts(counts: unknown, reports: Record<string, unknown>[] = []) {
   });
 }
 
-it("初期表示で未対応数を1回読み、未対応のある4タブだけに赤バッジを出す（全件数の (n) は出さない）", async () => {
-  mockCounts({ reports_open: 2, feedback_unresponded: 12, contact_unresponded: 0, requests_unresponded: 1 });
+it("初期表示で未対応数を1回読み、未対応のある表示対象のタブだけに赤バッジを出す（全件数の (n) は出さない）", async () => {
+  mockCounts({ reports_open: 2, feedback_unresponded: 12, contact_unresponded: 3, requests_unresponded: 1 });
   await act(async () => {
     root.render(<ConfirmProvider><Page /></ConfirmProvider>);
   });
@@ -1073,11 +1098,12 @@ it("初期表示で未対応数を1回読み、未対応のある4タブだけ�
   expect(calledPaths().filter((p) => p === "/v1/admin/counts")).toHaveLength(1);
   expect(tabBadge("通報")?.textContent).toBe("2");
   expect(tabBadge("なんでも書いてね")?.textContent).toBe("12");
-  expect(tabBadge("お問い合わせ")).toBeNull();
-  expect(tabBadge("商品リクエスト")?.textContent).toBe("1");
+  expect(tabBadge("お問い合わせ")?.textContent).toBe("3");
+  // API が商品リクエストの未返信数を返しても、タブもバッジも出さない（#2441）。
+  expect(container.querySelector('[role="tablist"]')?.textContent).not.toContain("商品リクエスト");
   expect(tabButton("通報").getAttribute("aria-label")).toBe("通報（未対応）（未対応2件）");
   expect(tabButton("なんでも書いてね").getAttribute("aria-label")).toBe("なんでも書いてね（未対応12件）");
-  expect(tabButton("お問い合わせ").hasAttribute("aria-label")).toBe(false);
+  expect(tabButton("お問い合わせ").getAttribute("aria-label")).toBe("お問い合わせ（未対応3件）");
   // 一覧の全件数（meta.total）や open_total は表示しない。
   const tablist = container.querySelector('[role="tablist"]')!;
   expect(tablist.textContent).not.toMatch(/\(\d+\)/);
@@ -1103,6 +1129,8 @@ it("通報の対応を終えると未対応数を読み直し、0件になった
   await act(async () => {});
   expect(calledPaths().filter((p) => p === "/v1/admin/counts")).toHaveLength(2);
   expect(tabBadge("通報")).toBeNull();
+  expect(tabBadge("お問い合わせ")).toBeNull();
+  expect(tabButton("お問い合わせ").hasAttribute("aria-label")).toBe(false);
   expect(tabButton("通報").hasAttribute("aria-label")).toBe(false);
 });
 
