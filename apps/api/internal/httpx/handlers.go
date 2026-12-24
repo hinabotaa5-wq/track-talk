@@ -1781,6 +1781,10 @@ func (s *Server) listInquiries(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = []db.ListAdminInquiriesRow{}
 	}
+	if source == "feedback" || source == "contact" {
+		// 表示ページにかかわらず、このタブ全体を既読にする。更新に失敗しても一覧は返す。
+		_ = s.q.MarkAdminInquiriesSeen(r.Context(), source)
+	}
 	JSON(w, http.StatusOK, map[string]any{
 		"inquiries": rows,
 		"meta":      meta{Page: int(page), PerPage: int(per), Total: total},

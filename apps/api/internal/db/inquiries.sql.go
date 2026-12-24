@@ -205,6 +205,16 @@ func (q *Queries) ListMyInquiries(ctx context.Context, arg ListMyInquiriesParams
 	return items, nil
 }
 
+const markAdminInquiriesSeen = `-- name: MarkAdminInquiriesSeen :exec
+UPDATE inquiries SET admin_seen_at = now()
+WHERE source = $1 AND admin_seen_at IS NULL AND responded_at IS NULL
+`
+
+func (q *Queries) MarkAdminInquiriesSeen(ctx context.Context, source string) error {
+	_, err := q.db.Exec(ctx, markAdminInquiriesSeen, source)
+	return err
+}
+
 const recordInquiryResponse = `-- name: RecordInquiryResponse :one
 UPDATE inquiries
 SET responded_at = now(), response_body = $2, responder_id = $3
