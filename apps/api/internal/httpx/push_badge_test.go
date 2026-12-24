@@ -344,8 +344,9 @@ func TestPushBadgeSkipsHiddenContent(t *testing.T) {
 	actionSeed(t, `INSERT INTO comments(id,post_id,author_id,body,deleted_at) VALUES($1,$2,$3,'c',now())`, deletedComment, livePost, author)
 	seed := func(role string, post uuid.UUID, comment *uuid.UUID) {
 		t.Helper()
-		actionSeed(t, `INSERT INTO notifications(id,recipient_id,kind,coaching_role,title,body,post_id,comment_id)
-			VALUES(gen_random_uuid(),$1,'comment',NULLIF($2,''),'notice','',$3,$4)`, b.userID, role, post, comment)
+		// 役割付きは既読化できる行き先（/me/coaching）にする。行き先の無い役割付き未読は可視性に関係なく数えない（本体 #2408）。
+		actionSeed(t, `INSERT INTO notifications(id,recipient_id,kind,coaching_role,title,body,url,post_id,comment_id)
+			VALUES(gen_random_uuid(),$1,'comment',NULLIF($2,''),'notice','',CASE WHEN $2='' THEN NULL ELSE '/me/coaching' END,$3,$4)`, b.userID, role, post, comment)
 	}
 	// 見えない投稿・コメントに紐づくもの（役割なし・役割付きの両方）は数えない。
 	for _, role := range []string{"", "player"} {

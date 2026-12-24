@@ -189,6 +189,8 @@ func (s *Server) coachingNotificationRole(ctx context.Context, recipient uuid.UU
 }
 
 // Read only after a successful screen response. A read failure cannot change the response.
+// 既読化の呼び出し（coachingReadOnSuccess）を足す・外す・行き先を変えるときは、アプリアイコンのバッジの集計
+// （queries/notifications.sql の CountUnreadNotificationsForBadge）と badge_reachable_test.go の表も直す（本体 #2408）。
 func (s *Server) readCoachingNotifications(ctx context.Context, recipient uuid.UUID, role string, review *uuid.UUID, urls ...string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 	defer cancel()
@@ -398,7 +400,7 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	// アプリアイコンのバッジ用の全未読数（ベル＋コーチング、#1142）。ベルの件数は unread のまま。
+	// アプリアイコンのバッジ用の未読数（ベル＋既読にできるコーチング未読、#1142・#2408）。ベルの件数は unread のまま。
 	badge, err := s.q.CountUnreadNotificationsForBadge(r.Context(), p.ID)
 	if err != nil {
 		MapDBError(w, err)

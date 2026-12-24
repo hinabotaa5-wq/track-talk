@@ -123,7 +123,7 @@ export function NotificationBell() {
         .then((data) => {
           if (keyRef.current !== key) return;
           setUnread({ key, count: data.unread_count ?? 0 });
-          // バッジはベルの未読数ではなく、ベル＋コーチングの全未読数（badge_count、#1142）から写す。
+          // バッジはベルの未読数ではなく、ベル＋既読にできるコーチング未読の数（badge_count、#1142・#2408）から写す。
           // ローカルで増減を数えない。badge_count が無い応答（旧 API）では unread_count で代用しない
           // （プッシュで付いたコーチング込みのバッジを消してしまうため）。その場合は無操作になる。
           void applyAppBadge(data.badge_count);
