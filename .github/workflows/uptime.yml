@@ -1,7 +1,7 @@
 name: Uptime
+# 定期の死活監視は Cloud Monitoring の稼働時間チェックで行う（deploy/cloud-run/uptime-monitoring.sh、docs/uptime.md）。
+# GitHub の schedule は 2026-12-24 に登録から5時間以上一度も動かなかったため使わない。ここは手動の確認用に残す。
 on:
-  schedule:
-    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
 
 permissions:
