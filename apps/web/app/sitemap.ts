@@ -14,8 +14,9 @@ export const revalidate = 3600;
 const staticPagesLastModified = "2026-12-23";
 
 // ケガ部のグループページはログインなしで読める集計ページなので載せる(会話は参加者だけ)。
+// トップ（/）は当面 /coaching へ転送している（#1008、next.config の redirects）ので載せない。転送先の /coaching を載せる（本体 #2422）。
+// フィードを再開して / の転送を外すときは、ここにも / を戻す。
 const staticPages = [
-  "/",
   ...(injuryEnabled ? ["/injury", ...injuryBodyParts.map((part) => `/injury/${part.value}`), "/injury/data"] : []),
   "/competitions",
   "/competitions/major-hosts",
