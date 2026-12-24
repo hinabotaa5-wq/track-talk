@@ -154,6 +154,12 @@ func TestEnsureUploadPresetsUpdatesAnExistingPreset(t *testing.T) {
 	if transformations[ImagePreset] != ImageIncoming || transformations[VideoPreset] != VideoIncoming {
 		t.Fatalf("transformations %v", transformations)
 	}
+	// 保存する写真・動画からメタデータ（GPS など）を落とす指定が、プリセットに入る（本体 #2430）。
+	for _, preset := range []string{ImagePreset, VideoPreset} {
+		if !strings.Contains(transformations[preset], "fl_force_strip") {
+			t.Fatalf("preset %s has no fl_force_strip: %q", preset, transformations[preset])
+		}
+	}
 	// 縮めない動画のプリセットは incoming 変換を持たない（同期処理の上限に当たらないように）。
 	if got, ok := transformations[VideoAsyncPreset]; !ok || got != "" {
 		t.Fatalf("async preset transformation %q (seen %v)", got, ok)

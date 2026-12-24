@@ -44,8 +44,12 @@ const (
 	// 保存する前に Cloudinary 側で縮める。元ファイルは残らない。
 	// 写真は表示(長辺1600px)より少し大きい2048pxまで、動画は720p相当(長辺1280px)まで。
 	// 動画の incoming は、署名に eager を付けない古い画面（VideoPreset）のときだけ使う。
-	ImageIncoming = "c_limit,w_2048,h_2048"
-	VideoIncoming = "c_limit,w_1280,h_1280,q_auto"
+	// fl_force_strip で、保存するファイルから撮影場所（GPS）・撮影日時・端末などのメタデータを落とす。
+	// Cloudinary の incoming 変換は、配信の変換と違って元のメタデータを残すため（本体 #2430）。
+	// https://cloudinary.com/documentation/transformation_reference#fl_force_strip
+	// 既に保存したファイルには効かない（新しく上げたものから）。
+	ImageIncoming = "c_limit,w_2048,h_2048,fl_force_strip"
+	VideoIncoming = "c_limit,w_1280,h_1280,q_auto,fl_force_strip"
 
 	// 動画の配信に使う変換。eager で事前に作る変換と、配信 URL の変換は一字一句同じでなければならない
 	// （違うと配信のときに同期で作ろうとして、大きな動画では失敗する）。
