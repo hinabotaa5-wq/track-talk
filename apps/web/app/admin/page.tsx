@@ -9,12 +9,9 @@ import { CoachingContractsAdmin } from "@/components/coaching-admin";
 import { CountBadge } from "@/components/count-badge";
 import { PayoutsAdmin } from "@/components/coach-payouts";
 import { useAuth } from "@/components/auth-provider";
-import { MeetSessionsAdmin } from "@/components/meet-sessions-admin";
 import { ReportCloseActions } from "@/components/report-close-actions";
 import { ReportHideActions, hideTargets } from "@/components/report-hide-actions";
-import { ViewSwitch } from "@/components/view-switch";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { useConfirm } from "@/components/confirm-dialog";
 import { fetchAllPages } from "@/lib/paging";
@@ -23,7 +20,6 @@ import { coachEventLabels, coachStatusLabels, coachTierLabels } from "@/lib/coac
 import { countryFlagEmoji } from "@/lib/coach-display";
 import { coachingEnabled } from "@/lib/features";
 import { payoutAccountStatus, payoutAccountStatusLabels } from "@/lib/payout-account-status";
-import { productKindLabels } from "@/lib/product";
 import type {
   AdminCoachApplication,
   AdminInquiry,
@@ -32,14 +28,13 @@ import type {
   CoachProbationResponse,
   CoachStatus,
   Meta,
-  Product,
 } from "@/lib/types";
 import { inquiryCategoryLabels } from "@/lib/validators";
 import { L } from "@/lib/i18n";
-import { Bell, Box, ChevronDown, ChevronRight, CreditCard, FileText, Flag, LayoutGrid, Mail, MessageCircle, PersonStanding, Trophy, UserRound, type LucideIcon } from "lucide-react";
+import { Bell, ChevronDown, ChevronRight, CreditCard, Flag, LayoutGrid, Mail, MessageCircle, PersonStanding, UserRound, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 
 const reasonLabels: Record<AdminReport["reason"], string> = {
   spam: "スパム",
@@ -69,7 +64,7 @@ const targetLabels: Record<AdminReport["target_type"], string> = {
 
 const perPage = 20;
 
-type Tab = "reports" | "feedback" | "contact" | "requests" | "products" | "coaches" | "personal" | "payouts" | "meets" | "stats" | "announce";
+type Tab = "reports" | "feedback" | "contact" | "coaches" | "personal" | "payouts" | "stats" | "announce";
 
 function useAdminList<T>(path: string, key: "reports" | "inquiries", enabled: boolean, token: string | null) {
   // ページごとに持つ。トークンの更新で同じページを読み直しても、行が二重に足されない。
@@ -113,8 +108,8 @@ function useAdminList<T>(path: string, key: "reports" | "inquiries", enabled: bo
 // 一覧の meta.total（全件数）とは別物で、通報は status=open、問い合わせ系は未返信（responded_at が空）の件数。
 // 取得に失敗したらバッジを出さないだけで、画面は止めない。reload は対応操作のあとの読み直し用。
 // coaches はコーチタブの要対応（本体 #2385）：審査待ちのコーチ応募数＋承認待ちの価格申請数（応募時の希望価格は含まない）。
-type AdminCounts = { reports: number; feedback: number; contact: number; requests: number; coaches: number };
-const noAdminCounts: AdminCounts = { reports: 0, feedback: 0, contact: 0, requests: 0, coaches: 0 };
+type AdminCounts = { reports: number; feedback: number; contact: number; coaches: number };
+const noAdminCounts: AdminCounts = { reports: 0, feedback: 0, contact: 0, coaches: 0 };
 
 function badgeCount(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
@@ -133,7 +128,6 @@ function useAdminCounts(enabled: boolean, token: string | null) {
           reports: badgeCount(d?.reports_open),
           feedback: badgeCount(d?.feedback_unresponded),
           contact: badgeCount(d?.contact_unresponded),
-          requests: badgeCount(d?.requests_unresponded),
           coaches: badgeCount(d?.coach_applications_pending) + badgeCount(d?.coach_prices_pending),
         });
       })
@@ -144,169 +138,6 @@ function useAdminCounts(enabled: boolean, token: string | null) {
   }, [enabled, token, version]);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   return { counts, reload };
-}
-
-function ProductLinkEditor({
-  product,
-  onSave,
-}: {
-  product: Product;
-  onSave: (next: { product_url: string; discontinued: boolean }) => void;
-}) {
-  const [url, setUrl] = useState(product.product_url);
-  const [discontinued, setDiscontinued] = useState(product.discontinued);
-  const dirty = url !== product.product_url || discontinued !== product.discontinued;
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Input
-        name="product_url"
-        className="min-w-0 flex-1"
-        value={url}
-        maxLength={500}
-        placeholder="公式ページURL（https）"
-        aria-label="公式ページURL"
-        onChange={(e) => setUrl(e.target.value)}
-      />
-      <label className="flex items-center gap-1 text-xs text-slate-200">
-        <input type="checkbox" name="discontinued" checked={discontinued} onChange={(e) => setDiscontinued(e.target.checked)} />
-        旧モデル
-      </label>
-      <Button
-        type="button"
-        disabled={!dirty}
-        onClick={() => onSave({ product_url: url.trim(), discontinued })}
-        className="px-3 py-1.5 text-xs"
-      >
-        保存
-      </Button>
-    </div>
-  );
-}
-
-function ProductsAdmin({ token }: { token: string | null }) {
-  const [kind, setKind] = useState<"shoe" | "spike">("shoe");
-  const [brand, setBrand] = useState("");
-  const [name, setName] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
-  const [productUrl, setProductUrl] = useState("");
-  const [products, setProducts] = useState<Product[]>([]);
-  const [message, setMessage] = useState("");
-  const [pending, setPending] = useState(false);
-
-  // 種類を素早く切り替えたとき、古い種類の応答が後から返って一覧を上書きしないよう、最新の読み込みだけ反映する。
-  const loadSeq = useRef(0);
-  const load = useCallback(async () => {
-    const seq = ++loadSeq.current;
-    try {
-      const { items } = await fetchAllPages(async (page) => {
-        const d = await apiFetch<{ products: Product[]; meta: Meta }>(`/v1/products?kind=${kind}&page=${page}&per_page=50`);
-        return { items: d.products ?? [], total: d.meta.total };
-      });
-      if (seq === loadSeq.current) setProducts(items);
-    } catch {
-      if (seq === loadSeq.current) setMessage("取得に失敗しました");
-    }
-  }, [kind]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load();
-  }, [load]);
-
-  async function add(e: React.FormEvent) {
-    e.preventDefault();
-    if (pending) return;
-    setPending(true);
-    setMessage("");
-    try {
-      await apiFetch("/v1/admin/products", {
-        method: "POST",
-        token,
-        body: JSON.stringify({ kind, brand, name, image_url: imageUrl, product_url: productUrl }),
-      });
-      setBrand("");
-      setName("");
-      setImageUrl("");
-      setProductUrl("");
-      setMessage("登録しました");
-      await load();
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : "登録できませんでした");
-    } finally {
-      setPending(false);
-    }
-  }
-
-  async function save(p: Product, next: { product_url: string; discontinued: boolean }) {
-    try {
-      await apiFetch(`/v1/admin/products/${p.id}`, { method: "PATCH", token, body: JSON.stringify(next) });
-      setMessage("更新しました");
-      await load();
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : "更新できませんでした");
-    }
-  }
-
-  async function hide(id: string) {
-    if (!confirm("この商品を非表示にしますか？")) return;
-    try {
-      await apiFetch(`/v1/admin/products/${id}/hide`, { method: "POST", token });
-      await load();
-    } catch {
-      setMessage("非表示にできませんでした");
-    }
-  }
-
-  return (
-    <div className="space-y-4">
-      <form onSubmit={add} className="space-y-3 rounded-xl border border-white/20 glass bg-white/10 p-3">
-        <ViewSwitch
-          label="商品の種類"
-          layoutId="admin-product-kind-pill"
-          views={(["shoe", "spike"] as const).map((k) => ({ id: k, label: productKindLabels[k] }))}
-          current={kind}
-          onSelect={setKind}
-        />
-        <label className="block text-sm">
-          ブランド
-          <Input name="brand" className="mt-1" value={brand} maxLength={60} onChange={(e) => setBrand(e.target.value)} required />
-        </label>
-        <label className="block text-sm">
-          商品名
-          <Input name="product_name" className="mt-1" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} required />
-        </label>
-        <label className="block text-sm">
-          画像URL（https、任意）
-          <Input name="image_url" className="mt-1" value={imageUrl} maxLength={500} onChange={(e) => setImageUrl(e.target.value)} />
-        </label>
-        <label className="block text-sm">
-          公式ページURL（https、任意）
-          <Input name="product_url_new" className="mt-1" value={productUrl} maxLength={500} onChange={(e) => setProductUrl(e.target.value)} />
-        </label>
-        <Button type="submit" disabled={pending}>
-          {pending ? "登録中..." : "商品を登録"}
-        </Button>
-        {message ? <p className="text-sm text-slate-200">{message}</p> : null}
-      </form>
-      <ul className="space-y-2">
-        {products.map((p) => (
-          <li key={p.id} className="space-y-2 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
-            <div className="flex items-center justify-between gap-3">
-              <span>
-                {p.brand} {p.name}
-                {p.discontinued ? <span className="ml-2 text-xs text-amber-300">旧モデル</span> : null}
-                <span className="ml-2 text-xs text-slate-300">レビュー{p.review_count}件</span>
-              </span>
-              <Button type="button" variant="danger" onClick={() => hide(p.id)} className="shrink-0 px-3 py-1.5 text-xs">
-                非表示
-              </Button>
-            </div>
-            <ProductLinkEditor product={p} onSave={(next) => save(p, next)} />
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
 }
 
 // 試用期間: 各コーチの最初の10本の返答を運営が読み、問題があれば隠す。
@@ -1100,12 +931,11 @@ export default function AdminPage() {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("reports");
   const isAdmin = Boolean(profile?.is_admin);
-  // 4つの一覧は管理者確定後に読む（本体 #1812）。タブの件数は一覧の総数ではなく、
+  // 3つの一覧は管理者確定後に読む（本体 #1812）。タブの件数は一覧の総数ではなく、
   // 未対応数の赤バッジで出す（本体 #2384、useAdminCounts）。
   const reports = useAdminList<AdminReport>("/v1/admin/reports", "reports", isAdmin, token);
   const feedback = useAdminList<AdminInquiry>("/v1/admin/inquiries?source=feedback", "inquiries", isAdmin, token);
   const contact = useAdminList<AdminInquiry>("/v1/admin/inquiries?source=contact", "inquiries", isAdmin, token);
-  const requests = useAdminList<AdminInquiry>("/v1/admin/inquiries?source=product_request", "inquiries", isAdmin, token);
   const { counts: unhandled, reload: reloadCounts } = useAdminCounts(isAdmin, token);
 
   // マイページと同じく、プロフィールが未取得のまま止まっていれば取り直す(#504)。
@@ -1129,7 +959,7 @@ export default function AdminPage() {
       <div className="mx-auto min-w-0 max-w-2xl space-y-4" aria-busy="true">
         <h1 className="text-2xl font-bold">アプリ管理</h1>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" aria-hidden="true">
-          {["通報", "なんでも書いてね", "お問い合わせ", "商品リクエスト", "商品", "コーチ", "パーソナル", "送金", "タイムテーブル", "利用状況", "お知らせ"].map((label) => (
+          {["通報", "なんでも書いてね", "お問い合わせ", "コーチ", "パーソナル", "送金", "利用状況", "お知らせ"].map((label) => (
             <div key={label} className="rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-sm font-medium text-slate-400">{label}</div>
           ))}
         </div>
@@ -1138,22 +968,19 @@ export default function AdminPage() {
     );
   }
 
-  const lists = { reports, feedback, contact, requests };
-  const custom = tab === "products" || tab === "coaches" || tab === "personal" || tab === "payouts" || tab === "meets" || tab === "stats" || tab === "announce";
+  const lists = { reports, feedback, contact };
+  const custom = tab === "coaches" || tab === "personal" || tab === "payouts" || tab === "stats" || tab === "announce";
   const list = custom ? contact : lists[tab];
   // badge は未対応数の赤バッジ（本体 #2384）。件数の概念が無いタブには付けない。
   const tabs: { id: Tab; label: string; badge?: number; icon: LucideIcon }[] = [
     { id: "reports", label: "通報（未対応）", badge: unhandled.reports, icon: Flag },
     { id: "feedback", label: "なんでも書いてね", badge: unhandled.feedback, icon: MessageCircle },
     { id: "contact", label: "お問い合わせ", badge: unhandled.contact, icon: Mail },
-    { id: "requests", label: "商品リクエスト", badge: unhandled.requests, icon: FileText },
-    { id: "products", label: "商品", icon: Box },
     // 応募の審査待ち＋価格申請の承認待ち（本体 #2385）。価格申請の承認は別ページなので、戻って開き直すと読み直される。
     { id: "coaches", label: "コーチ", badge: unhandled.coaches, icon: UserRound },
     { id: "personal", label: "パーソナル", icon: PersonStanding },
     // 送金の API はコーチングを提供するまで 404 なので、タブも出さない。
     ...(coachingEnabled ? ([{ id: "payouts", label: "送金", icon: CreditCard }] as { id: Tab; label: string; icon: LucideIcon }[]) : []),
-    { id: "meets", label: "タイムテーブル", icon: Trophy },
     { id: "stats", label: "利用状況", icon: LayoutGrid },
     { id: "announce", label: "お知らせ", icon: Bell },
   ];
@@ -1182,11 +1009,9 @@ export default function AdminPage() {
           </button>
         ))}
       </div>
-      {tab === "products" ? <ProductsAdmin token={token} /> : null}
       {tab === "coaches" ? <><div className="space-y-2"><AdminNavLink href="/admin/coaching/prices">{L("コーチの価格申請")}</AdminNavLink><AdminNavLink href="/admin/coaching/invites">{L("コーチ招待コード")}</AdminNavLink><AdminNavLink href="/admin/coaching/coach-matrix">コーチ判定マトリクス（米国）</AdminNavLink></div><CoachesAdmin token={token} onReviewed={reloadCounts} /></> : null}
       {tab === "personal" ? <><CoachingContractsAdmin token={token} /><div className="space-y-2"><AdminNavLink href="/admin/coaching/reconciliation">コーチングの会計照合</AdminNavLink><AdminNavLink href="/admin/coaching/consultations">追加相談・返金管理</AdminNavLink><AdminNavLink href="/admin/coaching/identity">コーチの特商法の登録情報</AdminNavLink><AdminNavLink href="/admin/privacy">プライバシー請求の管理</AdminNavLink></div></> : null}
       {tab === "payouts" ? <><AdminNavLink href="/admin/coaching/payments">スタンダード・追加質問の返金管理</AdminNavLink><AdminNavLink href="/admin/ops">運用監視</AdminNavLink><AdminNavLink href="/admin/coaching/health-review">健康情報の審査</AdminNavLink><AdminNavLink href="/admin/coaching/answer-similarity">回答の類似の記録</AdminNavLink><AdminNavLink href="/admin/coaching/rewards">合意通貨の報酬明細</AdminNavLink><PayoutsAdmin token={token} /></> : null}
-      {tab === "meets" ? <MeetSessionsAdmin token={token} /> : null}
       {tab === "stats" ? <AdminStatsView token={token} /> : null}
       {tab === "announce" ? <AnnouncementsAdmin token={token} /> : null}
       {custom ? null : list.error ? <p className="text-sm text-red-400">{list.error}</p> : null}
@@ -1198,7 +1023,7 @@ export default function AdminPage() {
         </ul>
       ) : (
         <ul className="space-y-3">
-          {lists[tab as "feedback" | "contact" | "requests"].items.map((i) => (
+          {lists[tab].items.map((i) => (
             <li key={i.id} className="space-y-1 rounded-xl border border-white/20 glass bg-white/10 p-3">
               <p className="text-xs text-slate-200">
                 {inquiryCategoryLabels[i.category]} · {shortUserId(i.user_id)} · {formatDateTime(i.created_at)}
