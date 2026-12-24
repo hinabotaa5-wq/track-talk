@@ -8,7 +8,8 @@ import { LocaleProvider, useLocale } from "./locale-provider";
 // 表示言語の決め方（運営者決定 2026-11-13）：ブラウザ言語の自動判定だけ。
 // 端末保存・プロフィール locale・過去の手動選択は使わない（残っていても無視する）。
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
+let pathname = "/";
+vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 
 function Probe() {
   const locale = useLocale();
@@ -60,6 +61,7 @@ afterEach(async () => {
   if (realLanguages) Object.defineProperty(window.navigator, "languages", realLanguages);
   setActiveLocale("ja");
   document.documentElement.lang = "";
+  pathname = "/";
 });
 
 describe("LocaleProvider（ブラウザ言語の自動判定）", () => {
@@ -67,6 +69,24 @@ describe("LocaleProvider（ブラウザ言語の自動判定）", () => {
     await render(<Probe />);
     expect(probe()).toBe("ja:フィード");
     expect(document.documentElement.lang).toBe("ja");
+  });
+
+  it("#2421：/en 配下は日本語ブラウザでも英語で出し、html の lang も en にする", async () => {
+    for (const path of ["/en", "/en/coaching", "/en/coach/requests/abc"]) {
+      pathname = path;
+      await render(<Probe />);
+      expect(probe()).toBe("en:Feed");
+      expect(document.documentElement.lang).toBe("en");
+    }
+  });
+
+  it("#2421：/en で始まっても別の経路（/english 等）や /coaching は従来どおりブラウザ言語で決める", async () => {
+    for (const path of ["/coaching", "/english", "/enroll"]) {
+      pathname = path;
+      await render(<Probe />);
+      expect(probe()).toBe("ja:フィード");
+      expect(document.documentElement.lang).toBe("ja");
+    }
   });
 
   it("en-US ブラウザはプロンプトなしで最初から英語で出す", async () => {
