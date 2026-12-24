@@ -1,26 +1,36 @@
 name: Configure Coaching Availability
 
 # 募集のみ／コーチング公開を明示的に切り替える。Web側のフラグも合わせること。
-# 既定の公開切替では新規の申し込み・購入を停止する。受付開始は専用操作と確認入力で分ける。
+# 既定の操作 none は何も変更しない（誤って既定値のまま実行しても本番に触れない）。
+# 公開切替では新規の申し込み・購入を停止する。受付開始は専用操作と確認入力で分ける。
+# 公開切替で enabled=false（COACHING_ENABLED=0）にするには確認入力 STOP が必要。
+# COACHING_ENABLED=0 の間は定期処理（期限切れ処理・返却時の仮押さえ確定・返金）とコーチング系 API が止まる。
+# 新規受付だけを止めたいときは enabled=true のまま configure_availability を実行する。
 # コーチ一覧(COACHING_COACH_LIST_ENABLED)は専用操作 configure_coach_list だけで開閉する。
 # ほかの操作は一覧フラグに触れず、一覧の操作はほかのフラグに触れない。Web側は NEXT_PUBLIC_COACHING_COACH_LIST_ENABLED。
 on:
   workflow_dispatch:
     inputs:
       operation:
-        description: 操作（既定は公開切替・新規受付停止。受付開始はPayPay承認と手順書C成功後のみ）
+        description: 操作（既定の none は何もしない。configure_availability は公開切替・新規受付停止。受付開始はPayPay承認と手順書C成功後のみ）
         type: choice
         options:
+          - none
           - configure_availability
           - open_new_acceptance
           - configure_coach_list
-        default: configure_availability
+        default: none
         required: true
       enabled:
-        description: コーチング利用を公開する（falseはコーチ募集のみ）
+        description: （configure_availability のみ）コーチング利用を公開する（falseはコーチ募集のみ・定期処理も止まる。新規受付だけ止めるなら true のまま）
         type: boolean
         default: false
         required: true
+      confirm_disable_coaching:
+        description: （configure_availability で enabled=false のときのみ）進行中の依頼がないことを確かめたうえで STOP と入力する。定期処理・返却・返金が止まる
+        type: string
+        default: ''
+        required: false
       confirm_open_new_acceptance:
         description: PayPay承認済み・同日の手順書C成功を確認し、新規受付だけを開ける
         type: boolean
@@ -55,8 +65,10 @@ jobs:
       GCP_WORKLOAD_IDENTITY_PROVIDER: projects/274141774717/locations/global/workloadIdentityPools/github/providers/github
       GCP_SERVICE_ACCOUNT: github-deploy@refined-bolt-493709-a8.iam.gserviceaccount.com
       REGION: asia-northeast1
-      # operationを省略した既存の呼び出しも、従来の公開切替として扱う。
-      COACHING_OPERATION: ${{ inputs.operation || 'configure_availability' }}
+      # operationを省略した呼び出しも、何もしない操作として扱う。
+      COACHING_OPERATION: ${{ inputs.operation || 'none' }}
+      COACHING_SCREEN_FLAG: ${{ inputs.enabled && '1' || '0' }}
+      CONFIRM_DISABLE_COACHING: ${{ inputs.confirm_disable_coaching }}
       CONFIRM_OPEN_NEW_ACCEPTANCE: ${{ inputs.confirm_open_new_acceptance && '1' || '0' }}
       COACH_LIST_FLAG: ${{ inputs.coach_list_enabled && '1' || '0' }}
       CONFIRM_OPEN_COACH_LIST: ${{ inputs.confirm_open_coach_list && '1' || '0' }}
@@ -65,7 +77,16 @@ jobs:
         shell: bash
         run: |
           case "$COACHING_OPERATION" in
-            configure_availability) ;;
+            none)
+              echo "操作 none: 何も変更しません。変更するには operation を選んで実行し直してください。"
+              echo "### 何も変更していません（operation=none）" >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            configure_availability)
+              if [ "$COACHING_SCREEN_FLAG" != "1" ] && [ "$CONFIRM_DISABLE_COACHING" != "STOP" ]; then
+                echo "::error::enabled=false は COACHING_ENABLED=0 にし、定期処理（期限切れ処理・返却時の仮押さえ確定・返金）とコーチング系 API を止めます。新規受付だけを止めるなら enabled=true で実行してください。止める場合は、進行中の依頼がないことを確かめて confirm_disable_coaching に STOP と入力してください。"
+                exit 1
+              fi
+              ;;
             open_new_acceptance)
               if [ "$CONFIRM_OPEN_NEW_ACCEPTANCE" != "1" ]; then
                 echo "::error::新規受付を開けるには、PayPay承認と同日の手順書C成功の確認入力が必要です。"
@@ -84,14 +105,15 @@ jobs:
               exit 1
               ;;
           esac
-      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+      - if: env.COACHING_OPERATION != 'none'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ env.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ env.GCP_SERVICE_ACCOUNT }}
-      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - if: env.COACHING_OPERATION != 'none'
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: Configure coaching availability
-        env:
-          COACHING_SCREEN_FLAG: ${{ inputs.enabled && '1' || '0' }}
+        if: env.COACHING_OPERATION != 'none'
         run: |
           case "$COACHING_OPERATION" in
             configure_availability)
