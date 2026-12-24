@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiFetch } from "@/lib/api";
 import { useEffect, useState } from "react";
-import { form1099Text } from "@/lib/tax-calendar-text";
+import { form1099Text } from "./form-1099-text";
 
 // US配線 A20: 税務カレンダー（義務・期限通知・根拠記録・預託記録・
 // 支払い前源泉判定）。実申告・実預託はここでは実行しない。EINはfaxのみ。

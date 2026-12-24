@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { form1099Text } from "./tax-calendar-text";
+import { form1099Text } from "./form-1099-text";
 
 // 本体 #2423：税務カレンダーに API の内部向け英文（RejudgmentTriggers() など）を出さない。
 describe("form1099Text", () => {
