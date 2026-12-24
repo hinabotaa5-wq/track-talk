@@ -368,9 +368,11 @@ func (b *BasisRecords) ByKind(kind BasisKind) []BasisRecord {
 
 // Form1099Required は現行形態で Form 1099-NEC の発行義務があるかを
 // 返します。発行の仕組みは作らず、再判定トリガー該当時に見直します。
+// 根拠は管理画面（税務カレンダー）でそのまま読める日本語にする。関数名などの内部向けの語は入れない
+// （再判定のきっかけは RejudgmentTriggers を別の項目で返す）。
 func Form1099Required() (bool, string) {
-	return false, "no US corporation, subsidiary or branch and no US business " +
-		"activity under the current form; rejudge on RejudgmentTriggers()"
+	return false, "米国に法人・子会社・支店がなく、今の形態では米国での事業活動もないため。" +
+		"米国に法人・子会社・支店を作ったときや、米国で継続して事業を行うようになったときは見直します"
 }
 
 // NonresidentEvidence は日本の消費税における非居住者証拠の有無です。

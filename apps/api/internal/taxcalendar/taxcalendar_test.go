@@ -1,6 +1,8 @@
 package taxcalendar
 
 import (
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 )
@@ -100,6 +102,10 @@ func TestNoForm1099Mechanism(t *testing.T) {
 	}
 	if basis == "" {
 		t.Fatal("1099 basis must be recorded")
+	}
+	// 管理画面に出す根拠なので、関数名や内部向けの英文を含めない。
+	if strings.Contains(basis, "RejudgmentTriggers") || strings.Contains(basis, "()") || regexp.MustCompile(`[A-Za-z]{3,}`).MatchString(basis) {
+		t.Fatalf("1099 basis must be operator-facing Japanese without internal names: %q", basis)
 	}
 	if len(RejudgmentTriggers()) == 0 {
 		t.Fatal("rejudgment triggers must be defined")
