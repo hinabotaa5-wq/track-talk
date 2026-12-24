@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/hinata/track-talk/apps/api/internal/db"
-	"github.com/hinata/track-talk/apps/api/internal/mail"
 	"github.com/hinata/track-talk/apps/api/internal/push"
 )
 
@@ -23,6 +22,7 @@ import (
 // 期限は仮押さえした時から数えるので、表示停止で依頼の期限を延ばしても仮押さえは延びない。
 // 期限を過ぎると Stripe が仮押さえを取り消し、そのまま返却すると代金を受け取れず報酬も付かない。そこで:
 //   - 期限まで72時間を切った返却前の依頼（表示停止中・差し戻し中・返却の目安が間に合わないもの）を運営者に知らせる
+//     （運営者への知らせはメールではなく管理者へのアプリ内通知。運営者決定 2026-12-24）
 //   - 仮押さえが切れた依頼は返却させない（409）
 //   - 仮押さえが切れた返却前の依頼は終了（expired）にして、選手とコーチに知らせる
 
@@ -31,9 +31,10 @@ import (
 const authExpiryFallback = 7 * 24 * time.Hour
 
 const (
-	authExpiryNoticeSubject = "カードの仮押さえの期限が近い依頼があります"
-	authLapsedNoticeSubject = "カードの仮押さえが切れたため依頼を終了しました"
-	// authLapsedAfterReturnLog は、返却のあとで仮押さえが切れていて確定できなかったときのログ（運営者メールも送る）。
+	authExpiryNoticeSubject         = "カードの仮押さえの期限が近い依頼があります"
+	authLapsedNoticeSubject         = "カードの仮押さえが切れたため依頼を終了しました"
+	authLapsedReturnedNoticeSubject = "返却済みの依頼の代金を確定できませんでした"
+	// authLapsedAfterReturnLog は、返却のあとで仮押さえが切れていて確定できなかったときのログ（管理者へのアプリ内通知も送る）。
 	authLapsedAfterReturnLog = "review payment authorization lapsed after return"
 	// errReviewPaymentLapsedMessage は、仮押さえが切れた依頼を返却しようとしたときの 409 の文言。
 	errReviewPaymentLapsedMessage = "選手のお支払い（カードの仮押さえ）の期限が切れたため、この依頼は返却できません。依頼は終了になります"
@@ -103,14 +104,14 @@ func (s *Server) fillReviewCaptureBefore(ctx context.Context) error {
 	return nil
 }
 
-// sendReviewAuthExpiryNotices は、仮押さえの期限まで72時間を切った依頼を運営者にメールで知らせる（1回だけ）。
+// sendReviewAuthExpiryNotices は、仮押さえの期限まで72時間を切った依頼を管理者へのアプリ内通知で知らせる（1回だけ）。
 func (s *Server) sendReviewAuthExpiryNotices(ctx context.Context) error {
 	rows, err := s.q.ClaimReviewAuthExpiryNotices(ctx)
 	if err != nil {
 		return err
 	}
 	for _, row := range rows {
-		if err := s.notifyOperatorNotice(ctx, authExpiryNoticeMail(row, s.operatorAdminLink()),
+		if err := s.notifyOperatorInApp(ctx, authExpiryNotice(row),
 			"review-auth-expiry-"+row.ID.String(), "review_payment_id", row.ID.String()); err != nil && row.ClaimedAt != nil {
 			if rerr := s.q.ReleaseReviewAuthExpiryNotice(ctx, db.ReleaseReviewAuthExpiryNoticeParams{ID: row.ID, ClaimedAt: *row.ClaimedAt}); rerr != nil {
 				slog.Error("release review auth expiry notice", "payment", row.ID, "err", rerr)
@@ -120,7 +121,8 @@ func (s *Server) sendReviewAuthExpiryNotices(ctx context.Context) error {
 	return nil
 }
 
-func authExpiryNoticeMail(row db.ClaimReviewAuthExpiryNoticesRow, adminLink string) mail.Message {
+// authExpiryNotice の行き先は表示停止の画面。依頼ごとに行き先を分け、別の依頼の未読に上書きされないようにする。
+func authExpiryNotice(row db.ClaimReviewAuthExpiryNoticesRow) operatorInAppNotice {
 	held := "なし"
 	if row.HealthHoldAt != nil {
 		held = "表示停止中（" + operatorNoticeTime(*row.HealthHoldAt) + " から）"
@@ -137,9 +139,9 @@ func authExpiryNoticeMail(row db.ClaimReviewAuthExpiryNoticesRow, adminLink stri
 	if row.CoachID != nil {
 		assigned = "あり"
 	}
-	return mail.Message{
-		Subject: authExpiryNoticeSubject,
-		Text: strings.Join([]string{
+	return operatorInAppNotice{
+		Title: authExpiryNoticeSubject,
+		Body: strings.Join([]string{
 			"返却前の依頼のカードの仮押さえが、もうすぐ期限を迎えます。",
 			"期限までに返却されないと Stripe が仮押さえを取り消し、代金を受け取れません。期限が切れた依頼は自動で終了し、選手とコーチに知らせます。",
 			"表示停止中なら、解除して期限内に返却できるかを確かめてください。",
@@ -150,8 +152,9 @@ func authExpiryNoticeMail(row db.ClaimReviewAuthExpiryNoticesRow, adminLink stri
 			"表示停止：" + held,
 			"返却の目安：" + due,
 			"仮押さえの期限：" + deadline,
-			"管理画面：" + adminLink,
 		}, "\n"),
+		URL: "/admin/coaching/health-review?request=" + row.RequestID.String(),
+		Tag: "operator-review-auth-expiry-" + row.RequestID.String(),
 	}
 }
 
@@ -256,9 +259,9 @@ func (s *Server) notifyLapsedReview(ctx context.Context, row db.EndLapsedReviewR
 	if row.CoachID != nil {
 		assigned = "あり"
 	}
-	if err := s.notifyOperatorNotice(ctx, mail.Message{
-		Subject: authLapsedNoticeSubject,
-		Text: strings.Join([]string{
+	if err := s.notifyOperatorInApp(ctx, operatorInAppNotice{
+		Title: authLapsedNoticeSubject,
+		Body: strings.Join([]string{
 			"返却前の依頼のカードの仮押さえが Stripe で取り消された（期限切れ）ため、依頼を終了しました。",
 			"選手とコーチには通知済みです。代金は受け取っていません。",
 			"依頼ID：" + row.ID.String(),
@@ -266,8 +269,9 @@ func (s *Server) notifyLapsedReview(ctx context.Context, row db.EndLapsedReviewR
 			"終了前の状態：" + row.OldStatus,
 			"担当コーチ：" + assigned,
 			"表示停止：" + held,
-			"管理画面：" + s.operatorAdminLink(),
 		}, "\n"),
+		URL: "/admin/coaching/payments?request=" + row.ID.String(),
+		Tag: "operator-review-auth-lapsed-" + row.ID.String(),
 	}, "review-auth-lapsed-"+row.ID.String(), "review_request_id", row.ID.String()); err != nil {
 		slog.Warn("review auth lapsed operator notice", "request", row.ID, "err", err)
 	}
@@ -275,7 +279,7 @@ func (s *Server) notifyLapsedReview(ctx context.Context, row db.EndLapsedReviewR
 
 // noteCaptureFailure は、確定（capture）に失敗した支払いが Stripe で失効していないかを確かめる。
 // 確定するのは返却済みの依頼だけ。失効していれば DB を canceled に寄せ（毎 tick 同じ行で失敗し続けない）、
-// 運営者に知らせる。失効していなければ false（呼び出し側で後ろに回す）。
+// 管理者へのアプリ内通知で知らせる。失効していなければ false（呼び出し側で後ろに回す）。
 func (s *Server) noteCaptureFailure(ctx context.Context, pay db.ReviewPayment) bool {
 	if pay.PaymentIntentID == nil {
 		return false
@@ -292,14 +296,15 @@ func (s *Server) noteCaptureFailure(ctx context.Context, pay db.ReviewPayment) b
 		return true
 	}
 	slog.Error(authLapsedAfterReturnLog, "payment", pay.ID, "request", *pay.RequestID)
-	if err := s.notifyOperatorNotice(ctx, mail.Message{
-		Subject: "返却済みの依頼の代金を確定できませんでした",
-		Text: strings.Join([]string{
+	if err := s.notifyOperatorInApp(ctx, operatorInAppNotice{
+		Title: authLapsedReturnedNoticeSubject,
+		Body: strings.Join([]string{
 			"返却済みの依頼のカードの仮押さえが Stripe で取り消されていた（期限切れ）ため、代金を確定できませんでした。",
 			"代金は受け取っていません。コーチの報酬も記録されていません。必要なら個別に対応してください。",
 			"依頼ID：" + pay.RequestID.String(),
-			"管理画面：" + s.operatorAdminLink(),
 		}, "\n"),
+		URL: "/admin/coaching/payments?request=" + pay.RequestID.String(),
+		Tag: "operator-review-auth-lapsed-returned-" + pay.RequestID.String(),
 	}, "review-auth-lapsed-returned-"+pay.ID.String(), "review_payment_id", pay.ID.String()); err != nil {
 		slog.Warn("review auth lapsed after return operator notice", "payment", pay.ID, "err", err)
 	}

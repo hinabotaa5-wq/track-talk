@@ -19,17 +19,28 @@ const (
 	lapsedCoachTitleForTest        = "担当中の依頼が終了しました"
 )
 
-// operatorMails は、件名が subject で本文に依頼IDを含む運営者メールの数。
-func operatorMails(subject, requestID string) int {
+// operatorNotices は、見出しが title で行き先に依頼IDを含む、管理者へのアプリ内通知（ベル）の数。
+// 管理者が何人いても、同じ知らせは管理者1人につき1件。
+func operatorNotices(t *testing.T, title, requestID string) int {
+	t.Helper()
+	var rows, recipients int
+	queryRowArgs(t, `SELECT count(*), count(DISTINCT recipient_id) FROM notifications WHERE title=$1 AND strpos(url, $2) > 0`, []any{title, requestID}, &rows, &recipients)
+	if rows != recipients {
+		t.Fatalf("%s: %d notifications for %d admins", title, rows, recipients)
+	}
+	return recipients
+}
+
+// noOperatorMail は、件名が subject で本文に依頼IDを含むメールが送られていないことを確かめる（運営者決定 2026-12-24、アプリ内のみ）。
+func noOperatorMail(t *testing.T, subject, requestID string) {
+	t.Helper()
 	testOutboxMu.Lock()
 	defer testOutboxMu.Unlock()
-	n := 0
 	for _, m := range testOutbox {
 		if m.Subject == subject && strings.Contains(m.Text, requestID) {
-			n++
+			t.Fatalf("operator mail sent: %s", subject)
 		}
 	}
-	return n
 }
 
 type authExpiryCase struct {
@@ -110,9 +121,10 @@ func (c authExpiryCase) expectEnded(t *testing.T) {
 	if n := notificationCount(t, c.coach, lapsedCoachTitleForTest); n != 1 {
 		t.Fatalf("coach lapsed notifications %d", n)
 	}
-	if n := operatorMails(authLapsedNoticeSubjectForTest, c.request); n != 1 {
-		t.Fatalf("operator lapsed mails %d", n)
+	if n := operatorNotices(t, authLapsedNoticeSubjectForTest, c.request); n == 0 {
+		t.Fatal("no operator lapsed notice")
 	}
+	noOperatorMail(t, authLapsedNoticeSubjectForTest, c.request)
 	// コーチの遅れではないので、受付は止めない。
 	var onDuty bool
 	queryRowArgs(t, `SELECT on_duty FROM coach_profiles WHERE profile_id=$1`, []any{c.coach}, &onDuty)
@@ -154,12 +166,15 @@ func TestReviewAuthExpiryNoticeThenLapse(t *testing.T) {
 	if !stored.Equal(deadline) {
 		t.Fatalf("capture_before %v, want %v", stored, deadline)
 	}
-	if n := operatorMails(authExpiryNoticeSubjectForTest, c.request); n != 1 {
-		t.Fatalf("expiry notices %d", n)
+	notices := operatorNotices(t, authExpiryNoticeSubjectForTest, c.request)
+	if notices == 0 {
+		t.Fatal("no expiry notice")
 	}
+	noOperatorMail(t, authExpiryNoticeSubjectForTest, c.request)
+	execSQL(t, `UPDATE notifications SET read_at = now() WHERE read_at IS NULL AND title = '`+authExpiryNoticeSubjectForTest+`'`)
 	c.tick(t)
-	if n := operatorMails(authExpiryNoticeSubjectForTest, c.request); n != 1 {
-		t.Fatalf("expiry notices after second tick %d", n)
+	if n := operatorNotices(t, authExpiryNoticeSubjectForTest, c.request); n != notices {
+		t.Fatalf("expiry notices after second tick %d, want %d", n, notices)
 	}
 
 	// 期限を過ぎた（Webhook はまだ届いていない）。表示停止を解いても返却はさせない。
@@ -194,7 +209,7 @@ func TestReviewAuthExpiryNoNoticeWhenOnTrack(t *testing.T) {
 	if d := time.Until(stored); d < 47*time.Hour || d > 49*time.Hour {
 		t.Fatalf("fallback capture_before in %v, want about 48h", d)
 	}
-	if n := operatorMails(authExpiryNoticeSubjectForTest, c.request); n != 0 {
+	if n := operatorNotices(t, authExpiryNoticeSubjectForTest, c.request); n != 0 {
 		t.Fatalf("expiry notices %d", n)
 	}
 	if got := c.requestStatus(t); got != "in_review" {
@@ -229,9 +244,10 @@ func TestReviewAuthLapsedAfterReturn(t *testing.T) {
 	if got := c.paymentStatus(t); got != "canceled" {
 		t.Fatalf("payment status %s", got)
 	}
-	if n := operatorMails("返却済みの依頼の代金を確定できませんでした", c.request); n != 1 {
-		t.Fatalf("operator mails %d", n)
+	if n := operatorNotices(t, "返却済みの依頼の代金を確定できませんでした", c.request); n == 0 {
+		t.Fatal("no operator notice")
 	}
+	noOperatorMail(t, "返却済みの依頼の代金を確定できませんでした", c.request)
 	// 返却済みの依頼はそのまま（終了にはしない）。
 	if got := c.requestStatus(t); got == "expired" {
 		t.Fatal("returned request ended")
