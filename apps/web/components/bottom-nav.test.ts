@@ -150,30 +150,28 @@ it("選手ページ（/player）は戻るだけのヘッダーで、履歴がな
   for (const path of ["/", "/coaching", "/competitions", "/memo", "/injury"]) expect(showsBackButton(path), path).toBe(false);
 });
 
-describe("浮遊するガラスの下部タブ（本体 #2411）", () => {
+describe("下部の全幅バーと滑る選択ピル（本体 #2417）", () => {
   const source = readFileSync(path.resolve(process.cwd(), "components/bottom-nav.tsx"), "utf8");
-  it("スペーサーの高さ式は従来どおり（合計の占有高さ 3.5rem＋セーフエリアを変えない）", () => {
+  it("セーフエリアの下余白から最大6pxを上へ回し、タブの内容を 6px 下げる（本体 #1506 T3）", () => {
+    expect(source).toContain('paddingTop: "min(6px, env(safe-area-inset-bottom))"');
+    expect(source).toContain('paddingBottom: "calc(env(safe-area-inset-bottom) - min(6px, env(safe-area-inset-bottom)))"');
+    expect(source).not.toContain('style={{ paddingBottom: "env(safe-area-inset-bottom)" }}');
+  });
+  it("合計高さの前提（スペーサー・ul・リンクの h-14）は変えない（本体 #1506 T4）", () => {
     expect(source).toContain('<div className="h-[calc(3.5rem+env(safe-area-inset-bottom))] md:hidden [body[data-comment-typing]_&]:hidden" aria-hidden />');
-  });
-  it("nav は左右余白・下余白0.5rem＋セーフエリア・rounded-full・.glass の浮遊ピル", () => {
-    const nav = /<nav\s+className="([^"]+)"/.exec(source)?.[1] ?? "";
-    for (const token of ["glass", "fixed", "inset-x-3", "bottom-[calc(0.5rem+env(safe-area-inset-bottom))]", "z-30", "mx-auto", "max-w-md", "rounded-full", "border", "border-white/25", "bg-surface/70", "md:hidden", "[body[data-comment-typing]_&]:hidden"]) {
-      expect(nav.split(/\s+/), token).toContain(token);
-    }
-    expect(nav).not.toContain("inset-x-0");
-    // #1506 の paddingTop/paddingBottom 式は外し、下余白の式がセーフエリアを担う。
-    expect(source).not.toContain("paddingTop:");
-    expect(source).not.toContain("paddingBottom:");
-  });
-  it("ul とリンクは h-12 で、リンクの min-h-11（タップ領域44px以上）は残す", () => {
-    expect(source).toMatch(/<ul className=\{`relative -my-px grid h-12 /);
     expect(source).toContain('mainTabs.length === 3 ? "grid-cols-3" : "grid-cols-4"');
-    expect(source).toContain("flex h-12 min-h-11 flex-col items-center justify-center gap-0.5");
-    expect(source).not.toContain("h-14");
+    expect(source).toContain("flex h-14 min-h-11 flex-col items-center justify-center gap-0.5 text-xs");
+    expect(source).toMatch(/<ul className=\{`relative mx-auto grid h-14 max-w-5xl /);
     expect(source).toContain('<li key={tab.id} className="relative z-10">');
-    // アイコンと文字がピル（高さ40px）の内側に収まる大きさ。
-    expect(source).toContain('<Icon className="size-[18px]"');
-    expect(source).toContain('<span className="leading-none">{mainTabLabel(tab.id, locale)}</span>');
+  });
+  it("nav は画面下端に固定した全幅バーで、浮遊ピルの形を持たない", () => {
+    const tokens = (/<nav\s+className="([^"]+)"/.exec(source)?.[1] ?? "").split(/\s+/);
+    for (const token of ["fixed", "inset-x-0", "bottom-0", "z-30", "border-t", "bg-surface/90", "backdrop-blur-md", "md:hidden", "[body[data-comment-typing]_&]:hidden"]) {
+      expect(tokens, token).toContain(token);
+    }
+    for (const token of ["glass", "rounded-full", "inset-x-3", "max-w-md", "bottom-[calc(0.5rem+env(safe-area-inset-bottom))]"]) {
+      expect(tokens, token).not.toContain(token);
+    }
   });
   it("ピルは aria-hidden・pointer-events-none で、transform だけの弾む遷移と motion-reduce:transition-none を持つ", () => {
     const pill = /<li\s+aria-hidden\s+data-bottom-nav-pill=""\s+className="([^"]+)"/.exec(source)?.[1] ?? "";
@@ -190,7 +188,7 @@ describe("浮遊するガラスの下部タブ（本体 #2411）", () => {
     expect(bottomNavPillStyle(3, 4)).toEqual({ width: "calc(100% / 4 - 0.5rem)", transform: "translateX(calc(3 * (100% + 0.5rem)))", opacity: 1 });
     // 数値で確かめる: ul 幅 W、ピル幅 W/n−8px、left 4px。i 番目のピルの中心が i 番目のタブの中心に一致する。
     for (const n of [3, 4]) {
-      const W = 366, rem = 16, pillW = W / n - 0.5 * rem;
+      const W = 390, rem = 16, pillW = W / n - 0.5 * rem;
       for (let i = 0; i < n; i++) {
         const center = 0.25 * rem + i * (pillW + 0.5 * rem) + pillW / 2;
         expect(center).toBeCloseTo((W / n) * (i + 0.5), 6);
