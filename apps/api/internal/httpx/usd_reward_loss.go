@@ -56,13 +56,14 @@ func recordUSDRewardEvent(ctx context.Context, tx pgx.Tx, e usdRewardEvent) {
 		}
 	}
 	// A won dispute takes precedence over out-of-order loss notifications.
-	// Finalization identifies the exact unit and supersedes a webhook.
+	// Finalization supersedes an early webhook, but must never reactivate
+	// a failed refund already linked to a unit.
 	_, err = sp.Exec(ctx, `INSERT INTO usd_reward_events(event_key,order_id,unit_id,kind,cash_minor)
  VALUES($1,$2,$3,$4,$5) ON CONFLICT(event_key) DO UPDATE
  SET kind=excluded.kind,unit_id=excluded.unit_id,cash_minor=excluded.cash_minor
  WHERE usd_reward_events.order_id=excluded.order_id AND
  ((excluded.kind='won' AND usd_reward_events.kind IN ('lost','review')) OR
- (excluded.kind='unit' AND usd_reward_events.kind IN ('refund','review')))`, e.key, e.order, e.unit, e.kind, e.cash)
+ (excluded.kind='unit' AND usd_reward_events.kind IN ('refund','review') AND usd_reward_events.unit_id=''))`, e.key, e.order, e.unit, e.kind, e.cash)
 	if err != nil || sp.Commit(ctx) != nil {
 		logRewardLoss(e.order, e.unit, "event_error")
 		return
@@ -70,16 +71,63 @@ func recordUSDRewardEvent(ctx context.Context, tx pgx.Tx, e usdRewardEvent) {
 	if e.kind == "review" {
 		logRewardLoss(e.order, e.unit, "manual_review")
 	}
+	recalculateUSDRewardEvent(ctx, tx, e.order, e.unit)
+}
+
+// revertFailedUSDRewardEvent は、減額の元になった返金が後から失敗・取り消しに
+// なったとき、その返金の記録を計算から外して報酬を合わせ直す（#2446）。
+// アプリ内返金は Stripe の返金が pending の段階で確定（finalizeUSDUnitRefund）し、
+// その時点で単位の記録（kind='unit'）を書いて報酬を減らすため、失敗の知らせで戻す。
+// 記録は消さず kind='review'（計算に入らない）へ変える。単位・取引記録の状態は
+// 返金済みのまま残るので、手動確認のため refund_failed を記録する。
+// 送金済み報酬は従来どおり凍結され、ここでは動かない（reconcileUSDRewards の t.sent）。
+// 再送・日次照合で何度呼ばれても同じ結果になり、計算の失敗も次の呼び出しでやり直せる。
+func revertFailedUSDRewardEvent(ctx context.Context, tx pgx.Tx, refundID string) {
+	if refundID == "" {
+		return
+	}
+	key := "refund:" + refundID
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		logRewardLoss("", "", "savepoint_error")
+		return
+	}
+	defer func() { _ = sp.Rollback(ctx) }()
+	var order, unit string
+	err = sp.QueryRow(ctx, `SELECT order_id,unit_id FROM usd_reward_events WHERE event_key=$1`, key).Scan(&order, &unit)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return
+	}
+	if err != nil {
+		logRewardLoss("", "", "lookup_error")
+		return
+	}
+	if err = lockRewardOrder(ctx, sp, order); err != nil {
+		logRewardLoss(order, unit, "lock_error")
+		return
+	}
+	tag, err := sp.Exec(ctx, `UPDATE usd_reward_events SET kind='review' WHERE event_key=$1 AND kind IN ('unit','refund')`, key)
+	if err != nil || sp.Commit(ctx) != nil {
+		logRewardLoss(order, unit, "event_error")
+		return
+	}
+	if tag.RowsAffected() > 0 {
+		logRewardLoss(order, unit, "refund_failed")
+	}
+	recalculateUSDRewardEvent(ctx, tx, order, unit)
+}
+
+func recalculateUSDRewardEvent(ctx context.Context, tx pgx.Tx, order, unit string) {
 	calc, err := tx.Begin(ctx)
 	if err == nil {
 		defer func() { _ = calc.Rollback(ctx) }()
-		err = reconcileUSDRewards(ctx, calc, e.order, e.unit)
+		err = reconcileUSDRewards(ctx, calc, order, unit)
 		if err == nil {
 			err = calc.Commit(ctx)
 		}
 	}
 	if err != nil {
-		logRewardLoss(e.order, e.unit, "adjustment_error")
+		logRewardLoss(order, unit, "adjustment_error")
 	}
 }
 
@@ -101,7 +149,11 @@ type rewardLoss struct {
 func reconcileUSDRewards(ctx context.Context, tx pgx.Tx, order, unit string) error {
 	var paid, tax, external, units int64
 	var full bool
-	err := tx.QueryRow(ctx, `SELECT o.charged_minor,o.tax_minor,o.status='refunded',
+	// 失敗した単位返金（#2446）: 確定後に Stripe 返金が失敗し、単位の記録を review へ
+	// 変えたもの（unit_id 付きの review は単位返金の失敗だけが作る）。この単位は
+	// 状態が返金済みのままでも返金扱いにせず、注文の全額返金の判定にも使わない。
+	err := tx.QueryRow(ctx, `SELECT o.charged_minor,o.tax_minor,o.status='refunded' AND NOT EXISTS(SELECT 1 FROM usd_reward_events f
+  WHERE f.order_id=o.order_id AND f.kind='review' AND f.unit_id<>'' AND f.event_key LIKE 'refund:%'),
  COALESCE(sum(e.cash_minor) FILTER(WHERE e.kind IN ('refund','lost')),0) +
  COALESCE((SELECT sum(d.amount_minor) FROM fraud_disputes d
   WHERE d.payment_intent_id=o.payment_id AND d.currency='USD' AND d.status='lost'
@@ -122,7 +174,9 @@ func reconcileUSDRewards(ctx context.Context, tx pgx.Tx, order, unit string) err
 	}
 	rows, err := tx.Query(ctx, `SELECT r.id,r.unit_id,
  EXISTS(SELECT 1 FROM usd_reward_events e WHERE e.order_id=r.order_id AND e.unit_id=r.unit_id AND e.kind='unit')
- OR EXISTS(SELECT 1 FROM commerce_units u WHERE u.order_id=r.order_id AND u.unit_id=r.unit_id AND u.refund_state='refunded'),
+ OR (EXISTS(SELECT 1 FROM commerce_units u WHERE u.order_id=r.order_id AND u.unit_id=r.unit_id AND u.refund_state='refunded')
+  AND NOT EXISTS(SELECT 1 FROM usd_reward_events f WHERE f.order_id=r.order_id AND f.unit_id=r.unit_id
+    AND f.kind='review' AND f.event_key LIKE 'refund:%')),
  COALESCE(a.applied_minor,0),r.status='paid' OR (r.remittance_id IS NOT NULL AND
  NOT EXISTS(SELECT 1 FROM coach_remittances m WHERE m.id=r.remittance_id AND m.status IN ('pending','failed')))
  FROM coach_reward_records r LEFT JOIN usd_reward_adjustments a ON a.reward_id=r.id

@@ -14,7 +14,7 @@ import (
 func TestUSDRewardLossLedger(t *testing.T) {
 	s := commerceTestServer(t)
 	ctx := context.Background()
-	for _, scenario := range []string{"coupon", "unit", "sent", "pending", "failed", "late", "error", "won", "tax"} {
+	for _, scenario := range []string{"coupon", "unit", "sent", "pending", "failed", "late", "error", "won", "tax", "failed_unit", "failed_external", "failed_sent"} {
 		t.Run(scenario, func(t *testing.T) {
 			tx, err := s.pool.Begin(ctx)
 			if err != nil {
@@ -87,6 +87,40 @@ func TestUSDRewardLossLedger(t *testing.T) {
 				event("r", "refund", "", 400)
 				check(id, 700, "cancelled")
 				check(other, 0, "accrued")
+			case "failed_unit":
+				// #2446: 2単位とも返金で確定（注文は全額返金）した後、単位 a の返金だけ失敗した。
+				other := accrue("b")
+				event("refund:ra", "unit", "a", 400)
+				event("refund:rb", "unit", "b", 400)
+				exec("UPDATE order_records SET status='refunded' WHERE order_id=$1", order)
+				check(id, 700, "cancelled")
+				check(other, 700, "cancelled")
+				revertFailedUSDRewardEvent(ctx, tx, "ra")
+				revertFailedUSDRewardEvent(ctx, tx, "ra")
+				check(id, 0, "accrued")
+				check(other, 700, "cancelled")
+				// 同じ返金の成功の知らせ（kind refund）が順不同で届いても、失敗した記録は計算に戻らない。
+				event("refund:ra", "refund", "", 400)
+				event("refund:ra", "unit", "a", 400)
+				check(id, 0, "accrued")
+			case "failed_external":
+				event("refund:x", "refund", "", 800)
+				check(id, 700, "cancelled")
+				revertFailedUSDRewardEvent(ctx, tx, "x")
+				check(id, 0, "accrued")
+				revertFailedUSDRewardEvent(ctx, tx, "unknown")
+				check(id, 0, "accrued")
+			case "failed_sent":
+				// 送金済みの報酬は減額も復元もしない（凍結）。返金の失敗で回収の要否は外れる。
+				exec("UPDATE coach_reward_records SET status='paid' WHERE id=$1", id)
+				event("refund:r", "unit", "a", 800)
+				check(id, 0, "paid")
+				revertFailedUSDRewardEvent(ctx, tx, "r")
+				check(id, 0, "paid")
+				var review bool
+				if err := tx.QueryRow(ctx, "SELECT recovery_required FROM usd_reward_adjustments WHERE reward_id=$1", id).Scan(&review); err != nil || review {
+					t.Fatal("recovery still required", err)
+				}
 			case "won":
 				exec("UPDATE coach_reward_records SET cancellation_minor=30,status='partially_cancelled' WHERE id=$1", id)
 				event("d", "lost", "", 800)
