@@ -2447,8 +2447,6 @@ export const en: Readonly<Record<string, string>> = {
   "目標タイム": "Target time",
   "風速": "Wind",
   "その時の体のコンディション": "How your body felt at the time",
-  "例：11秒20（2025年）": "e.g. 11.20 s (2025)",
-  "例：10秒台": "e.g. 10.xx s",
   "例：11.20": "e.g. 11.20",
   "例：10.90": "e.g. 10.90",
   "例：-1.2、向かい風で強い": "e.g. -1.2, strong headwind",

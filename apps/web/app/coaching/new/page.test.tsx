@@ -1352,7 +1352,7 @@ it.each([true, false])("B4: 選手情報の任意4欄を確認画面と送信内
   expect(inputs.map((i) => i.tagName)).toEqual(["INPUT", "INPUT", "INPUT", "TEXTAREA"]);
   expect(inputs.map((i) => i.required)).toEqual([false, false, false, false]);
   expect(inputs.map((i) => i.maxLength)).toEqual([100, 50, 100, 300]);
-  expect(inputs[0].getAttribute("placeholder")).toBe("例：11秒20（2025年）");
+  expect(inputs[0].getAttribute("placeholder")).toBe("例：11.20");
   // 本体 #2282：自己ベスト・目標タイムは小数キーボード、風速はマイナスが要るので通常キーボード。
   expect(inputs.map((i) => i.getAttribute("inputmode"))).toEqual(["decimal", null, "decimal", null]);
   expect(inputs[1].getAttribute("placeholder")).toBe("例：-1.2（向かい風はマイナス）");
@@ -2149,4 +2149,16 @@ it("紹介コードを確かめる通信が失敗しても、割引も「使え�
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
   expect(confirmSection()?.textContent).not.toContain("紹介コード割引（20%OFF）");
   expect(confirmSection()?.textContent).not.toContain("この紹介コードは使えません。");
+});
+
+it.each(["ja", "en"] as const)("#2449: タイム欄の入力例は小数キーボードで打てる（%s）", async (locale) => {
+  if (locale === "en") installEnglish(en);
+  setActiveLocale(locale);
+  window.history.replaceState(null, "", "/coaching/new?coach=c1");
+  mockReviewOpen([reviewCoach("c1")]);
+  await render();
+  const fields = [...container.querySelectorAll<HTMLInputElement>('form input[inputmode="decimal"]')];
+  expect(fields.map((field) => field.name)).toEqual(["pb", "goal_time"]);
+  const prefix = locale === "ja" ? "例：" : "e.g. ";
+  expect(fields.map((field) => field.placeholder)).toEqual([`${prefix}11.20`, `${prefix}10.90`]);
 });
