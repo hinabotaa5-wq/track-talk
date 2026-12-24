@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { isPrivilegedPath, umamiBeforeSendName } from "@/lib/analytics";
 
@@ -15,12 +15,18 @@ export const umamiScriptSrc = "https://cloud.umami.is/script.js";
 export function UmamiScript() {
   const pathname = usePathname() ?? "/";
   const privileged = isPrivilegedPath(pathname);
+  // 文書を読み込んだときの画面が権限のある画面だったか（本体 #2420）。この部品はルートのレイアウトにあり文書ごとに1回だけ作られるので、
+  // 最初の描画の経路が文書の経路になる。権限のある画面の文書は proxy が計測を許可しない CSP を返しているため、
+  // 未ログインで /coach・/admin から画面内の移動で /login へ来たときなど、文書を読み直すまでは一般画面でも読み込まない
+  // （読み込むと CSP 違反でブロックされ、コンソールにエラーが出るだけになる）。
+  const [documentPrivileged] = useState(() => typeof window !== "undefined" && isPrivilegedPath(window.location.pathname));
 
   useEffect(() => {
     if (privileged) {
       if (document.getElementById(umamiScriptId)) window.location.reload();
       return;
     }
+    if (documentPrivileged) return;
     if (document.getElementById(umamiScriptId)) return;
     let cancelled = false;
     const load = () => {
@@ -45,7 +51,7 @@ export function UmamiScript() {
       cancelled = true;
       window.removeEventListener("load", idle);
     };
-  }, [privileged]);
+  }, [privileged, documentPrivileged]);
 
   return null;
 }
