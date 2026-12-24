@@ -181,6 +181,69 @@ describe("proxy session cookies", () => {
       expect(response.headers.get("location")).toBeNull();
     });
 
+    // #2405：公開ページのうち資格情報・トークン・決済・個人データを扱う画面と、権限のある画面への入口。
+    const sensitivePaths = [
+      "/login",
+      "/register",
+      "/register/sent",
+      "/reset-password",
+      "/reset-password/update",
+      "/guardian/abcDEF123-token_value",
+      "/guardian/abcDEF123-token_value/reviews/123e4567-e89b-12d3-a456-426614174000",
+      "/guardian/paid",
+      "/memo",
+      "/coaching/new",
+      "/coaching/checkout/123e4567-e89b-12d3-a456-426614174000",
+      "/en/coach/requests/123e4567-e89b-12d3-a456-426614174000",
+    ];
+
+    it.each(sensitivePaths)(
+      "#2405 の範囲（%s）は未ログインでもログインへ送らず、nonce と hash 6本の CSP を返し 'unsafe-inline' を入れない",
+      async (path) => {
+        getClaims.mockResolvedValue({ data: { claims: null } });
+        const response = await proxy(new NextRequest(`https://tracktalk.example${path}`));
+        expect(response.headers.get("location")).toBeNull();
+        const script = scriptSrc(response.headers.get("content-security-policy")!);
+        expect(script).toMatch(/'nonce-[^']+'/);
+        expect(script).not.toContain("'unsafe-inline'");
+        expect(script.match(/'sha256-[^']+'/g)).toHaveLength(6);
+      },
+    );
+
+    it.each(["/login", "/guardian/paid", "/coaching/new", "/en/coach/requests/x"])(
+      "#2405 の範囲（%s）はログイン済みでも同じ CSP を返し、転送しない",
+      async (path) => {
+        getClaims.mockResolvedValue({ data: { claims: { sub: "user" } } });
+        const response = await proxy(new NextRequest(`https://tracktalk.example${path}`));
+        expect(response.headers.get("location")).toBeNull();
+        const script = scriptSrc(response.headers.get("content-security-policy")!);
+        expect(script).toMatch(/'nonce-[^']+'/);
+        expect(script).not.toContain("'unsafe-inline'");
+        expect(script.match(/'sha256-[^']+'/g)).toHaveLength(6);
+      },
+    );
+
+    it("/en/coach/requests は権限あり判定と揃い、Umami を許可しない（#2189・#2405）", async () => {
+      getClaims.mockResolvedValue({ data: { claims: null } });
+      const csp = (await proxy(new NextRequest("https://tracktalk.example/en/coach/requests/x"))).headers.get("content-security-policy")!;
+      expect(csp).not.toContain("umami");
+    });
+
+    it.each(["/login", "/register", "/reset-password/update", "/guardian/token", "/guardian/paid", "/memo", "/coaching/new", "/coaching/checkout/x"])(
+      "#2405 の一般画面（%s）は計測の線引きを変えず、従来どおり Umami を許可する",
+      async (path) => {
+        getClaims.mockResolvedValue({ data: { claims: null } });
+        const csp = (await proxy(new NextRequest(`https://tracktalk.example${path}`))).headers.get("content-security-policy")!;
+        expect(scriptSrc(csp)).toContain("https://cloud.umami.is");
+      },
+    );
+
+    it("#2405 の範囲はサーバー側のログイン誘導の対象にしない（/login は無限転送になる）", () => {
+      for (const path of sensitivePaths) {
+        expect(serverLoginGate(path), path).toBe(false);
+      }
+    });
+
     it("nonce はリクエストごとに変わる", async () => {
       getClaims.mockResolvedValue({ data: { claims: { sub: "user" } } });
       const nonces = new Set<string>();
