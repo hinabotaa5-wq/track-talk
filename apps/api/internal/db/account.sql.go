@@ -330,6 +330,28 @@ func (q *Queries) RememberDeletedAccount(ctx context.Context, userID uuid.UUID) 
 	return err
 }
 
+const rememberWithdrawnCoachPayoutIdentity = `-- name: RememberWithdrawnCoachPayoutIdentity :exec
+WITH c AS (
+    SELECT profile_id, NULLIF(name, '') AS name, country_code FROM coach_profiles WHERE profile_id = $1
+), earnings AS (
+    UPDATE coach_earnings e
+    SET former_coach_id = c.profile_id, former_coach_name = c.name, former_coach_country = c.country_code
+    FROM c WHERE e.coach_id = c.profile_id
+    RETURNING e.id
+)
+UPDATE coach_payouts p
+SET former_coach_id = c.profile_id, former_coach_name = c.name, former_coach_country = c.country_code
+FROM c WHERE p.coach_id = c.profile_id
+`
+
+// 退会するコーチの報酬・送金（支払い済みを含む）に、元のコーチの ID と表示名・登録国のスナップショットを写す（本体 #2406）。
+// コーチ行と profiles が消えると coach_id が外れ（ON DELETE SET NULL）、誰の分か分からなくなるため、
+// DeleteCoachProfileForUser より前に実行する。送金先の詳細（口座等）は写さない。コーチでない人では何もしない。
+func (q *Queries) RememberWithdrawnCoachPayoutIdentity(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, rememberWithdrawnCoachPayoutIdentity, userID)
+	return err
+}
+
 const retireCoachProfileForWithdraw = `-- name: RetireCoachProfileForWithdraw :exec
 UPDATE coach_profiles
 SET status = CASE status

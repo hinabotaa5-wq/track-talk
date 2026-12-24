@@ -526,6 +526,12 @@ export type AdminWithdrawnUnpaid = {
   open_payout_yen: number;
   oldest: string | null;
 };
+// 退会済み未送金の人別の内訳（本体 #2406）。former_coach_id が null の行は帰属未特定で、精算の記録の対象にしない。
+export type AdminWithdrawnUnpaidCoach = AdminWithdrawnUnpaid & {
+  former_coach_id: string | null;
+  name: string | null;
+  country_code: string | null;
+};
 export type AdminCoachPayout = CoachPayout & {
   coach_id: string | null;
   name: string | null;

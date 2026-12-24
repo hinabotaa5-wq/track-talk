@@ -72,6 +72,22 @@ WHERE author_id = sqlc.arg('user_id');
 INSERT INTO deleted_accounts (id) VALUES (sqlc.arg('user_id'))
 ON CONFLICT (id) DO NOTHING;
 
+-- name: RememberWithdrawnCoachPayoutIdentity :exec
+-- 退会するコーチの報酬・送金（支払い済みを含む）に、元のコーチの ID と表示名・登録国のスナップショットを写す（本体 #2406）。
+-- コーチ行と profiles が消えると coach_id が外れ（ON DELETE SET NULL）、誰の分か分からなくなるため、
+-- DeleteCoachProfileForUser より前に実行する。送金先の詳細（口座等）は写さない。コーチでない人では何もしない。
+WITH c AS (
+    SELECT profile_id, NULLIF(name, '') AS name, country_code FROM coach_profiles WHERE profile_id = sqlc.arg('user_id')
+), earnings AS (
+    UPDATE coach_earnings e
+    SET former_coach_id = c.profile_id, former_coach_name = c.name, former_coach_country = c.country_code
+    FROM c WHERE e.coach_id = c.profile_id
+    RETURNING e.id
+)
+UPDATE coach_payouts p
+SET former_coach_id = c.profile_id, former_coach_name = c.name, former_coach_country = c.country_code
+FROM c WHERE p.coach_id = c.profile_id;
+
 -- name: DeleteProfileResidenceForUser :exec
 -- 退会で居住国・州の申告を消す（#2349）。申告は登録・購入時点の適格判定にだけ使い、
 -- 取引時点の値は order_records・commerce_us_checkouts・age_assessments の declared_* に写してあるので、

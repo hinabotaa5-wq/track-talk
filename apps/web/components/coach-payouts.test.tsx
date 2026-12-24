@@ -307,3 +307,50 @@ it("marks test coaches as excluded from payouts and can remove the flag (#1814)"
     vi.unstubAllGlobals();
   }
 });
+
+// 本体 #2406：退会済みコーチの未送金は人ごとの行で出し、行ごとに参照番号を付けて精算を記録する。
+// 帰属未特定の行は表示だけで、精算の操作を出さない。
+it("records a withdrawn coach payout per coach and leaves the unattributed bucket read-only", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  apiFetch.mockReset();
+  const rows = [
+    { former_coach_id: "coach-a", name: "退会コーチA", country_code: "JP", earnings: 2, unpaid_yen: 1900, settleable_yen: 1500, open_payout_yen: 600, oldest: "2026-11-01" },
+    { former_coach_id: "coach-b", name: "退会コーチB", country_code: "GB", earnings: 1, unpaid_yen: 2000, settleable_yen: 2000, open_payout_yen: 0, oldest: "2026-11-10" },
+    { former_coach_id: null, name: null, country_code: null, earnings: 1, unpaid_yen: 3000, settleable_yen: 3000, open_payout_yen: 900, oldest: "2026-10-01" },
+  ];
+  apiFetch.mockResolvedValue({ payments: true, coaches: [], payouts: [], withdrawn_unpaid_by_coach: rows });
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<ConfirmProvider><PayoutsAdmin token="admin" /></ConfirmProvider>));
+    const items = [...container.querySelectorAll('[data-testid="withdrawn-coach"]')];
+    expect(items).toHaveLength(3);
+    expect(items[0].textContent).toContain("退会コーチA");
+    expect(items[0].textContent).toContain("未送金 2件");
+    expect(items[1].textContent).toContain("退会コーチB");
+    expect(items[2].textContent).toContain("帰属未特定");
+    expect(items[2].querySelector('[data-testid="withdrawn-reference"]')).toBeNull();
+    expect(items[2].querySelector("button")).toBeNull();
+
+    const input = items[0].querySelector<HTMLInputElement>('[data-testid="withdrawn-reference"]')!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      setter.call(input, "bank-a-1");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    // B の入力欄は A の入力で埋まらない（人ごとの参照番号）。
+    expect(items[1].querySelector<HTMLInputElement>('[data-testid="withdrawn-reference"]')!.value).toBe("");
+    await act(async () => items[0].querySelector("button")!.click());
+    expect(document.body.textContent).toContain("退会コーチA さんに外部で送金済みの");
+    const confirm = [...document.querySelectorAll("button")].find((b) => b.textContent === "送金済みにする")!;
+    await act(async () => confirm.click());
+    const post = apiFetch.mock.calls.find(([path]) => path === "/v1/admin/coaching/payouts/withdrawn-manual");
+    expect(post).toBeTruthy();
+    expect(JSON.parse(post![1].body)).toEqual({ former_coach_id: "coach-a", expected_unpaid_yen: 2100, external_reference: "bank-a-1" });
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});

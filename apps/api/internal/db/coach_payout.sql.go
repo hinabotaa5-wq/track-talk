@@ -13,7 +13,7 @@ import (
 )
 
 const adminListCoachPayouts = `-- name: AdminListCoachPayouts :many
-SELECT cpo.id, cpo.coach_id, cpo.month, cpo.amount_yen, cpo.status, cpo.stripe_transfer_id, cpo.failure, cpo.created_at, cpo.paid_at, cpo.method, cpo.external_reference, COALESCE(cp.name, '')::text AS name
+SELECT cpo.id, cpo.coach_id, cpo.month, cpo.amount_yen, cpo.status, cpo.stripe_transfer_id, cpo.failure, cpo.created_at, cpo.paid_at, cpo.method, cpo.external_reference, cpo.former_coach_id, cpo.former_coach_name, cpo.former_coach_country, COALESCE(cp.name, '')::text AS name
 FROM coach_payouts cpo
 LEFT JOIN coach_profiles cp ON cp.profile_id = cpo.coach_id
 ORDER BY cpo.created_at DESC
@@ -21,18 +21,21 @@ LIMIT 100
 `
 
 type AdminListCoachPayoutsRow struct {
-	ID                uuid.UUID  `json:"id"`
-	CoachID           *uuid.UUID `json:"coach_id"`
-	Month             time.Time  `json:"month"`
-	AmountYen         int32      `json:"amount_yen"`
-	Status            string     `json:"status"`
-	StripeTransferID  *string    `json:"stripe_transfer_id"`
-	Failure           *string    `json:"failure"`
-	CreatedAt         time.Time  `json:"created_at"`
-	PaidAt            *time.Time `json:"paid_at"`
-	Method            string     `json:"method"`
-	ExternalReference *string    `json:"external_reference"`
-	Name              string     `json:"name"`
+	ID                 uuid.UUID  `json:"id"`
+	CoachID            *uuid.UUID `json:"coach_id"`
+	Month              time.Time  `json:"month"`
+	AmountYen          int32      `json:"amount_yen"`
+	Status             string     `json:"status"`
+	StripeTransferID   *string    `json:"stripe_transfer_id"`
+	Failure            *string    `json:"failure"`
+	CreatedAt          time.Time  `json:"created_at"`
+	PaidAt             *time.Time `json:"paid_at"`
+	Method             string     `json:"method"`
+	ExternalReference  *string    `json:"external_reference"`
+	FormerCoachID      *uuid.UUID `json:"former_coach_id"`
+	FormerCoachName    *string    `json:"former_coach_name"`
+	FormerCoachCountry *string    `json:"former_coach_country"`
+	Name               string     `json:"name"`
 }
 
 func (q *Queries) AdminListCoachPayouts(ctx context.Context) ([]AdminListCoachPayoutsRow, error) {
@@ -56,6 +59,9 @@ func (q *Queries) AdminListCoachPayouts(ctx context.Context) ([]AdminListCoachPa
 			&i.PaidAt,
 			&i.Method,
 			&i.ExternalReference,
+			&i.FormerCoachID,
+			&i.FormerCoachName,
+			&i.FormerCoachCountry,
 			&i.Name,
 		); err != nil {
 			return nil, err
@@ -139,6 +145,117 @@ func (q *Queries) AdminListPayoutCoaches(ctx context.Context) ([]AdminListPayout
 		return nil, err
 	}
 	return items, nil
+}
+
+const adminWithdrawnUnpaidByCoach = `-- name: AdminWithdrawnUnpaidByCoach :many
+SELECT
+  e.former_coach_id,
+  COALESCE(max(e.former_coach_name), '')::text AS name,
+  COALESCE(max(e.former_coach_country), '')::text AS country_code,
+  count(*) FILTER (WHERE e.payout_id IS NULL)::bigint AS earnings,
+  COALESCE(sum(e.net_yen) FILTER (WHERE e.payout_id IS NULL), 0)::bigint AS unpaid_yen,
+  COALESCE(sum(e.net_yen) FILTER (WHERE e.payout_id IS NULL AND NOT e.held), 0)::bigint AS settleable_yen,
+  COALESCE(sum(e.net_yen) FILTER (WHERE e.payout_id IS NOT NULL), 0)::bigint AS open_payout_yen,
+  COALESCE(min(e.confirmed_at), 'epoch'::timestamptz)::timestamptz AS oldest
+FROM (
+    SELECT e.payout_id, e.confirmed_at, e.former_coach_id, e.former_coach_name, e.former_coach_country,
+           e.amount_yen - COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0) AS net_yen,
+           EXISTS (SELECT 1 FROM chargeback_holds h WHERE h.earning_id=e.id)
+             OR EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id))) AS held
+    FROM coach_earnings e
+    LEFT JOIN coach_payouts po ON po.id = e.payout_id
+    WHERE e.coach_id IS NULL
+      AND (e.payout_id IS NULL OR po.status IN ('pending', 'failed'))
+      AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
+) e
+GROUP BY e.former_coach_id
+ORDER BY (e.former_coach_id IS NULL), min(e.confirmed_at), e.former_coach_id
+`
+
+type AdminWithdrawnUnpaidByCoachRow struct {
+	FormerCoachID *uuid.UUID `json:"former_coach_id"`
+	Name          string     `json:"name"`
+	CountryCode   string     `json:"country_code"`
+	Earnings      int64      `json:"earnings"`
+	UnpaidYen     int64      `json:"unpaid_yen"`
+	SettleableYen int64      `json:"settleable_yen"`
+	OpenPayoutYen int64      `json:"open_payout_yen"`
+	Oldest        time.Time  `json:"oldest"`
+}
+
+// 退会済み未送金を元のコーチ（former_coach_id）ごとに分けた一覧（管理画面用、本体 #2406）。
+// 列の意味は AdminWithdrawnUnpaidSummary と同じ。former_coach_id が NULL の行は帰属未特定
+// （000321 より前に coach_id が外れた分）で、人別の精算の対象にしない。表示名・登録国は退会時のスナップショット。
+func (q *Queries) AdminWithdrawnUnpaidByCoach(ctx context.Context) ([]AdminWithdrawnUnpaidByCoachRow, error) {
+	rows, err := q.db.Query(ctx, adminWithdrawnUnpaidByCoach)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AdminWithdrawnUnpaidByCoachRow
+	for rows.Next() {
+		var i AdminWithdrawnUnpaidByCoachRow
+		if err := rows.Scan(
+			&i.FormerCoachID,
+			&i.Name,
+			&i.CountryCode,
+			&i.Earnings,
+			&i.UnpaidYen,
+			&i.SettleableYen,
+			&i.OpenPayoutYen,
+			&i.Oldest,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const adminWithdrawnUnpaidForCoach = `-- name: AdminWithdrawnUnpaidForCoach :one
+SELECT
+  count(*) FILTER (WHERE e.payout_id IS NULL)::bigint AS earnings,
+  COALESCE(sum(e.net_yen) FILTER (WHERE e.payout_id IS NULL), 0)::bigint AS unpaid_yen,
+  COALESCE(sum(e.net_yen) FILTER (WHERE e.payout_id IS NULL AND NOT e.held), 0)::bigint AS settleable_yen,
+  COALESCE(sum(e.net_yen) FILTER (WHERE e.payout_id IS NOT NULL), 0)::bigint AS open_payout_yen,
+  COALESCE(min(e.confirmed_at), 'epoch'::timestamptz)::timestamptz AS oldest
+FROM (
+    SELECT e.payout_id, e.confirmed_at, e.former_coach_id, e.former_coach_name, e.former_coach_country,
+           e.amount_yen - COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0) AS net_yen,
+           EXISTS (SELECT 1 FROM chargeback_holds h WHERE h.earning_id=e.id)
+             OR EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id))) AS held
+    FROM coach_earnings e
+    LEFT JOIN coach_payouts po ON po.id = e.payout_id
+    WHERE e.coach_id IS NULL
+      AND (e.payout_id IS NULL OR po.status IN ('pending', 'failed'))
+      AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
+) e
+WHERE e.former_coach_id = $1::uuid
+`
+
+type AdminWithdrawnUnpaidForCoachRow struct {
+	Earnings      int64     `json:"earnings"`
+	UnpaidYen     int64     `json:"unpaid_yen"`
+	SettleableYen int64     `json:"settleable_yen"`
+	OpenPayoutYen int64     `json:"open_payout_yen"`
+	Oldest        time.Time `json:"oldest"`
+}
+
+// 退会済み未送金のうち、元のコーチ1人分（本体 #2406）。精算の記録で LockCoachPayouts のあとに読み、金額の照合に使う。
+func (q *Queries) AdminWithdrawnUnpaidForCoach(ctx context.Context, formerCoachID uuid.UUID) (AdminWithdrawnUnpaidForCoachRow, error) {
+	row := q.db.QueryRow(ctx, adminWithdrawnUnpaidForCoach, formerCoachID)
+	var i AdminWithdrawnUnpaidForCoachRow
+	err := row.Scan(
+		&i.Earnings,
+		&i.UnpaidYen,
+		&i.SettleableYen,
+		&i.OpenPayoutYen,
+		&i.Oldest,
+	)
+	return i, err
 }
 
 const adminWithdrawnUnpaidSummary = `-- name: AdminWithdrawnUnpaidSummary :one
@@ -263,7 +380,7 @@ func (q *Queries) GetCoachEarningsSummary(ctx context.Context, coachID *uuid.UUI
 }
 
 const getContractEarning = `-- name: GetContractEarning :one
-SELECT id, coach_id, source, review_request_id, contract_id, gross_yen, share_percent, amount_yen, payout_id, created_at, consultation_id, confirmed_at, platform_subsidy_yen FROM coach_earnings WHERE contract_id = $1
+SELECT id, coach_id, source, review_request_id, contract_id, gross_yen, share_percent, amount_yen, payout_id, created_at, consultation_id, confirmed_at, platform_subsidy_yen, former_coach_id, former_coach_name, former_coach_country FROM coach_earnings WHERE contract_id = $1
 `
 
 func (q *Queries) GetContractEarning(ctx context.Context, contractID *uuid.UUID) (CoachEarning, error) {
@@ -283,6 +400,9 @@ func (q *Queries) GetContractEarning(ctx context.Context, contractID *uuid.UUID)
 		&i.ConsultationID,
 		&i.ConfirmedAt,
 		&i.PlatformSubsidyYen,
+		&i.FormerCoachID,
+		&i.FormerCoachName,
+		&i.FormerCoachCountry,
 	)
 	return i, err
 }
@@ -321,7 +441,7 @@ FROM (
 WHERE x.gross * x.share / 100 > 0
 LIMIT 100
 ON CONFLICT DO NOTHING
-RETURNING id, coach_id, source, review_request_id, contract_id, gross_yen, share_percent, amount_yen, payout_id, created_at, consultation_id, confirmed_at, platform_subsidy_yen
+RETURNING id, coach_id, source, review_request_id, contract_id, gross_yen, share_percent, amount_yen, payout_id, created_at, consultation_id, confirmed_at, platform_subsidy_yen, former_coach_id, former_coach_name, former_coach_country
 `
 
 // 期間が終わった（途中で返金して閉じた）パーソナル指導の、手数料を引いたコーチの取り分を記録する。
@@ -349,6 +469,9 @@ func (q *Queries) InsertPersonalEarnings(ctx context.Context, feePercent int32) 
 			&i.ConsultationID,
 			&i.ConfirmedAt,
 			&i.PlatformSubsidyYen,
+			&i.FormerCoachID,
+			&i.FormerCoachName,
+			&i.FormerCoachCountry,
 		); err != nil {
 			return nil, err
 		}
@@ -371,7 +494,7 @@ WHERE pay.status IN ('captured', 'partially_refunded') AND r.returned_at IS NOT 
   AND NOT EXISTS (SELECT 1 FROM coach_earnings e WHERE e.review_request_id = r.id)
 LIMIT 100
 ON CONFLICT DO NOTHING
-RETURNING id, coach_id, source, review_request_id, contract_id, gross_yen, share_percent, amount_yen, payout_id, created_at, consultation_id, confirmed_at, platform_subsidy_yen
+RETURNING id, coach_id, source, review_request_id, contract_id, gross_yen, share_percent, amount_yen, payout_id, created_at, consultation_id, confirmed_at, platform_subsidy_yen, former_coach_id, former_coach_name, former_coach_country
 `
 
 // 返却して代金が確定した添削の、コーチの取り分を記録する。
@@ -400,6 +523,9 @@ func (q *Queries) InsertReviewEarnings(ctx context.Context, sharePercent int16) 
 			&i.ConsultationID,
 			&i.ConfirmedAt,
 			&i.PlatformSubsidyYen,
+			&i.FormerCoachID,
+			&i.FormerCoachName,
+			&i.FormerCoachCountry,
 		); err != nil {
 			return nil, err
 		}
@@ -412,7 +538,7 @@ func (q *Queries) InsertReviewEarnings(ctx context.Context, sharePercent int16) 
 }
 
 const listCoachPayouts = `-- name: ListCoachPayouts :many
-SELECT id, coach_id, month, amount_yen, status, stripe_transfer_id, failure, created_at, paid_at, method, external_reference FROM coach_payouts
+SELECT id, coach_id, month, amount_yen, status, stripe_transfer_id, failure, created_at, paid_at, method, external_reference, former_coach_id, former_coach_name, former_coach_country FROM coach_payouts
 WHERE coach_id = $1
 ORDER BY month DESC, created_at DESC, id
 LIMIT 24
@@ -439,6 +565,9 @@ func (q *Queries) ListCoachPayouts(ctx context.Context, coachID *uuid.UUID) ([]C
 			&i.PaidAt,
 			&i.Method,
 			&i.ExternalReference,
+			&i.FormerCoachID,
+			&i.FormerCoachName,
+			&i.FormerCoachCountry,
 		); err != nil {
 			return nil, err
 		}
@@ -536,7 +665,7 @@ func (q *Queries) ListPayableCoachEarnings(ctx context.Context, arg ListPayableC
 }
 
 const listRecentCoachEarnings = `-- name: ListRecentCoachEarnings :many
-SELECT id, coach_id, source, review_request_id, contract_id, gross_yen, share_percent, amount_yen, payout_id, created_at, consultation_id, confirmed_at, platform_subsidy_yen FROM coach_earnings
+SELECT id, coach_id, source, review_request_id, contract_id, gross_yen, share_percent, amount_yen, payout_id, created_at, consultation_id, confirmed_at, platform_subsidy_yen, former_coach_id, former_coach_name, former_coach_country FROM coach_earnings
 WHERE coach_id = $1
 ORDER BY confirmed_at DESC
 LIMIT 30
@@ -565,6 +694,9 @@ func (q *Queries) ListRecentCoachEarnings(ctx context.Context, coachID *uuid.UUI
 			&i.ConsultationID,
 			&i.ConfirmedAt,
 			&i.PlatformSubsidyYen,
+			&i.FormerCoachID,
+			&i.FormerCoachName,
+			&i.FormerCoachCountry,
 		); err != nil {
 			return nil, err
 		}
@@ -577,7 +709,7 @@ func (q *Queries) ListRecentCoachEarnings(ctx context.Context, coachID *uuid.UUI
 }
 
 const listUnpaidCoachPayouts = `-- name: ListUnpaidCoachPayouts :many
-SELECT p.id, p.coach_id, p.month, p.amount_yen, p.status, p.stripe_transfer_id, p.failure, p.created_at, p.paid_at, p.method, p.external_reference, cp.stripe_account_id::text AS stripe_account_id
+SELECT p.id, p.coach_id, p.month, p.amount_yen, p.status, p.stripe_transfer_id, p.failure, p.created_at, p.paid_at, p.method, p.external_reference, p.former_coach_id, p.former_coach_name, p.former_coach_country, cp.stripe_account_id::text AS stripe_account_id
 FROM coach_payouts p
 JOIN coach_profiles cp ON cp.profile_id = p.coach_id
 WHERE p.status IN ('pending', 'failed') AND p.method = 'stripe' AND cp.payouts_enabled AND cp.stripe_account_id IS NOT NULL
@@ -587,18 +719,21 @@ LIMIT 100
 `
 
 type ListUnpaidCoachPayoutsRow struct {
-	ID                uuid.UUID  `json:"id"`
-	CoachID           *uuid.UUID `json:"coach_id"`
-	Month             time.Time  `json:"month"`
-	AmountYen         int32      `json:"amount_yen"`
-	Status            string     `json:"status"`
-	StripeTransferID  *string    `json:"stripe_transfer_id"`
-	Failure           *string    `json:"failure"`
-	CreatedAt         time.Time  `json:"created_at"`
-	PaidAt            *time.Time `json:"paid_at"`
-	Method            string     `json:"method"`
-	ExternalReference *string    `json:"external_reference"`
-	StripeAccountID   string     `json:"stripe_account_id"`
+	ID                 uuid.UUID  `json:"id"`
+	CoachID            *uuid.UUID `json:"coach_id"`
+	Month              time.Time  `json:"month"`
+	AmountYen          int32      `json:"amount_yen"`
+	Status             string     `json:"status"`
+	StripeTransferID   *string    `json:"stripe_transfer_id"`
+	Failure            *string    `json:"failure"`
+	CreatedAt          time.Time  `json:"created_at"`
+	PaidAt             *time.Time `json:"paid_at"`
+	Method             string     `json:"method"`
+	ExternalReference  *string    `json:"external_reference"`
+	FormerCoachID      *uuid.UUID `json:"former_coach_id"`
+	FormerCoachName    *string    `json:"former_coach_name"`
+	FormerCoachCountry *string    `json:"former_coach_country"`
+	StripeAccountID    string     `json:"stripe_account_id"`
 }
 
 // まだ送金していない（前に失敗した）送金と、送り先のアカウント。運営が止めているコーチの分は、戻すまで送らない。
@@ -623,6 +758,9 @@ func (q *Queries) ListUnpaidCoachPayouts(ctx context.Context) ([]ListUnpaidCoach
 			&i.PaidAt,
 			&i.Method,
 			&i.ExternalReference,
+			&i.FormerCoachID,
+			&i.FormerCoachName,
+			&i.FormerCoachCountry,
 			&i.StripeAccountID,
 		); err != nil {
 			return nil, err
@@ -656,6 +794,21 @@ func (q *Queries) LockCoachPayouts(ctx context.Context) error {
 	return err
 }
 
+const manualPayoutReferenceUsed = `-- name: ManualPayoutReferenceUsed :one
+SELECT EXISTS (
+    SELECT 1 FROM coach_payouts WHERE method = 'manual' AND external_reference = $1::text
+)::boolean
+`
+
+// 手動送金の参照番号が既に使われているか（本体 #2406）。同じ番号を別の人・別の記録に使い回すと、
+// 1件の送金で複数の精算を記録できてしまうため、記録の前に LockCoachPayouts の下で確かめる。
+func (q *Queries) ManualPayoutReferenceUsed(ctx context.Context, externalReference string) (bool, error) {
+	row := q.db.QueryRow(ctx, manualPayoutReferenceUsed, externalReference)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const markCoachPayoutFailed = `-- name: MarkCoachPayoutFailed :exec
 UPDATE coach_payouts
 SET status = 'failed', failure = $1
@@ -676,7 +829,7 @@ const markCoachPayoutPaid = `-- name: MarkCoachPayoutPaid :one
 UPDATE coach_payouts
 SET status = 'paid', stripe_transfer_id = $1, failure = NULL, paid_at = now()
 WHERE id = $2 AND status <> 'paid'
-RETURNING id, coach_id, month, amount_yen, status, stripe_transfer_id, failure, created_at, paid_at, method, external_reference
+RETURNING id, coach_id, month, amount_yen, status, stripe_transfer_id, failure, created_at, paid_at, method, external_reference, former_coach_id, former_coach_name, former_coach_country
 `
 
 type MarkCoachPayoutPaidParams struct {
@@ -699,6 +852,9 @@ func (q *Queries) MarkCoachPayoutPaid(ctx context.Context, arg MarkCoachPayoutPa
 		&i.PaidAt,
 		&i.Method,
 		&i.ExternalReference,
+		&i.FormerCoachID,
+		&i.FormerCoachName,
+		&i.FormerCoachCountry,
 	)
 	return i, err
 }
@@ -708,11 +864,17 @@ UPDATE coach_payouts
 SET status = 'paid', method = 'manual', failure = NULL, paid_at = now(),
     external_reference = $1
 WHERE coach_id IS NULL AND status IN ('pending', 'failed')
+  AND former_coach_id = $2::uuid
 `
 
-// 退会で再送経路が無くなった送金待ち・失敗の送金を、外部送金の記録で精算済みにする。
-func (q *Queries) MarkWithdrawnOpenPayoutsPaid(ctx context.Context, externalReference *string) (int64, error) {
-	result, err := q.db.Exec(ctx, markWithdrawnOpenPayoutsPaid, externalReference)
+type MarkWithdrawnOpenPayoutsPaidParams struct {
+	ExternalReference *string   `json:"external_reference"`
+	FormerCoachID     uuid.UUID `json:"former_coach_id"`
+}
+
+// 退会で再送経路が無くなった送金待ち・失敗の送金のうち、元のコーチ1人分を、外部送金の記録で精算済みにする（本体 #2406）。
+func (q *Queries) MarkWithdrawnOpenPayoutsPaid(ctx context.Context, arg MarkWithdrawnOpenPayoutsPaidParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markWithdrawnOpenPayoutsPaid, arg.ExternalReference, arg.FormerCoachID)
 	if err != nil {
 		return 0, err
 	}
@@ -723,7 +885,9 @@ const overdueCoachEarnings = `-- name: OverdueCoachEarnings :many
 SELECT COALESCE(cp.country_code = 'JP', false)::boolean AS domestic,
        (e.coach_id IS NULL)::boolean AS withdrawn,
        count(*)::bigint AS earnings,
-       count(DISTINCT e.coach_id)::bigint AS coaches,
+       count(DISTINCT COALESCE(e.coach_id, e.former_coach_id))::bigint AS coaches,
+       -- 退会済みのうち元のコーチが分からない（000321 より前に coach_id が外れた）報酬の件数。人数（coaches）には入らない（本体 #2406）。
+       count(*) FILTER (WHERE e.coach_id IS NULL AND e.former_coach_id IS NULL)::bigint AS unattributed_earnings,
        COALESCE(sum(e.amount_yen), 0)::bigint AS amount_yen,
        min(e.confirmed_at)::timestamptz AS oldest
 FROM coach_earnings e
@@ -743,12 +907,13 @@ ORDER BY 2, 1 DESC
 `
 
 type OverdueCoachEarningsRow struct {
-	Domestic  bool      `json:"domestic"`
-	Withdrawn bool      `json:"withdrawn"`
-	Earnings  int64     `json:"earnings"`
-	Coaches   int64     `json:"coaches"`
-	AmountYen int64     `json:"amount_yen"`
-	Oldest    time.Time `json:"oldest"`
+	Domestic             bool      `json:"domestic"`
+	Withdrawn            bool      `json:"withdrawn"`
+	Earnings             int64     `json:"earnings"`
+	Coaches              int64     `json:"coaches"`
+	UnattributedEarnings int64     `json:"unattributed_earnings"`
+	AmountYen            int64     `json:"amount_yen"`
+	Oldest               time.Time `json:"oldest"`
 }
 
 // 支払期日を過ぎた未送金の報酬（穴調査 4-6）。国内は確定月の翌々月15日（繰り越し1回まで＋翌々月15日に全額、本体 #1501）、
@@ -771,6 +936,7 @@ func (q *Queries) OverdueCoachEarnings(ctx context.Context, now time.Time) ([]Ov
 			&i.Withdrawn,
 			&i.Earnings,
 			&i.Coaches,
+			&i.UnattributedEarnings,
 			&i.AmountYen,
 			&i.Oldest,
 		); err != nil {
@@ -831,18 +997,22 @@ func (q *Queries) RecordWiseCoachPayout(ctx context.Context, arg RecordWiseCoach
 
 const recordWithdrawnManualPayout = `-- name: RecordWithdrawnManualPayout :one
 WITH eligible AS (
-    SELECT e.id, e.amount_yen - COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0) AS net_yen
+    SELECT e.id, e.former_coach_name, e.former_coach_country,
+           e.amount_yen - COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0) AS net_yen
     FROM coach_earnings e
     WHERE e.coach_id IS NULL AND e.payout_id IS NULL
+      AND e.former_coach_id = $1::uuid
       AND NOT EXISTS (SELECT 1 FROM chargeback_holds h WHERE h.earning_id=e.id)
       AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id)))
       AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
 ), recorded AS (
-    INSERT INTO coach_payouts (id, coach_id, month, amount_yen, method, status, paid_at, external_reference)
-    SELECT $1, NULL, date_trunc('month', now() AT TIME ZONE 'Asia/Tokyo')::date,
-           sum(net_yen)::int, 'manual', 'paid', now(), $2
+    INSERT INTO coach_payouts (id, coach_id, former_coach_id, former_coach_name, former_coach_country,
+                               month, amount_yen, method, status, paid_at, external_reference)
+    SELECT $2, NULL, $1::uuid, max(former_coach_name), max(former_coach_country),
+           date_trunc('month', now() AT TIME ZONE 'Asia/Tokyo')::date,
+           sum(net_yen)::int, 'manual', 'paid', now(), $3
     FROM eligible
-    HAVING sum(net_yen) = $3::int AND sum(net_yen) > 0
+    HAVING sum(net_yen) = $4::int AND sum(net_yen) > 0
     RETURNING id
 ), attached AS (
     UPDATE coach_earnings e SET payout_id = r.id
@@ -853,16 +1023,23 @@ SELECT id FROM recorded
 `
 
 type RecordWithdrawnManualPayoutParams struct {
+	FormerCoachID     uuid.UUID `json:"former_coach_id"`
 	ID                uuid.UUID `json:"id"`
 	ExternalReference *string   `json:"external_reference"`
 	ExpectedUnpaidYen int32     `json:"expected_unpaid_yen"`
 }
 
-// 退会済みコーチへの外部送金（銀行振込・Wise等）を運営が記録する。
-// LockCoachPayouts を取得してから実行する。精算対象（保留中でない未紐づけ報酬）の
-// 純額合計が expected と一致するときだけ送金行を作り、同じ文で紐づける。
+// 退会済みコーチ1人分への外部送金（銀行振込・Wise等）を運営が記録する（本体 #2406 で人別に）。
+// LockCoachPayouts を取得してから実行する。その人（former_coach_id）の精算対象（保留中でない未紐づけ報酬）の
+// 純額合計が expected と一致するときだけ送金行を作り、同じ文で紐づける。帰属未特定（former_coach_id が NULL）の
+// 報酬と、ほかの退会者の報酬は触らない。送金行にも元のコーチのキーとスナップショットを残す。
 func (q *Queries) RecordWithdrawnManualPayout(ctx context.Context, arg RecordWithdrawnManualPayoutParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, recordWithdrawnManualPayout, arg.ID, arg.ExternalReference, arg.ExpectedUnpaidYen)
+	row := q.db.QueryRow(ctx, recordWithdrawnManualPayout,
+		arg.FormerCoachID,
+		arg.ID,
+		arg.ExternalReference,
+		arg.ExpectedUnpaidYen,
+	)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -1113,7 +1290,7 @@ SET amount_yen = coach_payouts.amount_yen + EXCLUDED.amount_yen,
     status = 'pending',
     failure = NULL
 WHERE coach_payouts.status <> 'paid'
-RETURNING id, coach_id, month, amount_yen, status, stripe_transfer_id, failure, created_at, paid_at, method, external_reference
+RETURNING id, coach_id, month, amount_yen, status, stripe_transfer_id, failure, created_at, paid_at, method, external_reference, former_coach_id, former_coach_name, former_coach_country
 `
 
 type UpsertCoachPayoutParams struct {
@@ -1138,6 +1315,9 @@ func (q *Queries) UpsertCoachPayout(ctx context.Context, arg UpsertCoachPayoutPa
 		&i.PaidAt,
 		&i.Method,
 		&i.ExternalReference,
+		&i.FormerCoachID,
+		&i.FormerCoachName,
+		&i.FormerCoachCountry,
 	)
 	return i, err
 }
