@@ -76,15 +76,13 @@ afterEach(async () => {
   container.remove();
 });
 
-it("初期表示では通報と提供中の問い合わせ2種類だけを読む（#1812、#2441）", async () => {
+it("初期表示では通報を読み、未選択の問い合わせは取得しない", async () => {
   await act(async () => {
     root.render(<Page />);
   });
   await act(async () => {});
   expect(calledPaths()).toContainEqual(expect.stringContaining("/v1/admin/reports"));
-  // 商品リクエストは受付入口がなく、管理画面でも一覧を取得しない。
-  const inquiries = calledPaths().filter((p) => p.includes("/v1/admin/inquiries"));
-  expect(inquiries.map((path) => new URL(path, location.origin).searchParams.get("source")).sort()).toEqual(["contact", "feedback"]);
+  expect(calledPaths().filter((p) => p.includes("/v1/admin/inquiries"))).toHaveLength(0);
 });
 
 it("読み込み中も管理者判定後も提供中の8項目だけを並べ、各タブに切り替えられる（#2441）", async () => {
@@ -151,21 +149,28 @@ it("コーチタブでは評価の平均・件数・停止表示と「順番に�
   expect(container.textContent).not.toContain("依頼が回っていません");
 });
 
-it("なんでも書いてねは初期表示で読まれ、タブを開くと一覧が出る（本体 #1812）", async () => {
-  await act(async () => {
-    root.render(<Page />);
+it("なんでも書いてねはタブを開いて本文を取得するまで未読のまま", async () => {
+  let resolveList!: (value: unknown) => void;
+  const pending = new Promise((resolve) => { resolveList = resolve; });
+  let unread = 1;
+  mocks.api.mockImplementation(async (path: string) => {
+    if (path === "/v1/admin/counts") return { feedback_unseen: unread };
+    if (path.includes("source=feedback")) return pending;
+    return emptyList("reports");
   });
-  await act(async () => {});
-  const before = calledPaths().filter((p) => p.includes("source=feedback")).length;
-  expect(before).toBe(1);
-  const feedbackTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) =>
-    b.textContent?.includes("なんでも書いてね"),
-  )!;
+  await act(async () => root.render(<Page />));
+  await act(async () => tabButton("なんでも書いてね").click());
+  expect(calledPaths().filter((p) => p.includes("source=feedback"))).toHaveLength(1);
+  expect(tabBadge("なんでも書いてね")?.textContent).toBe("1");
   await act(async () => {
-    feedbackTab.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    unread = 0;
+    resolveList({
+      inquiries: [{ id: "1", category: "other", user_id: "user-1", subject: "件名", body: "感想の本文", created_at: "2026-12-01T00:00:00Z" }],
+      meta: { page: 1, per_page: 20, total: 1 },
+    });
   });
-  await act(async () => {});
-  expect(calledPaths().filter((p) => p.includes("source=feedback"))).not.toEqual([]);
+  expect(container.textContent).toContain("感想の本文");
+  expect(tabBadge("なんでも書いてね")).toBeNull();
 });
 
 // 本体 #932 B5: コーチタブの各行に今の国（コードと国旗）を出し、運営が国を設定できる。
@@ -1089,8 +1094,8 @@ function mockCounts(counts: unknown, reports: Record<string, unknown>[] = []) {
   });
 }
 
-it("初期表示で未対応数を1回読み、未対応のある表示対象のタブだけに赤バッジを出す（全件数の (n) は出さない）", async () => {
-  mockCounts({ reports_open: 2, feedback_unresponded: 12, contact_unresponded: 3, requests_unresponded: 1 });
+it("初期表示で件数を1回読み、未対応・未読のある表示対象のタブだけに赤バッジを出す（全件数の (n) は出さない）", async () => {
+  mockCounts({ reports_open: 2, feedback_unseen: 12, contact_unseen: 3, requests_unresponded: 1 });
   await act(async () => {
     root.render(<ConfirmProvider><Page /></ConfirmProvider>);
   });
@@ -1102,8 +1107,8 @@ it("初期表示で未対応数を1回読み、未対応のある表示対象の
   // API が商品リクエストの未返信数を返しても、タブもバッジも出さない（#2441）。
   expect(container.querySelector('[role="tablist"]')?.textContent).not.toContain("商品リクエスト");
   expect(tabButton("通報").getAttribute("aria-label")).toBe("通報（未対応）（未対応2件）");
-  expect(tabButton("なんでも書いてね").getAttribute("aria-label")).toBe("なんでも書いてね（未対応12件）");
-  expect(tabButton("お問い合わせ").getAttribute("aria-label")).toBe("お問い合わせ（未対応3件）");
+  expect(tabButton("なんでも書いてね").getAttribute("aria-label")).toBe("なんでも書いてね（未読12件）");
+  expect(tabButton("お問い合わせ").getAttribute("aria-label")).toBe("お問い合わせ（未読3件）");
   // 一覧の全件数（meta.total）や open_total は表示しない。
   const tablist = container.querySelector('[role="tablist"]')!;
   expect(tablist.textContent).not.toMatch(/\(\d+\)/);
@@ -1113,9 +1118,42 @@ it("初期表示で未対応数を1回読み、未対応のある表示対象の
   expect(tablist.querySelectorAll('[data-testid="count-badge"]')).toHaveLength(3);
 });
 
+it("問い合わせの一覧取得に成功したタブだけ未読バッジが消える", async () => {
+  const counts = { reports_open: 2, coach_applications_pending: 3, feedback_unseen: 1, contact_unseen: 1 };
+  mocks.api.mockImplementation(async (path: string) => {
+    if (path === "/v1/admin/counts") return { ...counts };
+    if (path.includes("source=feedback")) counts.feedback_unseen = 0;
+    if (path.includes("source=contact")) counts.contact_unseen = 0;
+    return emptyList(path.includes("reports") ? "reports" : "inquiries");
+  });
+  await act(async () => root.render(<Page />));
+  for (const label of ["なんでも書いてね", "お問い合わせ"]) {
+    expect(tabBadge(label)?.textContent).toBe("1");
+    await act(async () => tabButton(label).click());
+    expect(container.textContent).toContain("まだありません");
+    expect(tabBadge(label)).toBeNull();
+    expect(tabBadge("通報")?.textContent).toBe("2");
+    expect(tabBadge("コーチ")?.textContent).toBe("3");
+  }
+  expect(calledPaths().filter((p) => p === "/v1/admin/counts")).toHaveLength(3);
+});
+
+it("一覧の取得失敗時は未読バッジを残す", async () => {
+  mocks.api.mockImplementation(async (path: string) => {
+    if (path === "/v1/admin/counts") return { contact_unseen: 1 };
+    if (path.includes("source=contact")) throw new Error("failed");
+    return emptyList("reports");
+  });
+  await act(async () => root.render(<Page />));
+  await act(async () => tabButton("お問い合わせ").click());
+  expect(container.textContent).toContain("取得に失敗しました");
+  expect(tabBadge("お問い合わせ")?.textContent).toBe("1");
+  expect(calledPaths().filter((p) => p === "/v1/admin/counts")).toHaveLength(1);
+});
+
 it("通報の対応を終えると未対応数を読み直し、0件になったバッジは消える", async () => {
   let open = 1;
-  mockCounts(() => Promise.resolve({ reports_open: open, feedback_unresponded: 0, contact_unresponded: 0, requests_unresponded: 0 }), [
+  mockCounts(() => Promise.resolve({ reports_open: open, feedback_unseen: 0, contact_unseen: 0, requests_unresponded: 0 }), [
     reportRow({ id: "r-post", target_type: "post" }),
   ]);
   await act(async () => {
@@ -1149,7 +1187,7 @@ it("未対応数の取得に失敗しても、バッジなしで管理画面を�
 // ---- 本体 #2385：コーチタブの要対応（審査待ちの応募＋承認待ちの価格申請）の赤バッジ ----
 
 it("コーチタブに審査待ち応募と承認待ち価格申請の合計を赤バッジで出し、0件なら出さない", async () => {
-  mockCounts({ reports_open: 0, feedback_unresponded: 0, contact_unresponded: 0, requests_unresponded: 0, coach_applications_pending: 2, coach_prices_pending: 3 });
+  mockCounts({ reports_open: 0, feedback_unseen: 0, contact_unseen: 0, requests_unresponded: 0, coach_applications_pending: 2, coach_prices_pending: 3 });
   await act(async () => {
     root.render(<ConfirmProvider><Page /></ConfirmProvider>);
   });
@@ -1160,7 +1198,7 @@ it("コーチタブに審査待ち応募と承認待ち価格申請の合計を�
 });
 
 it("コーチタブの赤バッジは要対応0件・キーなし・不正値では出さない", async () => {
-  mockCounts({ reports_open: 0, feedback_unresponded: 0, contact_unresponded: 0, requests_unresponded: 0, coach_applications_pending: 0, coach_prices_pending: "x" });
+  mockCounts({ reports_open: 0, feedback_unseen: 0, contact_unseen: 0, requests_unresponded: 0, coach_applications_pending: 0, coach_prices_pending: "x" });
   await act(async () => {
     root.render(<ConfirmProvider><Page /></ConfirmProvider>);
   });
@@ -1182,7 +1220,7 @@ it("コーチの応募を承認すると要対応数を読み直し、0件にな
   };
   mocks.api.mockImplementation((path: string, init?: { method?: string }) => {
     if (path === "/v1/admin/counts") {
-      return Promise.resolve({ reports_open: 0, feedback_unresponded: 0, contact_unresponded: 0, requests_unresponded: 0, coach_applications_pending: pending, coach_prices_pending: 0 });
+      return Promise.resolve({ reports_open: 0, feedback_unseen: 0, contact_unseen: 0, requests_unresponded: 0, coach_applications_pending: pending, coach_prices_pending: 0 });
     }
     if (path === "/v1/admin/coach-applications/coach-p/approve" && init?.method === "POST") {
       pending = 0;

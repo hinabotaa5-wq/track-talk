@@ -1663,6 +1663,7 @@ type Inquiry struct {
 	RespondedAt  *time.Time `json:"responded_at"`
 	ResponseBody *string    `json:"response_body"`
 	ResponderID  *uuid.UUID `json:"responder_id"`
+	AdminSeenAt  *time.Time `json:"admin_seen_at"`
 }
 
 type LaunchGateCheck struct {

@@ -30,3 +30,7 @@ UPDATE inquiries
 SET responded_at = now(), response_body = $2, responder_id = $3
 WHERE id = $1
 RETURNING id, responded_at, response_body, responder_id;
+
+-- name: MarkAdminInquiriesSeen :exec
+UPDATE inquiries SET admin_seen_at = now()
+WHERE source = $1 AND admin_seen_at IS NULL AND responded_at IS NULL;

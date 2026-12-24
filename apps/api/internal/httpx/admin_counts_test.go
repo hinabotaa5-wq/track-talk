@@ -12,8 +12,8 @@ import (
 
 type adminCountsView struct {
 	ReportsOpen         int64 `json:"reports_open"`
-	FeedbackUnresponded int64 `json:"feedback_unresponded"`
-	ContactUnresponded  int64 `json:"contact_unresponded"`
+	FeedbackUnseen      int64 `json:"feedback_unseen"`
+	ContactUnseen       int64 `json:"contact_unseen"`
 	RequestsUnresponded int64 `json:"requests_unresponded"`
 	// コーチタブの要対応（本体 #2385）。
 	CoachApplicationsPending int64 `json:"coach_applications_pending"`
@@ -80,7 +80,7 @@ func TestAdminCounts(t *testing.T) {
 	for _, s := range []string{"reviewed", "actioned", "dismissed"} {
 		seedAdminCountReport(t, s)
 	}
-	// 問い合わせ系は source 別に未返信だけ。
+	// 問い合わせ系は source 別に未読だけ。
 	seedAdminCountInquiry(t, "feedback", false)
 	seedAdminCountInquiry(t, "feedback", false)
 	seedAdminCountInquiry(t, "feedback", false)
@@ -89,7 +89,7 @@ func TestAdminCounts(t *testing.T) {
 	seedAdminCountInquiry(t, "contact", true)
 	seedAdminCountInquiry(t, "product_request", true)
 
-	want := adminCountsView{ReportsOpen: 2, FeedbackUnresponded: 3, ContactUnresponded: 1, RequestsUnresponded: 0}
+	want := adminCountsView{ReportsOpen: 2, FeedbackUnseen: 3, ContactUnseen: 1, RequestsUnresponded: 0}
 	if got := getAdminCounts(t, h, admin); got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
@@ -101,7 +101,7 @@ func TestAdminCounts(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/inquiries/"+contact.String()+"/response", admin, map[string]string{"response": "返信しました"}); rec.Code != http.StatusOK {
 		t.Fatalf("respond %d %s", rec.Code, rec.Body.String())
 	}
-	want = adminCountsView{ReportsOpen: 1, FeedbackUnresponded: 3, ContactUnresponded: 0, RequestsUnresponded: 0}
+	want = adminCountsView{ReportsOpen: 1, FeedbackUnseen: 3, ContactUnseen: 0, RequestsUnresponded: 0}
 	if got := getAdminCounts(t, h, admin); got != want {
 		t.Fatalf("after actions got %+v, want %+v", got, want)
 	}
@@ -163,4 +163,71 @@ func TestAdminCountsCoachPending(t *testing.T) {
 		t.Fatalf("reject %d %s", rec.Code, rec.Body.String())
 	}
 	expect("after rejection", 0, 0)
+}
+
+func TestAdminInquirySeen(t *testing.T) {
+	h := setup(t)
+	admin := adminToken(t, h)
+	seedAdminCountReport(t, "open")
+	seedAdminCountInquiry(t, "contact", false)
+	request := seedAdminCountInquiry(t, "product_request", false)
+	first := seedAdminCountInquiry(t, "feedback", false)
+	seedAdminCountInquiry(t, "feedback", false)
+	seen := seedAdminCountInquiry(t, "feedback", false)
+	actionSeed(t, "UPDATE inquiries SET admin_seen_at = now() WHERE id = $1", seen)
+	const path = "/v1/admin/inquiries?source=feedback&per_page=1"
+	if rec := doJSON(t, h, http.MethodGet, path, "", nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous %d", rec.Code)
+	}
+	user := token(t, uuid.New())
+	doJSON(t, h, http.MethodGet, "/v1/me", user, nil)
+	if rec := doJSON(t, h, http.MethodGet, path, user, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin %d", rec.Code)
+	}
+	want := adminCountsView{ReportsOpen: 1, FeedbackUnseen: 2, ContactUnseen: 1, RequestsUnresponded: 1}
+	check := func() {
+		t.Helper()
+		if got := getAdminCounts(t, h, admin); got != want {
+			t.Fatalf("got %+v, want %+v", got, want)
+		}
+	}
+	check()
+	list := func() {
+		t.Helper()
+		rec := doJSON(t, h, http.MethodGet, path, admin, nil)
+		var out struct {
+			Inquiries []json.RawMessage
+			Meta      struct{ Total int }
+		}
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &out) != nil || len(out.Inquiries) != 1 || out.Meta.Total != 3 {
+			t.Fatalf("list %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	// 更新だけを失敗させても一覧と全件数は返る。
+	func() {
+		actionSeed(t, "ALTER TABLE inquiries ADD CONSTRAINT test_block_seen CHECK (admin_seen_at IS NULL) NOT VALID")
+		defer actionSeed(t, "ALTER TABLE inquiries DROP CONSTRAINT test_block_seen")
+		list()
+		check()
+	}()
+	list()
+	want.FeedbackUnseen = 0
+	check()
+	if scalar(t, "SELECT count(*) FROM inquiries WHERE id = $1 AND admin_seen_at IS NOT NULL AND responded_at IS NULL", first) != 1 {
+		t.Fatal("既読化で返信記録が変わったか、既読時刻がない")
+	}
+	seedAdminCountInquiry(t, "feedback", false)
+	want.FeedbackUnseen = 1
+	check()
+	for _, source := range []string{"contact", "product_request"} {
+		rec := doJSON(t, h, http.MethodGet, "/v1/admin/inquiries?source="+source, admin, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s list %d", source, rec.Code)
+		}
+	}
+	want.ContactUnseen = 0
+	check()
+	if scalar(t, "SELECT count(*) FROM inquiries WHERE id = $1 AND admin_seen_at IS NULL", request) != 1 {
+		t.Fatal("商品リクエストは既読化の対象外")
+	}
 }

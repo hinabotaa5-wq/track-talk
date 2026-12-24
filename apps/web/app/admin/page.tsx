@@ -66,13 +66,16 @@ const perPage = 20;
 
 type Tab = "reports" | "feedback" | "contact" | "coaches" | "personal" | "payouts" | "stats" | "announce";
 
-function useAdminList<T>(path: string, key: "reports" | "inquiries", enabled: boolean, token: string | null) {
+function useAdminList<T>(path: string, key: "reports" | "inquiries", enabled: boolean, token: string | null, onLoaded?: () => void) {
   // ページごとに持つ。トークンの更新で同じページを読み直しても、行が二重に足されない。
   const [pages, setPages] = useState<Record<number, T[]>>({});
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [error, setError] = useState("");
   const [loadedPage, setLoadedPage] = useState(0);
+
+  // 再度開いたときは新着が載る先頭ページを取得する。
+  if (!enabled && page > 1) setPage(1);
 
   useEffect(() => {
     if (!enabled || !token) return;
@@ -85,6 +88,7 @@ function useAdminList<T>(path: string, key: "reports" | "inquiries", enabled: bo
         setTotal(d.meta.total);
         setError("");
         setLoadedPage(page);
+        onLoaded?.();
       })
       .catch(() => {
         if (cancelled) return;
@@ -94,7 +98,7 @@ function useAdminList<T>(path: string, key: "reports" | "inquiries", enabled: bo
     return () => {
       cancelled = true;
     };
-  }, [path, key, enabled, token, page]);
+  }, [path, key, enabled, token, page, onLoaded]);
 
   const loading = enabled && loadedPage < page;
   const items = Object.keys(pages)
@@ -104,9 +108,9 @@ function useAdminList<T>(path: string, key: "reports" | "inquiries", enabled: bo
   return { items, total, error, loading, more: items.length < total, loadMore: () => setPage((p) => p + 1) };
 }
 
-// タブの赤バッジに出す未対応数（本体 #2384）。GET /v1/admin/counts を管理者確定後に1回読む。
-// 一覧の meta.total（全件数）とは別物で、通報は status=open、問い合わせ系は未返信（responded_at が空）の件数。
-// 取得に失敗したらバッジを出さないだけで、画面は止めない。reload は対応操作のあとの読み直し用。
+// タブの赤バッジの件数。管理者確定後と、問い合わせの一覧取得・対応操作の成功後に読む。
+// 一覧の meta.total（全件数）とは別物で、通報は status=open、問い合わせ系は未読（応答済みを除く）の件数。
+// 取得に失敗したらバッジを出さないだけで、画面は止めない。
 // coaches はコーチタブの要対応（本体 #2385）：審査待ちのコーチ応募数＋承認待ちの価格申請数（応募時の希望価格は含まない）。
 type AdminCounts = { reports: number; feedback: number; contact: number; coaches: number };
 const noAdminCounts: AdminCounts = { reports: 0, feedback: 0, contact: 0, coaches: 0 };
@@ -126,8 +130,8 @@ function useAdminCounts(enabled: boolean, token: string | null) {
         if (cancelled) return;
         setCounts({
           reports: badgeCount(d?.reports_open),
-          feedback: badgeCount(d?.feedback_unresponded),
-          contact: badgeCount(d?.contact_unresponded),
+          feedback: badgeCount(d?.feedback_unseen),
+          contact: badgeCount(d?.contact_unseen),
           coaches: badgeCount(d?.coach_applications_pending) + badgeCount(d?.coach_prices_pending),
         });
       })
@@ -931,12 +935,11 @@ export default function AdminPage() {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("reports");
   const isAdmin = Boolean(profile?.is_admin);
-  // 3つの一覧は管理者確定後に読む（本体 #1812）。タブの件数は一覧の総数ではなく、
-  // 未対応数の赤バッジで出す（本体 #2384、useAdminCounts）。
-  const reports = useAdminList<AdminReport>("/v1/admin/reports", "reports", isAdmin, token);
-  const feedback = useAdminList<AdminInquiry>("/v1/admin/inquiries?source=feedback", "inquiries", isAdmin, token);
-  const contact = useAdminList<AdminInquiry>("/v1/admin/inquiries?source=contact", "inquiries", isAdmin, token);
   const { counts: unhandled, reload: reloadCounts } = useAdminCounts(isAdmin, token);
+  const reports = useAdminList<AdminReport>("/v1/admin/reports", "reports", isAdmin, token);
+  // 一覧取得でその source 全体が既読になるため、選択中のタブだけ読む。
+  const feedback = useAdminList<AdminInquiry>("/v1/admin/inquiries?source=feedback", "inquiries", isAdmin && tab === "feedback", token, reloadCounts);
+  const contact = useAdminList<AdminInquiry>("/v1/admin/inquiries?source=contact", "inquiries", isAdmin && tab === "contact", token, reloadCounts);
 
   // マイページと同じく、プロフィールが未取得のまま止まっていれば取り直す(#504)。
   const userId = session?.user?.id;
@@ -971,7 +974,7 @@ export default function AdminPage() {
   const lists = { reports, feedback, contact };
   const custom = tab === "coaches" || tab === "personal" || tab === "payouts" || tab === "stats" || tab === "announce";
   const list = custom ? contact : lists[tab];
-  // badge は未対応数の赤バッジ（本体 #2384）。件数の概念が無いタブには付けない。
+  // 件数の概念が無いタブには付けない。
   const tabs: { id: Tab; label: string; badge?: number; icon: LucideIcon }[] = [
     { id: "reports", label: "通報（未対応）", badge: unhandled.reports, icon: Flag },
     { id: "feedback", label: "なんでも書いてね", badge: unhandled.feedback, icon: MessageCircle },
@@ -995,7 +998,7 @@ export default function AdminPage() {
             type="button"
             role="tab"
             aria-selected={tab === t.id}
-            aria-label={t.badge ? `${t.label}（未対応${t.badge}件）` : undefined}
+            aria-label={t.badge ? `${t.label}（${t.id === "reports" || t.id === "coaches" ? "未対応" : "未読"}${t.badge}件）` : undefined}
             onClick={() => setTab(t.id)}
             className={`relative flex min-w-0 items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition active:scale-[0.98] ${
               tab === t.id ? "border-blue-400 bg-blue-500/30 text-pure-white" : "border-white/25 bg-white/10 text-slate-200"
