@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/config"
@@ -140,5 +142,139 @@ func TestUSDUnitRefundExecutesOnce(t *testing.T) {
 	testOutboxMu.Unlock()
 	if refundMails != 1 {
 		t.Fatalf("refund mails=%d want 1", refundMails)
+	}
+}
+
+// #2446: Stripe 返金が pending のまま確定（単位 refunded・報酬減額）した USD 返金が、
+// 後から失敗・取り消しになったら、減らした報酬を元の額へ戻す。pending→成功では二重に減らさない。
+// 失敗の知らせは Webhook（refund.updated / refund.failed）と日次照合のどちらでも拾う。
+func TestUSDUnitRefundPendingThenFailedRestoresReward(t *testing.T) {
+	for _, path := range []string{"succeeded", "failed", "canceled", "reconcile"} {
+		t.Run(path, func(t *testing.T) {
+			fakeCoachingCloudinary(t)
+			h, fake := setupStripeConfigWithProviders(t, func(cfg *config.Config) {
+				cfg.USPurchaseEnabled = true
+				cfg.CoachingEnabled = true
+				cfg.SecurityCheckSecret = "check-secret"
+			}, syntheticUSRates{}, syntheticTTM{})
+			admin := adminToken(t, h)
+			coach, _ := onDutyCoach(t, h, admin)
+			seedUSDCheckoutPrices(t, coach)
+			uid, tok := demoRequester(t, h, admin)
+			registerTaxState(t, "KY")
+			setTestResidence(t, uid, "US", "KY")
+			setTestAdultAssessment(t, uid, "KY")
+			seedUSConsents(t, uid)
+			body := reviewBodyFor(t, h, tok)
+			body["method"] = "card"
+			body = addUSConsentBody(body)
+			q := attachUSDQuote(t, h, tok, body, coach, "standard", "KY", false)
+			rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body)
+			var created struct {
+				ID string `json:"id"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil || rec.Code != http.StatusCreated {
+				t.Fatalf("checkout %d %s: %v", rec.Code, rec.Body, err)
+			}
+			orderID := created.ID
+			t.Cleanup(func() {
+				execSQLArgs(t, `DELETE FROM fraud_refund_executions WHERE order_id=$1`, orderID)
+				deleteOrderRecordForTest(t, orderID)
+				execSQLArgs(t, `DELETE FROM review_requests WHERE id=$1`, orderID)
+				execSQLArgs(t, `DELETE FROM commerce_us_checkouts WHERE order_id=$1`, orderID)
+				execSQLArgs(t, `DELETE FROM commerce_orders WHERE order_id=$1`, orderID)
+			})
+			var sessionID string
+			queryRowArgs(t, `SELECT checkout_id FROM commerce_us_checkouts WHERE order_id=$1`, []any{orderID}, &sessionID)
+			pi := "pi_usd_pending_" + uuid.NewString()
+			object := map[string]any{
+				"id": sessionID, "payment_status": "paid", "payment_intent": pi,
+				"amount_total": q.TotalCents, "currency": "usd", "client_reference_id": orderID,
+				"livemode":         false,
+				"customer_details": map[string]any{"email": "usd-pending@example.com", "address": map[string]any{"country": "US", "state": "KY"}},
+				"metadata":         map[string]string{"kind": "commerce_us", "order_id": orderID},
+			}
+			if rec := stripeWebhook(t, h, testWebhookSecret, "checkout.session.completed", object); rec.Code != http.StatusOK {
+				t.Fatalf("completed: %d %s", rec.Code, rec.Body)
+			}
+			id := usdReward(t, coach, "USD", "accrued", 3500, 0, nil)
+			execSQLArgs(t, `UPDATE coach_reward_records SET order_id=$2,unit_id=(SELECT unit_id FROM commerce_units WHERE order_id=$2) WHERE id=$1`, id, orderID)
+			t.Cleanup(func() {
+				execSQLArgs(t, "DELETE FROM usd_reward_adjustments WHERE reward_id=$1", id)
+				execSQLArgs(t, "DELETE FROM usd_reward_events WHERE order_id=$1", orderID)
+				execSQLArgs(t, "DELETE FROM coach_reward_records WHERE id=$1", id)
+			})
+			reward := func(cancel int64, status string) {
+				t.Helper()
+				if scalar(t, "SELECT count(*) FROM coach_reward_records WHERE id=$1 AND status=$2 AND cancellation_minor=$3", id, status, cancel) != 1 {
+					var got string
+					var gotCancel int64
+					queryRowArgs(t, `SELECT status,cancellation_minor FROM coach_reward_records WHERE id=$1`, []any{id}, &got, &gotCancel)
+					t.Fatalf("reward %s/%d want %s/%d", got, gotCancel, status, cancel)
+				}
+			}
+			// Stripe は返金を pending で受け付ける。アプリはこの段階で確定し、報酬を減らす。
+			fake.mu.Lock()
+			fake.refundResultStatus = "pending"
+			fake.mu.Unlock()
+			execSQLArgs(t, `UPDATE commerce_units SET state='canceled_before_start' WHERE order_id=$1`, orderID)
+			for i := 0; i < 2; i++ {
+				if rec := tick(t, h, "tick-secret"); rec.Code != http.StatusOK {
+					t.Fatalf("tick %d: %d %s", i, rec.Code, rec.Body)
+				}
+			}
+			reward(3500, "cancelled")
+			var refundID string
+			queryRowArgs(t, `SELECT stripe_object_id FROM order_record_events WHERE order_id=$1 AND kind='refund'`, []any{orderID}, &refundID)
+			logs := captureLogs(t)
+			send := func(event, status string) {
+				t.Helper()
+				obj := map[string]any{"id": refundID, "status": status, "currency": "usd", "payment_intent": pi, "amount": q.TotalCents}
+				if rec := stripeWebhook(t, h, testWebhookSecret, event, obj); rec.Code != http.StatusOK {
+					t.Fatalf("%s: %d", event, rec.Code)
+				}
+			}
+			switch path {
+			case "succeeded":
+				send("refund.updated", "succeeded")
+				send("refund.updated", "succeeded")
+				reward(3500, "cancelled")
+				if scalar(t, "SELECT count(*) FROM usd_reward_events WHERE order_id=$1", orderID) != 1 ||
+					scalar(t, "SELECT count(*) FROM usd_reward_events WHERE order_id=$1 AND kind='unit' AND event_key=$2", orderID, "refund:"+refundID) != 1 {
+					t.Fatal("pending→succeeded recorded a second reduction")
+				}
+				if scalar(t, "SELECT count(*) FROM usd_reward_adjustments WHERE reward_id=$1 AND applied_minor=3500", id) != 1 {
+					t.Fatal("adjustment changed")
+				}
+				return
+			case "failed":
+				send("refund.updated", "failed")
+				send("refund.failed", "failed")
+			case "canceled":
+				send("refund.updated", "canceled")
+			case "reconcile":
+				// Webhook を取りこぼしても、日次照合の返金一覧で失敗を拾う。
+				fake.mu.Lock()
+				fake.listedRefunds = []map[string]any{{"id": refundID, "amount": q.TotalCents, "currency": "usd", "status": "failed",
+					"payment_intent": pi, "created": time.Now().Add(-time.Hour).Unix()}}
+				fake.mu.Unlock()
+				if code := doRawSecurityCheck(t, h, "check-secret"); code != http.StatusOK {
+					t.Fatalf("security check %d", code)
+				}
+			}
+			reward(0, "accrued")
+			if scalar(t, "SELECT count(*) FROM usd_reward_adjustments WHERE reward_id=$1 AND applied_minor=0 AND NOT recovery_required", id) != 1 {
+				t.Fatal("adjustment not restored")
+			}
+			if scalar(t, "SELECT count(*) FROM usd_reward_events WHERE order_id=$1 AND kind='review' AND event_key=$2", orderID, "refund:"+refundID) != 1 {
+				t.Fatal("failed refund still counted")
+			}
+			if !strings.Contains(logs.String(), "refund_failed") {
+				t.Fatal("missing manual check log")
+			}
+			// 同じ失敗の知らせが再び届いても（再送・Webhook と照合の重なり）結果は変わらない。
+			send("refund.updated", "failed")
+			reward(0, "accrued")
+		})
 	}
 }

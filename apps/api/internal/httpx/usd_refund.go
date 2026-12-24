@@ -366,6 +366,16 @@ func (s *Server) syncUSDRefund(ctx context.Context, remote stripe.Refund) (bool,
 	known, err := s.knownUSDRefund(ctx, refundNotice{
 		RefundID: remote.ID, PaymentIntent: remote.PaymentIntent, Amount: remote.Amount, Currency: remote.Currency,
 	})
+	if remote.Status == "failed" || remote.Status == "canceled" {
+		// #2446: pending の段階で確定して報酬を減らした返金（または成功後に失敗した
+		// 外部返金）が失敗に終わったら、その減額を戻す。見覚えの判定とは独立に行う。
+		if saveErr := s.txRaw(ctx, func(_ *db.Queries, tx pgx.Tx) error {
+			revertFailedUSDRewardEvent(ctx, tx, remote.ID)
+			return nil
+		}); saveErr != nil {
+			logRewardLoss("", "", "commit_error")
+		}
+	}
 	if err == nil && !known && remote.Status == "succeeded" && remote.Amount > 0 {
 		if saveErr := s.txRaw(ctx, func(_ *db.Queries, tx pgx.Tx) error {
 			recordUSDRewardEvent(ctx, tx, usdRewardEvent{key: "refund:" + remote.ID, payment: remote.PaymentIntent, kind: "refund", cash: int64(remote.Amount)})
