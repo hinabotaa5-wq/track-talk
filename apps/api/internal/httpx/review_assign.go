@@ -270,6 +270,8 @@ type coachingTickResult struct {
 	PaymentsRefunded int `json:"payments_refunded"`
 	// 添削の支払い: 目安を過ぎたなどで取り消し・返金したもの。
 	ReviewPaymentsReleased int `json:"review_payments_released"`
+	// 添削の支払い: カードの仮押さえが切れて終えた返却前の依頼（本体 B-1）。
+	ReviewAuthLapsedEnded int `json:"review_auth_lapsed_ended"`
 	// コーチの報酬として記録したもの（返却した添削、終わったパーソナル指導）。
 	EarningsRecorded int `json:"earnings_recorded"`
 	// 期間が終わって1年たち、やりとりを消した契約。
@@ -377,6 +379,11 @@ func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, []str
 		// 添削項目・見本動画の申請も同じ条件で有効にする（本体 #1086）。
 		{"apply_due_coach_offers", func(ctx context.Context) (err error) {
 			out.CoachOffersApplied, err = s.applyDueCoachOffers(ctx)
+			return err
+		}},
+		// 円のカード払いの仮押さえの期限を見張る（本体 B-1）。期限が近い依頼は運営者に知らせ、切れた依頼は終える。
+		{"review_auth_expiry", func(ctx context.Context) (err error) {
+			out.ReviewAuthLapsedEnded, err = s.checkReviewAuthExpiry(ctx)
 			return err
 		}},
 		{"settle_review_payments", func(ctx context.Context) (err error) {

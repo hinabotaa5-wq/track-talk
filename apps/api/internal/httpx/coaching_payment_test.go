@@ -74,6 +74,26 @@ type fakeStripe struct {
 	listedRefunds []map[string]any
 	// 日次照合の返金一覧を読んだときの条件（照合の幅の確かめに使う）。
 	refundListQueries []url.Values
+	// PaymentIntent を読んだときに返す仮押さえの期限（latest_charge の capture_before、Unix 秒）と、
+	// 状態の上書き（Stripe 側で仮押さえが失効したことの代わり。本体 B-1）。
+	captureBefore map[string]int64
+	intentStatus  map[string]string
+}
+
+// setIntent は、PaymentIntent を読んだときの状態・仮押さえの期限を決める（本体 B-1）。空・0 なら変えない。
+func (f *fakeStripe) setIntent(id, status string, captureBefore int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.captureBefore == nil {
+		f.captureBefore = map[string]int64{}
+		f.intentStatus = map[string]string{}
+	}
+	if status != "" {
+		f.intentStatus[id] = status
+	}
+	if captureBefore != 0 {
+		f.captureBefore[id] = captureBefore
+	}
 }
 
 // chargeCap は、その PaymentIntent に返金できる累計の上限（分からなければ 0＝上限を見ない）。
@@ -189,7 +209,13 @@ func setupStripeConfigWithProviders(t *testing.T, mutate func(*config.Config), r
 			if strings.HasPrefix(id, "pi_card") || strings.HasPrefix(id, "pi_nonjp") || strings.HasPrefix(id, "pi_unknown") || strings.HasPrefix(id, "pi_gb") {
 				status = "requires_capture"
 			}
+			if v, ok := f.intentStatus[id]; ok {
+				status = v
+			}
 			resp := map[string]any{"id": id, "status": status}
+			if v, ok := f.captureBefore[id]; ok && r.URL.Query().Get("expand[]") == "latest_charge" {
+				resp["latest_charge"] = map[string]any{"id": "ch_" + id, "payment_method_details": map[string]any{"card": map[string]any{"capture_before": v}}}
+			}
 			switch {
 			case strings.HasPrefix(id, "pi_nonjp"):
 				resp["payment_method"] = map[string]any{"id": "pm_test_nonjp", "card": map[string]any{"country": "US"}}

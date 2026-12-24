@@ -629,6 +629,7 @@ func (s *Server) captureReturnedReview(ctx context.Context, requestID uuid.UUID)
 	}
 	if err := s.captureReviewPayment(ctx, pay); err != nil {
 		slog.Error("capture review payment", "payment", pay.ID, "err", err)
+		s.noteCaptureFailure(ctx, pay)
 	}
 }
 
@@ -639,14 +640,8 @@ func (s *Server) syncReviewPaymentIntentCanceled(ctx context.Context, pi stripe.
 	if pi.ID == "" || pi.Status != "canceled" {
 		return nil
 	}
-	ids, err := s.q.SyncReviewPaymentIntentCanceled(ctx, pi.ID)
-	if err != nil {
-		return err
-	}
-	for _, id := range ids {
-		slog.Info("review payment canceled on stripe", "payment", id)
-	}
-	return nil
+	// 返却前の依頼は終えて、選手・コーチ・運営者に知らせる（本体 B-1、review_auth_expiry.go）。
+	return s.applyStripeAuthCanceled(ctx, pi.ID)
 }
 
 // touchReviewPayment は、Stripe で処理できなかった支払いを次の tick で後ろに回す。
@@ -675,7 +670,10 @@ func (s *Server) settleReviewPayments(ctx context.Context) (released int, err er
 		for _, pay := range capture {
 			if err := s.captureReviewPayment(ctx, pay); err != nil {
 				slog.Error("capture review payment", "payment", pay.ID, "err", err)
-				s.touchReviewPayment(ctx, pay.ID)
+				// Stripe で仮押さえが失効していたら canceled に寄せる（本体 B-1）。そうでなければ後ろに回す。
+				if !s.noteCaptureFailure(ctx, pay) {
+					s.touchReviewPayment(ctx, pay.ID)
+				}
 			}
 		}
 	}
