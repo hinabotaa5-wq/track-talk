@@ -18,6 +18,7 @@ SELECT
 FROM coach_profiles c
 CROSS JOIN LATERAL unnest(c.events) AS e(event)
 WHERE c.status = 'approved'
+  AND NOT c.is_test
 GROUP BY e.event
 ORDER BY coaches DESC, event
 `
@@ -29,6 +30,7 @@ type AdminCoachSupplyRow struct {
 }
 
 // 承認済みのコーチが担当する種目ごとの人数。1人が複数の種目を持つので、合計は人数より多くなる。
+// テスト用コーチ（is_test）は数えない（本体 #2448。おまかせ割当・受付人数の数え方と同じ除外）。
 func (q *Queries) AdminCoachSupply(ctx context.Context) ([]AdminCoachSupplyRow, error) {
 	rows, err := q.db.Query(ctx, adminCoachSupply)
 	if err != nil {
@@ -58,6 +60,7 @@ SELECT
     COALESCE(sum(c.price_yen) FILTER (WHERE c.status IN ('active', 'ended')), 0)::bigint AS started_yen
 FROM coaching_contracts c
 WHERE c.created_at >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM coach_profiles tc WHERE tc.profile_id = c.coach_id AND tc.is_test)
 GROUP BY c.event
 ORDER BY applied DESC, c.event
 `
@@ -71,6 +74,7 @@ type AdminContractDemandRow struct {
 }
 
 // 期間内に申し込まれたパーソナル指導を種目ごとに。始まった(期間中・終了)、断られた・期限切れ・取り消しを分けて数える。
+// テスト用コーチ（is_test）への申し込みは数えない（本体 #2448）。
 func (q *Queries) AdminContractDemand(ctx context.Context, since time.Time) ([]AdminContractDemandRow, error) {
 	rows, err := q.db.Query(ctx, adminContractDemand, since)
 	if err != nil {
@@ -320,6 +324,9 @@ SELECT
 FROM review_requests r
 LEFT JOIN review_ratings g ON g.request_id = r.id
 WHERE r.created_at >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM coach_profiles tc
+      WHERE tc.is_test AND (tc.profile_id = r.coach_id OR tc.profile_id = r.requested_coach_id))
+  AND NOT EXISTS (SELECT 1 FROM commerce_orders o WHERE o.order_id = r.id::text AND o.is_test)
 GROUP BY r.event
 ORDER BY requests DESC, r.event
 `
@@ -337,6 +344,8 @@ type AdminReviewDemandRow struct {
 }
 
 // 期間内に出たフォーム添削の依頼を種目ごとに。返すまでの時間は、返した依頼だけの中央値。
+// テスト分は数えない（本体 #2448）：担当または指名先がテスト用コーチ（is_test）の依頼と、
+// Stripe のテストモードで作られた注文（commerce_orders.is_test、注文 ID は依頼 ID と同じ）。
 func (q *Queries) AdminReviewDemand(ctx context.Context, since time.Time) ([]AdminReviewDemandRow, error) {
 	rows, err := q.db.Query(ctx, adminReviewDemand, since)
 	if err != nil {
