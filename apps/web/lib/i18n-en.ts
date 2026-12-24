@@ -2443,7 +2443,6 @@ export const en: Readonly<Record<string, string>> = {
   "見本動画の見どころを入力してください": "Enter what to watch in the demo video",
   "次に撮る動画": "Next video to film",
   "選手情報": "Athlete info",
-  "選手情報（任意）": "Athlete info (optional)",
   "目標タイム": "Target time",
   "風速": "Wind",
   "その時の体のコンディション": "How your body felt at the time",
@@ -4601,9 +4600,7 @@ export const en: Readonly<Record<string, string>> = {
   "前の動画の値を入れています。この動画と違う場合は直すか、消して空欄にしてください。": "Filled in from the previous video. If it's different for this video, edit it or clear it.",
   // 本体 #2282：選手側の流れ。
   "紹介コードを適用しました（20%OFF）": "Referral code applied (20% OFF)",
-  "（秒）": " (sec)",
-  "（m/s）": " (m/s)",
-  "例：-1.2（向かい風はマイナス）": "e.g. -1.2 (headwind is negative)",
+  "例：-1.2": "e.g. -1.2",
   "仮押さえ中（回答が返った時に確定）": "On hold (charged when the answer is returned)",
   "確定済み": "Charged",
   "着手待ち": "Waiting for the coach to start",

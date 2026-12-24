@@ -232,8 +232,8 @@ it("#2285: 記入欄は必須（必須の表示は出さない）。未記入・
 // スタンダードと揃えて単位「（秒）」を付ける（数字キーボード対応）。
 it("#1201 T5: 選手情報のラベルは「自己ベスト」と「目標タイム」", async () => {
   await render();
-  const info = [...container.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報（任意）")!;
-  expect(info.querySelector('input[name="pb"]')!.closest("label")?.querySelector("span")?.textContent).toBe("自己ベスト（秒）");
+  const info = [...container.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報")!;
+  expect(info.querySelector('input[name="pb"]')!.closest("label")?.querySelector("span")?.textContent).toBe("自己ベスト");
   expect(info.textContent).toContain("目標タイム");
   expect(container.textContent).not.toContain("PB（自己ベスト）");
 });
@@ -252,8 +252,8 @@ it("タイム欄（自己ベスト・目標タイム・この時のタイム）�
   }
   expect(wind.getAttribute("inputmode")).toBeNull();
   expect(wind.placeholder).toBe("例：-1.2、向かい風で強い");
-  expect(pb.closest("label")?.querySelector("span")?.textContent).toBe("自己ベスト（秒）");
-  expect(goal.closest("label")?.querySelector("span")?.textContent).toBe("目標タイム（秒）");
+  expect(pb.closest("label")?.querySelector("span")?.textContent).toBe("自己ベスト");
+  expect(goal.closest("label")?.querySelector("span")?.textContent).toBe("目標タイム");
   expect(race.closest("label")?.querySelector("span")?.textContent).toBe("この時のタイム（任意）");
   expect([pb.placeholder, goal.placeholder, race.placeholder]).toEqual(["例：11.20", "例：10.90", "例：11.02"]);
 });
@@ -267,7 +267,7 @@ it("英語表示でもタイム欄の単位とプレースホルダが英語で�
   const goal = container.querySelector('input[name="goal_time"]') as HTMLInputElement;
   const race = groups()[0].querySelector('input[name="race_time"]') as HTMLInputElement;
   const labels = [pb, goal, race].map((input) => input.closest("label")?.querySelector("span")?.textContent ?? "");
-  expect(labels.slice(0, 2)).toEqual(["Personal best (sec)", "Target time (sec)"]);
+  expect(labels.slice(0, 2)).toEqual(["Personal best", "Target time"]);
   expect([pb.placeholder, goal.placeholder, race.placeholder]).toEqual(["e.g. 11.20", "e.g. 10.90", "e.g. 11.02"]);
   for (const text of [...labels, pb.placeholder, goal.placeholder, race.placeholder]) expect(text).not.toMatch(/[\u3040-\u30ff\u4e00-\u9fff（）]/);
   for (const input of [pb, goal, race]) expect(input.getAttribute("inputmode")).toBe("decimal");
@@ -1239,7 +1239,7 @@ it("本体 #1882: 上限文の後に医療情報注意を出し、選手情報�
   expect(text).not.toContain("1回分の申込みです。自動更新はありません。");
   expect(text).not.toContain("プレミアムはチケットでは申し込めません。");
   const video = container.querySelector('section[aria-label="動画"]')!;
-  const athlete = [...container.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報（任意）")!;
+  const athlete = [...container.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報")!;
   const payment = [...container.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "お支払い方法")!;
   expect(video.compareDocumentPosition(athlete) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(athlete.compareDocumentPosition(payment) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
