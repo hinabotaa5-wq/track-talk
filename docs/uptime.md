@@ -1,20 +1,55 @@
 # Web と API の死活監視
 
-運営者の最終 GO まで無効のままにする。公開リポジトリの GitHub Actions 標準 Linux ランナーと既存の決済件数確認と同じ Issue 通知を使う。追加サービス、認証情報の登録、DB 変更は不要。非公開化やランナー変更の前には止めて費用を再確認する。監視先にもリクエストが増えるので利用量を確認する（平常時は各96回/日、Web は転送先も取得）。
+定期の監視は、Google Cloud の Cloud Monitoring の稼働時間チェック（Uptime check）と通知ポリシーで行う。設定は `deploy/cloud-run/uptime-monitoring.sh` で作る。GitHub のトークンや、新しい秘密の値は使わない。DB 変更も不要。
+
+GitHub Actions の Uptime（`scripts/uptime.py`）は、手動で確かめるときのためだけに残す。GitHub の schedule は混雑で遅れたり飛ばされたりする。2026-12-24 には、登録から5時間以上一度も動かなかったので使わない。
 
 ## 判定と通知
 
-- 毎時07、22、37、52分に外部から HTTPS GET。GitHub の混雑で遅れる場合がある。
-- Web は https://track-talk.netlify.app/ から /coaching への転送をたどる。API は https://track-talk-api-274141774717.asia-northeast1.run.app/health で DB とスキーマの状態を確認する。移転時は scripts/uptime.py の対象を更新する。
-- タイムアウト12秒、接続失敗、最終応答が200以外の場合は15秒間隔で再試行する。1回の実行で3回連続失敗すると対象ごとに「[死活監視] Web 異常」「[死活監視] API 異常」の Issue を作成する。同じ障害中は追加しない。次の200で件名を復旧・時刻（UTC）・状態に更新して閉じる。通知は GitHub の Issue 作成・クローズ通知を使う。障害中に手動で閉じたり改題したりすると再通知される。
-- Actions → Uptime の各実行に UTC の確認時刻と最終状態が残る。実行成功でも対象の異常はあり得る。失敗は監視処理や通知経路の障害。直近45分に完了がなければスケジュールの停止、無効化、Actions の障害を確認する。公開リポジトリでは60日間活動がないと定期実行が停止し得る。
+- 15分ごとに、Google の監視拠点3か所（アジア太平洋・米国オレゴン・欧州）から HTTPS GET する。証明書も確かめ、タイムアウトは12秒、200 だけを合格とする。
+  - Web: https://track-talk.netlify.app/coaching
+    - / は /coaching への転送を返すが、稼働時間チェックは転送をたどらないので、転送先を直接見る
+  - API: Cloud Run の URL（スクリプトが `gcloud run services describe` で取る）の /health
+    - DB とスキーマの状態も確かめる
+- 対象ごとに、2拠点以上で失敗が続いたら、通知ポリシー「TrackTalk 死活監視」がメールで障害を知らせる。戻れば復旧も知らせる。
+  - 1拠点だけの失敗は、その拠点側の経路の不調として扱い、知らせない
+  - 判定のデータが30分届かなくなった障害は、自動で閉じる
+- 結果は Cloud Console → Monitoring → Uptime checks で見られる。
+- 費用は、平常時は無料枠の内に収まる見込み。
+  - 稼働時間チェックの実行は、2対象×3拠点×15分ごとで月約1.7万回。無料枠は月100万回
+  - 通知ポリシーは、条件1つで月0.10ドル程度
+
+### 監視が API と同じ Google Cloud にあることで気づけない障害
+
+- 確認は API のリージョン（asia-northeast1）の外の拠点から行うので、東京リージョンだけの障害や Cloud Run の停止には気づける。
+- Google Cloud 全体の障害で、Cloud Monitoring や通知メールの送信も同時に止まった場合は、通知が来ない。
+- プロジェクトの請求停止や削除、Monitoring API の無効化があると、監視ごと止まる。予算超過で API を止める budget-stop は Cloud Run だけを止めるので、監視は残り、API の停止として通知される。
+- 通知ポリシーを無効にしたまま忘れると、何も来ない。月に一度、Alerting で有効かを確かめる。
+
+## 設定
+
+1. Cloud Shell で次を流す。
+   ```
+   PROJECT_ID=<プロジェクトID> ALERT_EMAIL=<通知先メール> bash deploy/cloud-run/uptime-monitoring.sh
+   ```
+   - 既存の通知チャンネルを使うときは、ALERT_EMAIL の代わりに `NOTIFICATION_CHANNEL=projects/<プロジェクトID>/notificationChannels/<ID>` を渡す
+   - 何度流しても同じ設定に揃う（チェックとポリシーは表示名で探して更新する）
+2. Monitoring → Uptime checks で、2つのチェックが緑になることを確かめる。
 
 ## 初動と再開
 
-1. 対象URLを手元で確認し、Web は Netlify の障害情報と直近の公開履歴、API は Cloud Run の障害情報、DB 接続、スキーマと直近のデプロイを確認する。公開 Issue に個人情報、ログ本文、設定値を貼らない。
-2. 停止は Settings → Secrets and variables → Actions → Variables のリポジトリ変数 UPTIME_ENABLED を false にする。実行中のものは Actions から停止する。
-3. 最終 GO 後に、運営者の GitHub 通知でこのリポジトリの Issue 作成・クローズを受け取れることを確認し、同じ変数を true にして main の Uptime を手動実行する。両方の応答と次の定期実行を確認する。障害・復旧通知の実受信確認は運営者立会いで別途行い、本番サービスを意図的に止めない。
+1. 対象URLを手元で確かめる。
+   - Web: Netlify の障害情報と直近の公開履歴を見る
+   - API: Cloud Run の障害情報、DB 接続、スキーマ、直近のデプロイを見る
+   - 公開 Issue に個人情報、ログ本文、設定値を貼らない
+2. 通知だけを止めるときは、Monitoring → Alerting で「TrackTalk 死活監視」を無効にする。チェックは残り、結果も見られる。
+3. 再開は同じ画面で有効に戻すか、上のスクリプトを流し直す。障害・復旧通知の実受信確認は、運営者立会いで別途行い、本番サービスを意図的に止めない。
+
+## 手動の確認（GitHub Actions の Uptime）
+
+- Actions → Uptime を手動実行すると、`scripts/uptime.py` が同じ2か所を確かめ、異常なら「[死活監視] Web 異常」などの Issue を作り、次の 200 で閉じる。
+- リポジトリ変数 UPTIME_ENABLED が true のときだけ動く。
 
 ## ローカル試験
 
-`python3 -B -m unittest discover -s scripts -p 'test_*.py'` で対象・通知を模擬し、外部書き込みなしで確認できる。
+`python3 -B -m unittest discover -s scripts -p 'test_*.py'` で、`scripts/uptime.py` の対象と通知を模擬して確かめられる。外部への書き込みはしない。
