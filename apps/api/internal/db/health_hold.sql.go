@@ -12,6 +12,23 @@ import (
 	"github.com/google/uuid"
 )
 
+const deleteReviewConsultationTranslations = `-- name: DeleteReviewConsultationTranslations :exec
+WITH del_legacy AS (
+    DELETE FROM consultation_translations t
+    USING coaching_consultations c
+    WHERE c.id = t.consultation_id AND c.review_request_id = $1
+)
+DELETE FROM coaching_translation_items i
+USING coaching_consultations c
+WHERE i.ref_type = 'consultation' AND i.ref_id = c.id AND c.review_request_id = $1
+`
+
+// 追加質問の訳（現行の項目行と旧形式 consultation_translations）を消す。訳は原文の写しのため。
+func (q *Queries) DeleteReviewConsultationTranslations(ctx context.Context, reviewRequestID *uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteReviewConsultationTranslations, reviewRequestID)
+	return err
+}
+
 const deleteReviewTranslationItems = `-- name: DeleteReviewTranslationItems :exec
 DELETE FROM coaching_translation_items WHERE ref_type = 'review' AND ref_id = $1
 `
@@ -72,6 +89,29 @@ type MaskReviewParams struct {
 
 func (q *Queries) MaskReview(ctx context.Context, arg MaskReviewParams) error {
 	_, err := q.db.Exec(ctx, maskReview, arg.Actor, arg.Marker, arg.ID)
+	return err
+}
+
+const maskReviewConsultations = `-- name: MaskReviewConsultations :exec
+UPDATE coaching_consultations
+SET question = CASE WHEN question <> '' THEN $1::text ELSE question END,
+    answer = CASE WHEN answer <> '' THEN $1 ELSE answer END,
+    clarify_body = CASE WHEN clarify_body IS NOT NULL THEN $1 END,
+    clarification = CASE WHEN clarification IS NOT NULL THEN $1 END,
+    updated_at = now()
+WHERE review_request_id = $2::uuid
+`
+
+type MaskReviewConsultationsParams struct {
+	Marker string    `json:"marker"`
+	ID     uuid.UUID `json:"id"`
+}
+
+// 依頼に紐づく追加質問（coaching_consultations）の文章も同じ印に置き換える。
+// 選手の質問・補足、コーチの確認質問・回答のどれにも健康情報が写りうるため4欄とも対象。
+// 空欄・NULL（未記入や保持期限で消えた分）はそのまま残す。動画は依頼本体と同じく残す（表示停止で隠れる）。
+func (q *Queries) MaskReviewConsultations(ctx context.Context, arg MaskReviewConsultationsParams) error {
+	_, err := q.db.Exec(ctx, maskReviewConsultations, arg.Marker, arg.ID)
 	return err
 }
 

@@ -141,6 +141,18 @@ func TestHealthHoldMask(t *testing.T) {
 			execSQLArgs(t, `UPDATE review_requests SET question='fixture2330',original_question='fixture2330',pb='fixture2330',goal_time='fixture2330',wind_speed='fixture2330',body_condition='fixture2330',subject_description='fixture2330',focus_note='fixture2330' WHERE id=$1`, id)
 			execSQLArgs(t, `INSERT INTO review_translations(request_id,question_en) VALUES($1,'fixture2330')`, id)
 			execSQLArgs(t, `INSERT INTO coaching_translation_items(ref_type,ref_id,item_key,source_hash,state,translation_version,translation) VALUES('review',$1,'question','abc','done',1,'fixture2330')`, id)
+			// 依頼に紐づく追加質問（本文4欄・訳）と、別の依頼の追加質問（消えてはいけない）。
+			consult, emptied, other := uuid.New(), uuid.New(), uuid.New()
+			execSQLArgs(t, `INSERT INTO coaching_consultations(id,requester_id,coach_id,request_key,review_request_id,minor,funding,price_yen,share_percent,status,answered_at,question,answer,clarify_body,clarification,video_public_id)
+ SELECT $1::uuid,requester_id,coach_id,gen_random_uuid(),id,false,'ticket',500,70,'answered',now(),'fixture2330','fixture2330','fixture2330','fixture2330','consult-video-'||$1::text FROM review_requests WHERE id=$2`, consult, id)
+			execSQLArgs(t, `INSERT INTO coaching_consultations(id,requester_id,coach_id,request_key,review_request_id,minor,funding,price_yen,share_percent,status,purged_at)
+ SELECT $1,requester_id,coach_id,gen_random_uuid(),id,false,'ticket',500,70,'expired',now() FROM review_requests WHERE id=$2`, emptied, id)
+			execSQLArgs(t, `INSERT INTO coaching_consultations(id,requester_id,coach_id,request_key,review_request_id,minor,funding,price_yen,share_percent,status,answered_at,question,answer)
+ SELECT $1,requester_id,coach_id,gen_random_uuid(),gen_random_uuid(),false,'ticket',500,70,'answered',now(),'keep2330','keep2330' FROM review_requests WHERE id=$2`, other, id)
+			for _, c := range []uuid.UUID{consult, other} {
+				execSQLArgs(t, `INSERT INTO coaching_translation_items(ref_type,ref_id,item_key,source_hash,state,translation_version,translation) VALUES('consultation',$1,'question','abc','done',1,'fixture2330')`, c)
+				execSQLArgs(t, `INSERT INTO consultation_translations(consultation_id,question_en,answer_ja) VALUES($1,'fixture2330','fixture2330')`, c)
+			}
 			if !premium {
 				askInfo(t, h, coach, id, map[string]any{"body": infoQuestion}, 200)
 			}
@@ -164,6 +176,18 @@ func TestHealthHoldMask(t *testing.T) {
  FROM review_requests WHERE id=$1`, []any{id, adminID, holdMarker}, &clean)
 			if !clean {
 				t.Fatal("incomplete mask")
+			}
+			var consultClean bool
+			queryRowArgs(t, `SELECT
+ EXISTS(SELECT FROM coaching_consultations WHERE id=$1 AND $4=ALL(ARRAY[question,answer,clarify_body,clarification]) AND video_public_id IS NOT NULL)
+ AND EXISTS(SELECT FROM coaching_consultations WHERE id=$2 AND question='' AND answer='' AND clarify_body IS NULL AND clarification IS NULL)
+ AND EXISTS(SELECT FROM coaching_consultations WHERE id=$3 AND question='keep2330' AND answer='keep2330')
+ AND NOT EXISTS(SELECT FROM coaching_translation_items WHERE ref_type='consultation' AND ref_id=$1)
+ AND NOT EXISTS(SELECT FROM consultation_translations WHERE consultation_id=$1)
+ AND EXISTS(SELECT FROM coaching_translation_items WHERE ref_type='consultation' AND ref_id=$3)
+ AND EXISTS(SELECT FROM consultation_translations WHERE consultation_id=$3)`, []any{consult, emptied, other, holdMarker}, &consultClean)
+			if !consultClean {
+				t.Fatal("consultation text not masked, or another review's consultation changed")
 			}
 			holdAction(t, h, admin, id, "release", 200)
 			rows := adminActionsFor(t, id)

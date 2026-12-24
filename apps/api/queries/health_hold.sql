@@ -51,6 +51,29 @@ SET race_time = CASE WHEN race_time IS NOT NULL THEN sqlc.arg(marker)::text END,
     subject_description = CASE WHEN subject_description IS NOT NULL THEN sqlc.arg(marker) END
 WHERE request_id = sqlc.arg(id);
 
+-- name: MaskReviewConsultations :exec
+-- 依頼に紐づく追加質問（coaching_consultations）の文章も同じ印に置き換える。
+-- 選手の質問・補足、コーチの確認質問・回答のどれにも健康情報が写りうるため4欄とも対象。
+-- 空欄・NULL（未記入や保持期限で消えた分）はそのまま残す。動画は依頼本体と同じく残す（表示停止で隠れる）。
+UPDATE coaching_consultations
+SET question = CASE WHEN question <> '' THEN sqlc.arg(marker)::text ELSE question END,
+    answer = CASE WHEN answer <> '' THEN sqlc.arg(marker) ELSE answer END,
+    clarify_body = CASE WHEN clarify_body IS NOT NULL THEN sqlc.arg(marker) END,
+    clarification = CASE WHEN clarification IS NOT NULL THEN sqlc.arg(marker) END,
+    updated_at = now()
+WHERE review_request_id = sqlc.arg(id)::uuid;
+
+-- name: DeleteReviewConsultationTranslations :exec
+-- 追加質問の訳（現行の項目行と旧形式 consultation_translations）を消す。訳は原文の写しのため。
+WITH del_legacy AS (
+    DELETE FROM consultation_translations t
+    USING coaching_consultations c
+    WHERE c.id = t.consultation_id AND c.review_request_id = $1
+)
+DELETE FROM coaching_translation_items i
+USING coaching_consultations c
+WHERE i.ref_type = 'consultation' AND i.ref_id = c.id AND c.review_request_id = $1;
+
 -- name: DeleteReviewTranslations :exec
 DELETE FROM review_translations WHERE request_id = $1;
 

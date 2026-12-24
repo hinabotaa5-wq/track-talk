@@ -116,6 +116,12 @@ func maskReview(ctx context.Context, q *db.Queries, id, actor uuid.UUID) error {
 	if err := q.MaskReviewVideos(ctx, db.MaskReviewVideosParams{ID: id, Marker: removedReviewText}); err != nil {
 		return err
 	}
+	if err := q.MaskReviewConsultations(ctx, db.MaskReviewConsultationsParams{ID: id, Marker: removedReviewText}); err != nil {
+		return err
+	}
+	if err := q.DeleteReviewConsultationTranslations(ctx, &id); err != nil {
+		return err
+	}
 	if err := q.DeleteReviewTranslations(ctx, id); err != nil {
 		return err
 	}
