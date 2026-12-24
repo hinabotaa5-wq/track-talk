@@ -89,7 +89,9 @@ describe("LocaleProvider（ブラウザ言語の自動判定）", () => {
     setBrowserLanguage("en-US");
     for (const path of ["/admin", "/admin/coaching/health-review", "/admin/tax-calendar"]) {
       pathname = path;
+      document.title = "アプリ管理｜TrackTalk";
       await render(<Probe />);
+      expect(document.title).toBe("アプリ管理｜TrackTalk");
       expect(probe()).toBe("ja:フィード");
       expect(document.documentElement.lang).toBe("ja");
     }
