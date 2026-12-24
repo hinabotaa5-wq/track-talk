@@ -725,6 +725,15 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 		MapDBError(w, err)
 		return
 	}
+	// 代金の仮押さえが切れた依頼は返却させない（本体 B-1）。返却すると代金を受け取れず、報酬も付かない。
+	// 依頼は tick（または payment_intent.canceled の Webhook）が終了にして選手・コーチに知らせる。
+	if lapsed, err := q.ReviewPaymentLapsed(r.Context(), rr.ID); err != nil {
+		MapDBError(w, err)
+		return
+	} else if lapsed {
+		Error(w, http.StatusConflict, "conflict", errReviewPaymentLapsedMessage)
+		return
+	}
 	var summaryPtr *string
 	if summary != "" {
 		summaryPtr = &summary

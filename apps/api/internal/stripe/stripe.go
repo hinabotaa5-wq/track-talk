@@ -477,6 +477,50 @@ func (c Client) GetPaymentIntent(ctx context.Context, id string) (PaymentIntent,
 	return pi, err
 }
 
+// PaymentIntentAuthorization は、仮押さえ（manual capture）の今の状態と期限（本体 B-1）。
+type PaymentIntentAuthorization struct {
+	ID string
+	// requires_capture: 仮押さえ中。canceled: 取り消し・失効済み。succeeded: 確定済み。
+	Status string
+	// CaptureBefore は、仮押さえの期限（Unix 秒）。Stripe が返さなければ 0。
+	// 日本のアカウントの円はブランドにより30日、American Express などは7日と、カードで違う。
+	CaptureBefore int64
+}
+
+// GetPaymentIntentAuthorization は、仮押さえの状態と期限（latest_charge の
+// payment_method_details.card.capture_before）を読む。古い API 版の charges.data にも対応する。
+func (c Client) GetPaymentIntentAuthorization(ctx context.Context, id string) (PaymentIntentAuthorization, error) {
+	type card struct {
+		PaymentMethodDetails struct {
+			Card struct {
+				CaptureBefore int64 `json:"capture_before"`
+			} `json:"card"`
+		} `json:"payment_method_details"`
+	}
+	var raw struct {
+		ID           string          `json:"id"`
+		Status       string          `json:"status"`
+		LatestCharge json.RawMessage `json:"latest_charge"`
+		Charges      struct {
+			Data []card `json:"data"`
+		} `json:"charges"`
+	}
+	if err := c.get(ctx, "/v1/payment_intents/"+url.PathEscape(id)+"?expand[]=latest_charge", &raw); err != nil {
+		return PaymentIntentAuthorization{}, err
+	}
+	out := PaymentIntentAuthorization{ID: raw.ID, Status: raw.Status}
+	if len(raw.LatestCharge) > 0 && raw.LatestCharge[0] == '{' {
+		var ch card
+		if err := json.Unmarshal(raw.LatestCharge, &ch); err == nil {
+			out.CaptureBefore = ch.PaymentMethodDetails.Card.CaptureBefore
+		}
+	}
+	if out.CaptureBefore == 0 && len(raw.Charges.Data) > 0 {
+		out.CaptureBefore = raw.Charges.Data[0].PaymentMethodDetails.Card.CaptureBefore
+	}
+	return out, nil
+}
+
 // CapturePaymentIntent は、仮押さえした支払いを確定する。
 func (c Client) CapturePaymentIntent(ctx context.Context, id, idempotencyKey string) (PaymentIntent, error) {
 	var pi PaymentIntent

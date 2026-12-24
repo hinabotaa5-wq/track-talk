@@ -132,3 +132,108 @@ SELECT * FROM review_payments WHERE id=$1 FOR UPDATE;
 -- 同じ人の未払いの依頼（スタンダード・プレミアム）の数。未払いの申込みの量産を止める（穴調査 9-5）。
 SELECT count(*)::bigint FROM review_requests
 WHERE requester_id = sqlc.arg(requester_id)::uuid AND status = 'awaiting_payment';
+
+-- 仮押さえの期限切れへの備え（本体 B-1）。円のカード払いは仮押さえ（manual capture）で、返却時に確定する。
+-- 表示停止などで返却が仮押さえの期限（capture_before）を越えると、Stripe が仮押さえを取り消し、代金を受け取れなくなる。
+
+-- name: ListReviewPaymentsMissingCaptureBefore :many
+-- 返却前の仮押さえで、期限をまだ Stripe から読んでいないもの。通常の流れで1日以内に返却されるものは読まない。
+SELECT pay.* FROM review_payments pay
+JOIN review_requests r ON r.id = pay.request_id
+WHERE pay.status = 'authorized' AND pay.capture_before IS NULL
+  AND pay.payment_intent_id IS NOT NULL
+  AND pay.authorized_at <= now() - interval '1 day'
+  AND r.returned_at IS NULL
+ORDER BY pay.authorized_at, pay.id
+LIMIT 20;
+
+-- name: SetReviewPaymentCaptureBefore :exec
+UPDATE review_payments
+SET capture_before = sqlc.arg(capture_before)::timestamptz
+WHERE id = sqlc.arg(id) AND capture_before IS NULL;
+
+-- name: ClaimReviewAuthExpiryNotices :many
+-- 仮押さえの期限まで72時間を切った、返却前の依頼の支払い。運営者へ1回だけ知らせる印を付ける。
+-- 表示停止中のもの、差し戻し中のもの、返却の目安が仮押さえの期限より後のもの（間に合わない）だけ。
+-- 二重の支払いの2本目以降（Release で返す）は対象にしない。
+UPDATE review_payments pay
+SET auth_expiry_noticed_at = now()
+FROM review_requests r
+WHERE r.id = pay.request_id
+  AND pay.status = 'authorized' AND pay.auth_expiry_noticed_at IS NULL
+  AND pay.capture_before IS NOT NULL
+  AND pay.capture_before > now() AND pay.capture_before <= now() + interval '72 hours'
+  AND r.returned_at IS NULL
+  AND r.status IN ('queued', 'offered', 'in_review', 'needs_info')
+  AND (r.health_hold_at IS NOT NULL OR r.status = 'needs_info' OR r.due_at > pay.capture_before)
+  AND NOT EXISTS (
+      SELECT 1 FROM review_payments o
+      WHERE o.request_id = pay.request_id AND o.id <> pay.id
+        AND o.status IN ('authorized', 'captured') AND (o.authorized_at, o.id) < (pay.authorized_at, pay.id))
+RETURNING pay.id, r.id AS request_id, r.plan, r.status, r.health_hold_at, r.due_at, r.resubmit_by,
+          r.coach_id, pay.capture_before, pay.auth_expiry_noticed_at AS claimed_at;
+
+-- name: ReleaseReviewAuthExpiryNotice :exec
+-- 知らせを送れなかったときに印を戻し、次の tick で送り直す。
+UPDATE review_payments
+SET auth_expiry_noticed_at = NULL
+WHERE id = sqlc.arg(id) AND auth_expiry_noticed_at = sqlc.arg(claimed_at)::timestamptz;
+
+-- name: ListReviewPaymentsPastCaptureBefore :many
+-- 仮押さえの期限を過ぎても返却されていない支払い。Stripe で失効したかを確かめる。
+SELECT pay.* FROM review_payments pay
+JOIN review_requests r ON r.id = pay.request_id
+WHERE pay.status = 'authorized' AND pay.capture_before <= now()
+  AND pay.payment_intent_id IS NOT NULL
+  AND r.returned_at IS NULL
+ORDER BY pay.updated_at, pay.id
+LIMIT 20;
+
+-- name: ReviewPaymentLapsed :one
+-- 依頼の代金の仮押さえが切れているか（Stripe で取り消された・期限を過ぎた）。有効な支払いが1本でもあれば切れていない。
+-- 支払いのない依頼（チケット・0円）は切れていない扱い。
+SELECT (
+    EXISTS (
+        SELECT 1 FROM review_payments pay
+        WHERE pay.request_id = sqlc.arg(request_id)::uuid AND pay.method = 'card' AND pay.authorized_at IS NOT NULL
+          AND (pay.status = 'canceled' OR (pay.status = 'authorized' AND pay.capture_before <= now())))
+    AND NOT EXISTS (
+        SELECT 1 FROM review_payments pay
+        WHERE pay.request_id = sqlc.arg(request_id)::uuid
+          AND (pay.status IN ('captured', 'partially_refunded', 'refund_pending')
+               OR (pay.status = 'authorized' AND (pay.capture_before IS NULL OR pay.capture_before > now()))))
+)::boolean AS lapsed;
+
+-- name: EndLapsedReviewRequest :one
+-- 代金の仮押さえが Stripe で取り消された（失効した）返却前の依頼を終える（本体 B-1）。
+-- 期限切れと同じく expired にし、確保していたクーポンの戻しなどは tick の既存の処理が行う。
+-- コーチの遅れではないので timed_out_at は付けず、受付も止めない。返事待ちの打診も閉じる。
+WITH target AS (
+    SELECT rr.id, rr.status AS old_status
+    FROM review_requests rr
+    WHERE rr.id = sqlc.arg(id)::uuid
+      AND rr.returned_at IS NULL
+      AND rr.status IN ('queued', 'offered', 'in_review', 'needs_info')
+      AND EXISTS (
+          SELECT 1 FROM review_payments pay
+          WHERE pay.request_id = rr.id AND pay.method = 'card' AND pay.authorized_at IS NOT NULL AND pay.status = 'canceled')
+      AND NOT EXISTS (
+          SELECT 1 FROM review_payments pay
+          WHERE pay.request_id = rr.id AND pay.status IN ('authorized', 'captured', 'partially_refunded', 'refund_pending'))
+    FOR UPDATE
+), ended AS (
+    UPDATE review_requests r
+    SET status = 'expired',
+        updated_at = now()
+    FROM target
+    WHERE r.id = target.id
+    RETURNING r.id, r.requester_id, r.coach_id, r.requested_coach_id, r.plan, r.health_hold_at, target.old_status
+), closed AS (
+    UPDATE review_offers o
+    SET result = 'expired',
+        answered_at = now()
+    FROM ended
+    WHERE o.request_id = ended.id
+      AND o.result IS NULL
+)
+SELECT id, requester_id, coach_id, requested_coach_id, plan, health_hold_at, old_status FROM ended;

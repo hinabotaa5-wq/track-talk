@@ -151,6 +151,9 @@ var pushTitleEN = map[string]string{
 	"差し戻した依頼が再提出されました":        "Returned request resubmitted",
 	"差し戻した依頼が終了しました":          "Returned request closed",
 	"スタンダードの依頼が終了しました":        "Standard request closed",
+	// カードの仮押さえの期限切れで終えた依頼（本体 B-1、review_auth_expiry.go）
+	"お支払いの期限が切れたため、依頼が終了しました": "Your request closed because the payment hold expired",
+	"担当中の依頼が終了しました":           "A request you were working on was closed",
 	"アドバイスは役に立ちましたか":          "Was the advice helpful?",
 	"依頼の受付を始めました":             "Started accepting requests",
 	"依頼の通知テスト":                "Request notification test",
@@ -248,6 +251,9 @@ var pushTitleEN = map[string]string{
 // 名前・金額・日時が入る本文はここに置かず、日本語のまま出す。
 // 通知は表題1行だけにして本文は原則空にした（本体 #609）。空の本文は置き換えずに空のまま出す。
 var pushBodyEN = map[string]string{
+	// カードの仮押さえの期限切れで終えた依頼（本体 B-1、review_auth_expiry.go）
+	"カードの仮押さえの期限が切れました。代金は請求されません":       "The card hold expired. You will not be charged.",
+	"選手のお支払いの期限が切れたため、依頼を終了しました。返却は不要です": "The athlete's payment hold expired, so the request was closed. You don't need to return it.",
 	// 動画の保持期限（video_retention_notices.go の retentionNoticeMessage と同じ文。本体 #2171）
 	"確認質問への補足期限（7日）が過ぎました。":                                    "The seven-day deadline to add a clarification has passed.",
 	"注文は継続します。TrackTalkでは依頼の動画を再生できません。":                       "The order is still active. Its videos are no longer available in TrackTalk.",

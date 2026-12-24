@@ -3491,6 +3491,7 @@ export const en: Readonly<Record<string, string>> = {
   "この依頼はお支払いを待っていません": "This request isn't awaiting payment",
   "お支払いが済んでいないお申込みがあります。そちらを完了するか、しばらくたってからお試しください": "You have unpaid requests. Complete payment for one of them or try again later.",
   "この依頼は返金手続き中のため、回答を返却できません": "You cannot return an answer while a refund is being processed for this request",
+  "選手のお支払い（カードの仮押さえ）の期限が切れたため、この依頼は返却できません。依頼は終了になります": "The athlete's payment (card hold) has expired, so this request can't be returned. The request will be closed.",
   "この依頼にはもう返答できません": "You can no longer reply to this request",
   "この見本動画はもう使っています": "This sample video is already in use",
   "この依頼には補足を返せません": "A follow-up can't be returned for this request",
