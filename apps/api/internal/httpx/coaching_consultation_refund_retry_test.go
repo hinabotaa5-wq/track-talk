@@ -114,3 +114,32 @@ func TestConsultationFailedRefundExhaustedNotifiesOperator(t *testing.T) {
 		t.Fatalf("after second tick mails=%d refunds=%+v", got, f.refundList())
 	}
 }
+
+// 差分監査 M-1：上限まで失敗した相談が一覧の上限（50件）を埋めても、作り直せる相談は押し出されない。
+func TestConsultationFailedRefundRetryNotStarvedByExhausted(t *testing.T) {
+	h, f, id := failedConsultationRefund(t)
+
+	// 上限（5回）まで失敗した相談を51件、作り直し対象より古い失敗として作る。
+	for i := 0; i < 51; i++ {
+		clone := uuid.NewString()
+		execSQLArgs(t, `INSERT INTO coaching_consultations
+			SELECT (jsonb_populate_record(NULL::coaching_consultations,
+				to_jsonb(c) || jsonb_build_object('id', $2::text, 'payment_intent_id', 'pi_exhausted_' || $2::text, 'checkout_session_id', 'cs_exhausted_' || $2::text, 'request_key', $2::text))).*
+			FROM coaching_consultations c WHERE c.id=$1`, id, clone)
+		for j := 0; j < 5; j++ {
+			execSQLArgs(t, `INSERT INTO coaching_consultation_refunds(id,consultation_id,status,stripe_refund_id,created_at,updated_at)
+				VALUES ($1,$2,'failed',$3,now()-interval '3 days',now()-interval '3 days')`,
+				uuid.NewString(), clone, "re_exhausted_"+uuid.NewString())
+		}
+	}
+	execSQLArgs(t, `UPDATE coaching_consultation_refunds SET updated_at=now()-interval '2 hours' WHERE consultation_id=$1`, id)
+	f.refundResultStatus = "succeeded"
+	if r := tick(t, h, "tick-secret"); r.Code != 200 {
+		t.Fatal(r.Body.String())
+	}
+	var state string
+	queryRowArgs(t, `SELECT payment_state FROM coaching_consultations WHERE id=$1`, []any{id}, &state)
+	if state != "refunded" {
+		t.Fatalf("retryable consultation starved: state=%s refunds=%d", state, len(f.refundList()))
+	}
+}
