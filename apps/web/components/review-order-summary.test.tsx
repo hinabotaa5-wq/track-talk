@@ -4,6 +4,8 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it } from "vitest";
 import { ReviewOrderSummary } from "./review-order-summary";
 import type { ReviewRequest } from "@/lib/types";
+import { installEnglish, setActiveLocale } from "@/lib/i18n";
+import { en } from "@/lib/i18n-en";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let container: HTMLDivElement | null = null;
@@ -18,7 +20,7 @@ async function render(request: Partial<ReviewRequest>) {
 }
 
 it("未払いの依頼に支払額・支払状態を出し、コーチ名は出さない（穴調査 13-3・本体 #984）", async () => {
-  const text = await render({ requested_coach_name: "山田コーチ", base_price_yen: 3000, cash_price_yen: 1000, coupon_discount_yen: 2000 });
+  const text = await render({ requested_coach_name: "山田コーチ", base_price_yen: 3000, cash_price_yen: 1000, coupon_discount_yen: 2000, discount_kind: "coupon" });
   expect(text).not.toContain("山田コーチ");
   expect(text).toContain("お支払い額: 1,000円（税込）");
   expect(text).toContain("（クーポンで2,000円引き）");
@@ -36,6 +38,36 @@ it("確定済みの依頼は「確定済み」、仮押さえ中はその旨を�
 it("返金・取消済みの支払いを区別する", async () => {
   const text = await render({ status: "expired", cash_price_yen: 1500, payment: { status: "refunded" } as ReviewRequest["payment"] });
   expect(text).toContain("お支払い: 取り消し・返金済み");
+});
+
+// #2492：紹介コードの20%引きは「紹介コード割引（20%OFF）」、クーポンは従来どおり、種類が分からない古い依頼は「割引」とだけ出す。
+it("割引の種類で注記を出し分け、紹介コード割引をクーポンと書かない（本体 #2492）", async () => {
+  const referral = await render({ status: "in_review", base_price_yen: 5000, cash_price_yen: 4000, coupon_discount_yen: 1000, discount_kind: "referral_code" });
+  expect(referral).toContain("（紹介コード割引（20%OFF）で1,000円引き）");
+  expect(referral).not.toContain("クーポン");
+  const coupon = await render({ status: "in_review", base_price_yen: 5000, cash_price_yen: 3000, coupon_discount_yen: 2000, discount_kind: "coupon" });
+  expect(coupon).toContain("（クーポンで2,000円引き）");
+  const unknown = await render({ status: "in_review", base_price_yen: 5000, cash_price_yen: 3000, coupon_discount_yen: 2000, discount_kind: null });
+  expect(unknown).toContain("（割引2,000円）");
+  expect(unknown).not.toContain("クーポン");
+  expect(unknown).not.toContain("紹介コード");
+  const none = await render({ status: "in_review", base_price_yen: 5000, cash_price_yen: 5000, coupon_discount_yen: 0, discount_kind: null });
+  expect(none).not.toContain("引き");
+  expect(none).not.toContain("割引");
+});
+
+it("英語表示でも割引の種類どおりに出す（本体 #2492）", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  try {
+    const referral = await render({ status: "in_review", base_price_yen: 5000, cash_price_yen: 4000, coupon_discount_yen: 1000, discount_kind: "referral_code" });
+    expect(referral).toContain("off with referral code discount (20% OFF)");
+    expect(referral).not.toContain("coupon");
+    const coupon = await render({ status: "in_review", base_price_yen: 5000, cash_price_yen: 3000, coupon_discount_yen: 2000, discount_kind: "coupon" });
+    expect(coupon).toContain("off with coupon");
+  } finally {
+    setActiveLocale("ja");
+  }
 });
 
 // #2487：米国（ドル払い）の依頼は、実際の請求（ドルの税込み総額・割引）と支払い状態を出し、円の金額と「なし」は出さない。
