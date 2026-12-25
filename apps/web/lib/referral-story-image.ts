@@ -1,6 +1,6 @@
 import type { Locale } from "./i18n";
 
-// 紹介IDをInstagramストーリーに載せるための画像（本体 #2541、C案）。
+// 紹介コードをInstagramストーリーに載せるための画像（本体 #2541、C案）。
 // ブラウザ内の Canvas で描き、サーバーへは送らない。
 // 配置・色・大きさは運営者が採用した C-ja.png・C-en.png（1080×1920）を写したもの。
 // 上下250pxはストーリーのUI（アカウント名・返信欄）と重なるので、文字は置かず装飾のストライプだけにする。
@@ -21,7 +21,7 @@ const NAVY = "#001233";
 const YELLOW = "#FFCC00";
 
 const SANS = 'Arial, "Helvetica Neue", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif';
-// 紹介IDは 0 と O、1 と I の見分けがつく等幅の書体で描く。
+// 紹介コードは 0 と O、1 と I の見分けがつく等幅の書体で描く。
 const MONO = '"SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Roboto Mono", "Liberation Mono", monospace';
 
 export type StoryTexts = {
@@ -54,7 +54,7 @@ export function storyTexts(locale: Locale, code: string): StoryTexts {
     brand: "TrackTalk",
     headline: ["トップアスリートに", "フォームを見てもらえる"], // i18n-data
     offer: "初回20%OFF", // i18n-data
-    codeLabel: "紹介ID", // i18n-data
+    codeLabel: "紹介コード", // i18n-data
     code,
     instruction: "申込み時に入力してね", // i18n-data
     accessLabel: "アクセスはこちらから", // i18n-data
@@ -92,7 +92,7 @@ function text(ctx: StoryContext, value: string, x: number, y: number, size: numb
   ctx.fillText(value, x, y);
 }
 
-// 紹介IDは字間を広げて1文字ずつ描く（Canvas の letterSpacing に頼らない）。
+// 紹介コードは字間を広げて1文字ずつ描く（Canvas の letterSpacing に頼らない）。
 // 横幅 CODE_MAX_WIDTH に収まらなければ、収まるまで文字を小さくする。
 const CODE_MAX_WIDTH = 920;
 const CODE_SIZE = 205;
@@ -181,7 +181,7 @@ type StoryCanvas = Pick<HTMLCanvasElement, "width" | "height" | "toBlob"> & {
 
 const defaultCanvas = (): StoryCanvas => document.createElement("canvas") as unknown as StoryCanvas;
 
-// 紹介ID入りの PNG を作る。Canvas が使えないときや書き出せないときは失敗にする。
+// 紹介コード入りの PNG を作る。Canvas が使えないときや書き出せないときは失敗にする。
 export async function createReferralStoryImage(code: string, locale: Locale, makeCanvas: () => StoryCanvas = defaultCanvas): Promise<Blob> {
   const canvas = makeCanvas();
   canvas.width = STORY_WIDTH;

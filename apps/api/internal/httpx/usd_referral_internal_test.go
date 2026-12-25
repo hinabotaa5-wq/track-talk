@@ -52,7 +52,7 @@ func newUSDReferralFixture(t *testing.T) *usdReferralFixture {
 		return id
 	}
 	f.exec("INSERT INTO profiles(id) VALUES ($1)", f.owner)
-	// 起点注文は紹介IDに紐付く（#1961）ため、注文行が先に存在するのが本番の形。
+	// 起点注文は紹介コードに紐付く（#1961）ため、注文行が先に存在するのが本番の形。
 	f.exec(`INSERT INTO commerce_orders(order_id,user_id,coach_id,product,state,is_test,paid_at)
 		VALUES($1,$2,$2,'standard','in_progress',false,now())`, f.origin, f.owner)
 	f.record(db.CommerceOrder{UserID: f.owner, OrderID: f.origin}, db.CommerceUsCheckout{})

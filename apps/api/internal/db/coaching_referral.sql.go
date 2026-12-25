@@ -86,7 +86,7 @@ type CoachingReferralAlreadyCountedParams struct {
 	Buyer uuid.UUID `json:"buyer"`
 }
 
-// 入力された紹介IDの紹介者に、この購入者がすでに有効カウントされているか。
+// 入力された紹介コードの紹介者に、この購入者がすでに有効カウントされているか。
 func (q *Queries) CoachingReferralAlreadyCounted(ctx context.Context, arg CoachingReferralAlreadyCountedParams) (bool, error) {
 	row := q.db.QueryRow(ctx, coachingReferralAlreadyCounted, arg.Code, arg.Buyer)
 	var column_1 bool
@@ -149,7 +149,7 @@ type GetUsableCoachingReferralParams struct {
 	Buyer uuid.UUID `json:"buyer"`
 }
 
-// 使える紹介ID：他人の・終了していないIDで、その紹介者に有効カウント済みの購入者ではない。
+// 使える紹介コード：他人の・終了していないIDで、その紹介者に有効カウント済みの購入者ではない。
 func (q *Queries) GetUsableCoachingReferral(ctx context.Context, arg GetUsableCoachingReferralParams) (string, error) {
 	row := q.db.QueryRow(ctx, getUsableCoachingReferral, arg.Code, arg.Buyer)
 	var code string
@@ -166,7 +166,7 @@ type IssueCoachingReferralOriginParams struct {
 	PaymentID *uuid.UUID `json:"payment_id"`
 }
 
-// 単発カードの仮押さえ時点の起点購入として紹介IDを発行する（有効なIDがあれば何もしない）。
+// 単発カードの仮押さえ時点の起点購入として紹介コードを発行する（有効なIDがあれば何もしない）。
 func (q *Queries) IssueCoachingReferralOrigin(ctx context.Context, arg IssueCoachingReferralOriginParams) error {
 	_, err := q.db.Exec(ctx, issueCoachingReferralOrigin, arg.Owner, arg.PaymentID)
 	return err
@@ -181,7 +181,7 @@ type IssueUSDCoachingReferralOriginParams struct {
 	OrderID string    `json:"order_id"`
 }
 
-// USD注文の支払い完了時点の起点購入として紹介IDを発行し、注文を紐付ける
+// USD注文の支払い完了時点の起点購入として紹介コードを発行し、注文を紐付ける
 // （有効なIDがあれば何もしない。起点注文の全額返金・異議で周を取り消すため）。
 func (q *Queries) IssueUSDCoachingReferralOrigin(ctx context.Context, arg IssueUSDCoachingReferralOriginParams) error {
 	_, err := q.db.Exec(ctx, issueUSDCoachingReferralOrigin, arg.Owner, arg.OrderID)
