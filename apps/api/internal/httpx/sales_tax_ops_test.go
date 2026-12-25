@@ -57,6 +57,60 @@ func TestNewNexusAlertCandidatesDedup(t *testing.T) {
 	}
 }
 
+func TestNewNexusAlertCandidatesRolling12MonthChange(t *testing.T) {
+	// Issue #2497: a rolling-12 state's window label changes monthly
+	// (rolling12-YYYY-MM), but the same level must not notify again
+	// just because the month rolled over.
+	previous := map[string]string{"KY|rolling12-2026-12": "notify_80_register"}
+	sameLevelNextMonth := []nexusAlertCandidate{
+		{State: "KY", Level: "notify_80_register", PeriodKey: "rolling12-2027-01"},
+	}
+	if got := newNexusAlertCandidates(previous, sameLevelNextMonth); len(got) != 0 {
+		t.Fatalf("same level re-notified on month change: %+v", got)
+	}
+	// Legacy monthly rows from several months fold to the highest level.
+	legacy := map[string]string{
+		"KY|rolling12-2026-11": "notify_50",
+		"KY|rolling12-2026-12": "notify_80_register",
+	}
+	if got := newNexusAlertCandidates(legacy, sameLevelNextMonth); len(got) != 0 {
+		t.Fatalf("legacy monthly rows not folded: %+v", got)
+	}
+	// A level rise in the new month still notifies: 50% -> 80%, and
+	// 80% -> exceeded.
+	rise := []nexusAlertCandidate{
+		{State: "KY", Level: "notify_80_register", PeriodKey: "rolling12-2027-01"},
+	}
+	if got := newNexusAlertCandidates(
+		map[string]string{"KY|rolling12-2026-12": "notify_50"}, rise,
+	); len(got) != 1 {
+		t.Fatalf("50%% -> 80%% rise did not notify: %+v", got)
+	}
+	exceeded := []nexusAlertCandidate{
+		{State: "KY", Level: "exceeded", PeriodKey: "rolling12-2027-01"},
+	}
+	if got := newNexusAlertCandidates(previous, exceeded); len(got) != 1 {
+		t.Fatalf("threshold exceeded did not notify: %+v", got)
+	}
+	// Dedupe is per state: another state at the same level notifies.
+	otherState := []nexusAlertCandidate{
+		{State: "TN", Level: "notify_80_register", PeriodKey: "rolling12-2027-01"},
+	}
+	if got := newNexusAlertCandidates(previous, otherState); len(got) != 1 {
+		t.Fatalf("other state suppressed: %+v", got)
+	}
+	// The stored period key for rolling windows is month-free; other
+	// period labels are untouched.
+	if got := nexusAlertPeriodKey("rolling12-2027-01"); got != "rolling12" {
+		t.Fatalf("rolling period key %q", got)
+	}
+	for _, label := range []string{"2027", "2026-10/2027-09", "all"} {
+		if got := nexusAlertPeriodKey(label); got != label {
+			t.Fatalf("period key %q became %q", label, got)
+		}
+	}
+}
+
 func TestSalesTaxHoldReasonsDistinguished(t *testing.T) {
 	// NV is a health-data stop only; WA/CT carry both reasons. The seed
 	// rows and code blocks must keep that distinction.
