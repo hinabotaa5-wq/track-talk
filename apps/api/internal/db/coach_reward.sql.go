@@ -14,7 +14,7 @@ import (
 
 const coachRewardUnpaidDomestic = `-- name: CoachRewardUnpaidDomestic :one
 SELECT
-    COALESCE(sum(reward_amount_minor - cancellation_minor), 0)::bigint AS unpaid_minor,
+    COALESCE(sum(GREATEST(reward_amount_minor - cancellation_minor - offset_minor, 0)), 0)::bigint AS unpaid_minor,
     COALESCE(bool_or(carried_over), false)::boolean AS already_carried_over
 FROM coach_reward_records
 WHERE coach_id = $1::uuid
@@ -28,7 +28,9 @@ type CoachRewardUnpaidDomesticRow struct {
 }
 
 // 国内繰り越し判定用: 未払い (accrued / partially_cancelled) の JPY 残高と
-// 繰り越し済み未払いがあるかどうか。
+// 繰り越し済み未払いがあるかどうか。残高は相殺 (offset_minor) 込みの実額で、
+// 送金束ね (adminCreateCoachRemittance) が純額 0 以下の行を対象外にするのに合わせ、
+// 行ごとに 0 で下限を切る（相殺超過分で他の行の未払いを減らさない）。
 func (q *Queries) CoachRewardUnpaidDomestic(ctx context.Context, coachID uuid.UUID) (CoachRewardUnpaidDomesticRow, error) {
 	row := q.db.QueryRow(ctx, coachRewardUnpaidDomestic, coachID)
 	var i CoachRewardUnpaidDomesticRow
