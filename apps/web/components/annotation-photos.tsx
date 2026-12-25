@@ -1,11 +1,10 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { VideoStepControls } from "@/components/video-step-controls";
 import { apiFetch, apiErrorText } from "@/lib/api";
 import { L } from "@/lib/i18n";
 import type { ReviewAnnotationPhoto } from "@/lib/types";
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 // 注釈写真（本体 #2052）。コーチが選手動画を止めたコマを取り込み、ペン・直線・矢印・丸で描き込んで回答に添える。
 // 標準の Canvas と Pointer Events だけで作り、マウス・タッチ・ペンで動く。書き出しは JPEG で、API が中身を確かめて書き直す。
@@ -106,12 +105,6 @@ export function AnnotationEditor({
 }) {
   const [videoIndex, setVideoIndex] = useState(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  // スクラバーが動画のイベントを読めるよう、要素を state でも持つ。
-  const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
-  const attachVideo = useCallback((node: HTMLVideoElement | null) => {
-    videoRef.current = node;
-    setVideoElement(node);
-  }, []);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const frameRef = useRef<ImageData | null>(null);
   const [captured, setCaptured] = useState(false);
@@ -239,12 +232,11 @@ export function AnnotationEditor({
         {/* Canvas に取り込むので crossOrigin を付けて読む（CORS を許す配信元だけ書き出せる）。 */}
         {video ? (
           <video
-            ref={attachVideo}
+            ref={videoRef}
             src={video.url} crossOrigin="anonymous" controls playsInline preload="metadata" className="mx-auto max-h-[60vh] w-full rounded-lg bg-black"
           />
         ) : null}
         {/* 止めたいコマを探しやすいよう、再生位置スクラバーを動画の下に置く（長さが分かるまでスクラバーは無効）。 */}
-        {video ? <VideoStepControls video={videoElement} /> : null}
         <Button type="button" className="w-full" onClick={capture} disabled={!video}>{L("このコマに描き込む")}</Button>
       </div>
       <canvas

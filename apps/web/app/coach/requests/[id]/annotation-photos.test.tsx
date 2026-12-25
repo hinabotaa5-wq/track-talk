@@ -335,37 +335,15 @@ it("#2092 注釈写真が下書きで復元され、送信後に下書きが破�
   expect(localStorage.getItem("coach-answer-draft:r1:standard")).toBeNull();
 });
 
-// レーンI：コマ選びに再生位置スクラバー。#2383 で動画の下の操作ボタン（コマ送り・再生速度・全画面）は削除。
-it("コマ選びにスクラバーだけが出て、スクラバーで再生位置が動き、再生に追従する。取り込んだコマはその位置", async () => {
+it("動画の標準コントロールで位置を選び", async () => {
   serve(base);
   await renderPage();
-  // コーチが見る選手動画（スタンダード）の下には操作列を出さない。
-  expect(container.querySelectorAll('[data-testid="video-step-controls"]')).toHaveLength(0);
-
   await click("動画のコマに描き込んで写真を付ける");
   const editor = container.querySelector('[data-testid="annotation-editor"]')!;
-  const video = editor.querySelector("video") as HTMLVideoElement;
-  const slider = editor.querySelector('[data-testid="video-scrubber"]') as HTMLInputElement;
-  // 長さが分かるまでは無効。ボタンは出さない。
-  expect(slider.disabled).toBe(true);
-  expect(editor.querySelector('[data-testid="video-step-controls"] button')).toBeNull();
-
-  let time = 0;
-  Object.defineProperty(video, "duration", { configurable: true, get: () => 3 });
-  Object.defineProperty(video, "currentTime", { configurable: true, get: () => time, set: (v: number) => { time = v; } });
-  video.pause = () => {};
-  await act(async () => { video.dispatchEvent(new Event("loadedmetadata")); });
-  expect(slider.disabled).toBe(false);
-
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider, "1.5");
-    slider.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  expect(time).toBe(1.5);
-  time = 2.25;
-  await act(async () => { video.dispatchEvent(new Event("timeupdate")); });
-  expect(Number(slider.value)).toBeCloseTo(2.25);
-
+  const video = editor.querySelector("video")!;
+  expect(video.controls).toBe(true);
+  expect(editor.querySelector('input[type="range"]')).toBeNull();
+  video.currentTime = 1.5;
   await captureFrame(editor);
   expect(drawn).toContain("drawImage");
 });
