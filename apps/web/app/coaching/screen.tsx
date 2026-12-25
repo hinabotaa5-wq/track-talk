@@ -19,7 +19,7 @@ export async function coachingScreen(locale: Locale) {
     <>
       {coachingEnabled && <Suspense fallback={null}><PurchaseSourceEntry /></Suspense>}
       <CoachingGate announceVideoReviewStart open={coachingEnabled}>
-        <CoachingBody preview={preview ? <>{preview}<CoachingFaq english={locale === "en"} /></> : null}>
+        <CoachingBody initialCoaches={preview?.coaches} preview={preview ? <>{preview.preview}<CoachingFaq english={locale === "en"} /></> : null}>
           {coachingEnabled ? <CoachingFaq /> : null}
         </CoachingBody>
       </CoachingGate>

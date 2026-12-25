@@ -14,7 +14,7 @@ export async function publicPreview(locale: Locale) {
   if (!data?.coaches?.length) return null;
   const english = locale === "en";
   const label = (ja: string) => english ? en[ja] : ja;
-  return (
+  return { coaches: data.coaches, preview: (
     <section data-coaching-preview="" lang={locale} className="mx-auto max-w-md space-y-5 pb-8">
       <h1 className="text-2xl font-bold">{english ? coachingTitleEn : "動画で陸上フォーム診断"}</h1>
       {data.coaches.map((coach) => {
@@ -48,5 +48,5 @@ export async function publicPreview(locale: Locale) {
         );
       })}
     </section>
-  );
+  ) };
 }
