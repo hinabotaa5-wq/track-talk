@@ -4227,6 +4227,7 @@ export const en: Readonly<Record<string, string>> = {
   "お支払い額: {v0}（税込）": "Amount: {v0} (tax incl.)",
   "（クーポンで{v0}引き）": " ({v0} off with coupon)",
   "（紹介コード割引（20%OFF）で{v0}引き）": " ({v0} off with referral code discount (20% OFF))",
+  "（割引{v0}）": " ({v0} discount)",
   "お支払い: {v0}": "Payment: {v0}",
   "支払い済み": "Paid",
   "返金手続き中": "Refund in progress",

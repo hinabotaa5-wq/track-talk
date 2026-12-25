@@ -1043,6 +1043,8 @@ export type ReviewRequest = {
   coach?: ReviewCoach | null;
   // 詳細を開いたときだけ付く。支払い画面を開いただけのものは含まない。
   payment?: ReviewPayment | null;
+  // 割引の種類（本体 #2492）。選手本人の詳細にだけ付く。種類の記録が無い古い依頼・割引なしは null。
+  discount_kind?: "referral_code" | "coupon" | null;
   usd_payment?: ReviewUsdPayment | null;
   // 選手本人の詳細にだけ付く。返却後の匿名の感想を送ったかどうか（本体 #911）。
   feedback_submitted?: boolean;

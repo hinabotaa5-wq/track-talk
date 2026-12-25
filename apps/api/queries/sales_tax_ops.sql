@@ -75,6 +75,10 @@ RETURNING *;
 SELECT * FROM sales_tax_liability_entries ORDER BY created_at DESC, id DESC
 LIMIT 200;
 
+-- name: LockSalesTaxLiability :exec
+-- 同じ州の台帳書き込み（残高チェックを含む納付記録）を1本ずつにする。
+SELECT pg_advisory_xact_lock(hashtextextended('sales-tax-liability:' || sqlc.arg(state)::text, 0));
+
 -- name: SalesTaxLiabilityBalance :one
 SELECT COALESCE(SUM(CASE kind WHEN 'collected' THEN amount_cents
     WHEN 'remitted' THEN -amount_cents ELSE amount_cents END), 0)::bigint
