@@ -51,7 +51,7 @@ export default function USDCheckoutStatusPage() {
     return () => window.clearTimeout(timer);
   }, [waiting, attempt]);
 
-  if (sessionLoading || !session || result?.id !== id) return <PageLoading label={L("お支払いを確認中です。")} />;
+  if (sessionLoading || !session || result?.id !== id) return <PageLoading label={L("お支払いの状況を確認しています。")} />;
   const checkout = result.checkout;
   return (
     <div className="mx-auto max-w-md space-y-4">

@@ -38,6 +38,7 @@ export const en: Readonly<Record<string, string>> = {
   "依頼 {id} の記入内容と訳文を削除します。元に戻せません。": "This permanently deletes the text and translations for request {id}. This cannot be undone.",
   "操作に失敗しました。状態を再取得してください。": "The action failed. Check the status again.",
   "依頼の状態を更新しました。": "Request status updated.",
+  "お支払いの状況を確認しています。": "Checking your payment status.",
   "カード・Apple Pay・Google Pay（対応環境のみ）": "Card, Apple Pay or Google Pay (where supported)",
   "割当済み": "Assigned",
   "未割当": "Unassigned",
