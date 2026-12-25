@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/config"
 	"github.com/hinata/track-talk/apps/api/internal/httpx"
 )
 
@@ -582,5 +583,74 @@ func TestReviewPaymentRefundFailedOrCanceledIsRetried(t *testing.T) {
 				t.Fatalf("refund bell title %q", title)
 			}
 		})
+	}
+}
+
+// 差分監査 M-2：返金が failed で終わったら、同じ冪等キー（Stripe は24時間同じ失敗を返す）ではなく
+// 失敗の数を付けた新しいキーで作り直し、運営へ1回だけ知らせる。上限（3回）まで失敗したら作り直さない。
+func TestReviewPaymentFailedRefundRecreatedWithNewKey(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	opsTo := "ops-review-refund-" + uuid.NewString() + "@example.com"
+	h, f := setupStripeConfig(t, func(c *config.Config) { c.OpsAlertEmail = opsTo })
+	f.mu.Lock()
+	f.refundKeepStatus = true
+	f.mu.Unlock()
+	tadmin := adminToken(t, h)
+	_, tu := demoRequester(t, h, tadmin)
+	id := paidReview(t, h, tu, "paypay", "pi_paypay_refund_newkey")
+	execSQLArgs(t, `UPDATE review_requests SET due_at = now() - interval '1 minute' WHERE id = $1`, id)
+	execSQLArgs(t, `UPDATE review_payments SET authorized_at = now() - interval '2 minutes' WHERE request_id = $1`, id)
+
+	f.mu.Lock()
+	f.refundResultStatus = "failed"
+	f.mu.Unlock()
+	if rec := tick(t, h, "tick-secret"); rec.Code != http.StatusOK {
+		t.Fatalf("tick %d %s", rec.Code, rec.Body.String())
+	}
+	if got := reviewPaymentStatus(t, id); got != "captured" || len(f.refundList()) != 1 {
+		t.Fatalf("after failed refund status=%s refunds=%d", got, len(f.refundList()))
+	}
+	if sent := mailsSentTo(opsTo); len(sent) != 1 || !strings.Contains(sent[0].Text, "pi_paypay_refund_newkey") {
+		t.Fatalf("ops alerts %+v, want one naming the payment", sent)
+	}
+
+	// 原因が直ったら、次の tick で新しいキーの返金が作られて返金済みになる。
+	f.mu.Lock()
+	f.refundResultStatus = "succeeded"
+	f.mu.Unlock()
+	if rec := tick(t, h, "tick-secret"); rec.Code != http.StatusOK {
+		t.Fatalf("retry tick %d %s", rec.Code, rec.Body.String())
+	}
+	if got := reviewPaymentStatus(t, id); got != "refunded" || len(f.refundList()) != 2 {
+		t.Fatalf("after retry status=%s refunds=%d", got, len(f.refundList()))
+	}
+	// 返金済みのあとは何度 tick しても返金を作らない。
+	if rec := tick(t, h, "tick-secret"); rec.Code != http.StatusOK || len(f.refundList()) != 2 {
+		t.Fatalf("extra refund after success: %d", len(f.refundList()))
+	}
+	if sent := mailsSentTo(opsTo); len(sent) != 1 {
+		t.Fatalf("ops alerts after success = %d, want 1", len(sent))
+	}
+}
+
+func TestReviewPaymentFailedRefundStopsAtLimit(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, f := setupStripe(t)
+	f.mu.Lock()
+	f.refundKeepStatus = true
+	f.refundResultStatus = "failed"
+	f.mu.Unlock()
+	tadmin := adminToken(t, h)
+	_, tu := demoRequester(t, h, tadmin)
+	id := paidReview(t, h, tu, "paypay", "pi_paypay_refund_limit")
+	execSQLArgs(t, `UPDATE review_requests SET due_at = now() - interval '1 minute' WHERE id = $1`, id)
+	execSQLArgs(t, `UPDATE review_payments SET authorized_at = now() - interval '2 minutes' WHERE request_id = $1`, id)
+	for i := 0; i < 6; i++ {
+		if rec := tick(t, h, "tick-secret"); rec.Code != http.StatusOK {
+			t.Fatalf("tick %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	if got := reviewPaymentStatus(t, id); got != "captured" || len(f.refundList()) != 3 {
+		t.Fatalf("status=%s refunds=%d, want captured and 3 attempts", got, len(f.refundList()))
 	}
 }
