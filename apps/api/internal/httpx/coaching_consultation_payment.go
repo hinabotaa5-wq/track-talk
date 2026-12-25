@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/mail"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
 	"github.com/jackc/pgx/v5"
 )
@@ -379,9 +382,93 @@ func (s *Server) processConsultationRefund(ctx context.Context, id uuid.UUID) er
 	}
 	return err
 }
+
+// 相談返金の自動再試行の上限と間隔（本体 #2495）。failed の返金行1件を1回の試行として数え、
+// 合計 consultationRefundMaxAttempts 回まで作り直す。再作成の間隔は最後の失敗から
+// 1時間・2時間・4時間・8時間と倍にしていく。上限まで失敗し続けたら運営通知を出す。
+const (
+	consultationRefundMaxAttempts       = 5
+	consultationRefundRetryBaseInterval = time.Hour
+)
+
+func consultationRefundRetryDue(failedCount int32, lastFailedAt, now time.Time) bool {
+	if failedCount < 1 || failedCount >= consultationRefundMaxAttempts {
+		return false
+	}
+	wait := consultationRefundRetryBaseInterval << (failedCount - 1)
+	return !now.Before(lastFailedAt.Add(wait))
+}
+
+// recreateFailedConsultationRefunds は、返金が failed のまま refund_pending で止まった相談の
+// 返金を作り直す。作り直した行は直後の pending 処理でそのまま実行される。二重返金は、
+// 相談行のロック下で「failed 以外の行が無いこと」を再確認してから作ることと、
+// pending 行の部分ユニーク索引、返金ごとの操作ID（processConsultationRefund の
+// FindRefundByOperation＋冪等キー）で防ぐ。上限まで失敗した分は作り直さず運営通知を出す
+// （通知は冪等キーで同じ失敗回数につき1通だけ送られ、送信失敗時は次回に送り直される）。
+func (s *Server) recreateFailedConsultationRefunds(ctx context.Context) error {
+	rows, err := s.q.ListFailedConsultationRefunds(ctx)
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	for _, row := range rows {
+		if row.FailedCount >= consultationRefundMaxAttempts {
+			msg := mail.Message{
+				Subject: "相談の返金が繰り返し失敗しています",
+				Text: strings.Join([]string{
+					"相談の返金が上限まで失敗し、自動再試行を止めました。手動での確認・再試行が必要です。",
+					"相談ID：" + row.ConsultationID.String(),
+					"金額：¥" + formatYenNumber(row.PriceYen),
+					"失敗回数：" + strconv.Itoa(int(row.FailedCount)) + "回",
+					"最後の失敗時刻：" + operatorNoticeTime(row.LastFailedAt),
+					"管理画面：" + s.operatorAdminLink(),
+				}, "\n"),
+			}
+			key := "consultation-refund-exhausted-" + row.ConsultationID.String() + "-" + strconv.Itoa(int(row.FailedCount))
+			_ = s.notifyOperatorNotice(ctx, msg, key, "consultation_id", row.ConsultationID.String())
+			continue
+		}
+		if !consultationRefundRetryDue(row.FailedCount, row.LastFailedAt, now) {
+			continue
+		}
+		err := s.tx(ctx, func(q *db.Queries) error {
+			c, err := q.LockConsultation(ctx, row.ConsultationID)
+			if err != nil {
+				return err
+			}
+			if c.Funding != "cash" || c.PaymentState != "refund_pending" || c.Status == "answered" || c.PaymentIntentID == nil {
+				return nil
+			}
+			refunds, err := q.ListConsultationRefunds(ctx, c.ID)
+			if err != nil {
+				return err
+			}
+			failed := 0
+			for _, r := range refunds {
+				if r.Status != "failed" {
+					return nil
+				}
+				failed++
+			}
+			if failed == 0 || failed >= consultationRefundMaxAttempts {
+				return nil
+			}
+			_, err = q.CreateConsultationRefund(ctx, db.CreateConsultationRefundParams{ID: uuid.New(), ConsultationID: c.ID})
+			return err
+		})
+		if err != nil {
+			slog.Error("consultation refund recreate", "consultation", row.ConsultationID, "err", err)
+		}
+	}
+	return nil
+}
+
 func (s *Server) settleConsultationRefunds(ctx context.Context) (int, error) {
 	if !s.stripe.Configured() {
 		return 0, nil
+	}
+	if err := s.recreateFailedConsultationRefunds(ctx); err != nil {
+		return 0, err
 	}
 	rows, err := s.q.ListPendingConsultationRefunds(ctx)
 	if err != nil {
