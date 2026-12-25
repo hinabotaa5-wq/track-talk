@@ -353,9 +353,9 @@ it("表示言語の項目はマイページの設定一覧に出さない（運�
 });
 
 it.each([
-  { friends: 0, granted: false, label: "このコードを使って友達が購入すると、20%が割り引かれます。また、あなたには20%OFFクーポンが配布されます。有効期限は6ヶ月です。" },
-  { friends: 1, granted: false, label: "このコードを使って友達が購入すると、20%が割り引かれます。また、あなたには20%OFFクーポンが配布されます。有効期限は6ヶ月です。" },
-  { friends: 2, granted: true, label: "このコードを使って友達が購入すると、20%が割り引かれます。また、あなたには20%OFFクーポンが配布されます。有効期限は6ヶ月です。" },
+  { friends: 0, granted: false, label: "誰かがこのIDを使って購入するとあなたは20%オフのクーポンがもらえます" },
+  { friends: 1, granted: false, label: "誰かがこのIDを使って購入するとあなたは20%オフのクーポンがもらえます" },
+  { friends: 2, granted: true, label: "誰かがこのIDを使って購入するとあなたは20%オフのクーポンがもらえます" },
 ])("マイページに紹介コードと進捗を表示する ($friends人)", async ({ friends, granted, label }) => {
   mock.referral.mockResolvedValue({ referral: {
     code: "K7M3QX", active: !granted, friend_count: friends,
