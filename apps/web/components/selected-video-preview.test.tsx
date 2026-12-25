@@ -37,7 +37,7 @@ it("blob: URL を再生できる表示にし、ファイル名を添える", asy
   const video = container.querySelector("video")!;
   expect(video).not.toBeNull();
   expect(video.controls).toBe(true);
-  expect(video.getAttribute("src")).toBe("blob:https://example.test/abc-123");
+  expect(video.getAttribute("src")).toBe("blob:https://example.test/abc-123#t=0.1");
   expect(container.textContent).toContain("run.mp4");
 });
 

@@ -1392,7 +1392,7 @@ it("#2089: 選んだ動画を小さく再生できる表示にし、確認画面
   const formVideo = groups()[0].querySelector("video")!;
   expect(formVideo).not.toBeNull();
   expect(formVideo.controls).toBe(true);
-  expect(formVideo.getAttribute("src")).toBe("blob:preview");
+  expect(formVideo.getAttribute("src")).toBe("blob:preview#t=0.1");
   await act(async () => button("申込み内容を確認する").click());
   await flush();
   const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!;

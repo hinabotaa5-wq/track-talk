@@ -174,6 +174,7 @@ function StandardRequestPage() {
   const [usConsent, setUsConsent] = useState(false);
   const [usHealthConsent, setUsHealthConsent] = useState(false);
   const usConsentReady = residenceCountry !== "US" || (usConsent && usHealthConsent);
+  const [completedFile, setCompletedFile] = useState<File | null>(null);
   const [upload, setUpload] = useState<CloudinaryUploadProgress | null>(null);
   const [estimate, setEstimate] = useState<ReviewEstimate | null>(null);
   const [couponAccount, setCouponAccount] = useState<CouponAccount | null>(null);
@@ -276,6 +277,7 @@ function StandardRequestPage() {
         }, controller.signal);
         if (payload.public_id !== signed.public_id) throw new Error(L("アップロードに失敗しました"));
         job.status = "ready";
+        if (preparedVideoUpload.current === job) setCompletedFile(video);
         if (preparedVideoUpload.current === job) setUpload(null);
         return payload;
       }).catch((err: unknown) => {
@@ -730,7 +732,7 @@ function StandardRequestPage() {
           </fieldset>
 
           <div className="text-sm">
-            <VideoFileInput
+            <VideoFileInput onOpen={() => setVideoError("")}
               label={L("動画（{maxReviewSeconds}秒まで）", { maxReviewSeconds })}
               error={videoError || null}
               disabled={pending}
@@ -738,6 +740,7 @@ function StandardRequestPage() {
             />
           </div>
           {file ? <SelectedVideoPreview file={file} /> : null}
+          {file && completedFile === file && !upload && <VideoUploadState status="complete" percent={100} />}
           {upload ? (
             <VideoUploadState status={upload.total > 0 && upload.loaded >= upload.total ? "processing" : "uploading"} percent={upload.percent} testId="standard-video-upload-status" />
           ) : null}
