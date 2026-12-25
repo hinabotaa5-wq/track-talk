@@ -798,6 +798,7 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 	// 返却した回答（グループごとの記入とまとめ）を訳す（海外コーチのときだけ。失敗しても返却は成功のまま）。
 	s.translateReviewAfterWrite(r.Context(), rr)
 	out := s.coachRequestJSON(rr, true)
+	s.attachCoachUSDRewardAfterWrite(r.Context(), out)
 	addCoachAthleteInfo(out, rr)
 	resp := s.reviewResponseJSON(rs)
 	if err := s.withAnnotationPhotos(r.Context(), s.pool, resp, rr.ID); err != nil {

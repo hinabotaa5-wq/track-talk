@@ -5,7 +5,8 @@ import { isPremium } from "@/lib/premium";
 import { ReviewInfoHistory } from "@/components/review-info-request";
 import { apiFetch } from "@/lib/api";
 import { LoadError } from "@/components/load-error";
-import { formatDateTime, formatLocalDateTime, formatTimeLeft, formatYen } from "@/lib/format";
+import { formatDateTime, formatLocalDateTime, formatTimeLeft } from "@/lib/format";
+import { CoachRewardLine } from "@/components/coach-reward-line";
 import { coachReviewStatusLabel } from "@/lib/review";
 import { L, t, type Locale } from "@/lib/i18n";
 import { coachEventLabels } from "@/lib/coach-recruit";
@@ -30,9 +31,7 @@ function RequestSummary({ request, locale }: { request: CoachReviewRequest; loca
           {" · "}{formatTimeLeft(request.due_at)}
         </p>
       )}
-      {typeof request.coach_reward_yen === "number" ? (
-        <p className="text-xs text-slate-300">{L("この依頼の報酬")}: {formatYen(request.coach_reward_yen)}</p>
-      ) : null}
+      <CoachRewardLine request={request} className="text-xs text-slate-300" />
     </div>
   );
 }

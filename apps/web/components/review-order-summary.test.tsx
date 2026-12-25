@@ -37,3 +37,27 @@ it("返金・取消済みの支払いを区別する", async () => {
   const text = await render({ status: "expired", cash_price_yen: 1500, payment: { status: "refunded" } as ReviewRequest["payment"] });
   expect(text).toContain("お支払い: 取り消し・返金済み");
 });
+
+// #2487：米国（ドル払い）の依頼は、実際の請求（ドルの税込み総額・割引）と支払い状態を出し、円の金額と「なし」は出さない。
+it("米国の依頼はドルの税込み総額と割引・支払い状態を出し、円の金額と「なし」を出さない（本体 #2487）", async () => {
+  const usd = (p: Partial<NonNullable<ReviewRequest["usd_payment"]>>) => ({
+    currency: "USD", price_cents: 5000, discount_cents: 0, discount_kind: null, tax_cents: 300, total_cents: 5300, status: "paid", ...p,
+  }) as NonNullable<ReviewRequest["usd_payment"]>;
+  const plain = await render({ status: "in_review", base_price_yen: undefined, payment: null, usd_payment: usd({}) });
+  expect(plain).toContain("お支払い額: $53.00（税込）");
+  expect(plain).toContain("お支払い: 支払い済み");
+  expect(plain).not.toContain("円");
+  expect(plain).not.toContain("なし");
+  expect(plain).not.toContain("引き");
+
+  const referral = await render({ status: "in_review", usd_payment: usd({ discount_cents: 1000, discount_kind: "referral_code", total_cents: 4240, tax_cents: 240 }) });
+  expect(referral).toContain("お支払い額: $42.40（税込）");
+  expect(referral).toContain("（紹介コード割引（20%OFF）で$10.00引き）");
+
+  const coupon = await render({ status: "in_review", usd_payment: usd({ discount_cents: 650, discount_kind: "coupon", total_cents: 4671, tax_cents: 321 }) });
+  expect(coupon).toContain("（クーポンで$6.50引き）");
+
+  expect(await render({ status: "expired", usd_payment: usd({ status: "refunded" }) })).toContain("お支払い: 返金済み");
+  expect(await render({ status: "expired", usd_payment: usd({ status: "refund_pending" }) })).toContain("お支払い: 返金手続き中");
+  expect(await render({ status: "returned", usd_payment: usd({ status: "partially_refunded" }) })).toContain("お支払い: 一部返金済み");
+});

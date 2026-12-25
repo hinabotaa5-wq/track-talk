@@ -4226,7 +4226,11 @@ export const en: Readonly<Record<string, string>> = {
   // 依頼画面の注文の再掲（穴調査 13-3）。
   "お支払い額: {v0}（税込）": "Amount: {v0} (tax incl.)",
   "（クーポンで{v0}引き）": " ({v0} off with coupon)",
+  "（紹介コード割引（20%OFF）で{v0}引き）": " ({v0} off with referral code discount (20% OFF))",
   "お支払い: {v0}": "Payment: {v0}",
+  "支払い済み": "Paid",
+  "返金手続き中": "Refund in progress",
+  "ドル建てで別途確定します": "Set separately in US dollars",
   // 支払いボタン・2FA欄の読み上げ名（穴調査 13-6）。
   "カードで払う {v0}／回（税込）": "Pay by card, {v0} per review (tax incl.)",
   "認証コード（6桁）": "Authentication code (6 digits)",

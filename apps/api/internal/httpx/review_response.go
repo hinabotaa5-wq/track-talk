@@ -213,6 +213,11 @@ func (s *Server) getCoachReviewRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := s.coachRequestJSON(rr, coachSeesVideo(rr))
+	// ドルの依頼は円の報酬を外し、ドル建ての報酬記録の額を出す（本体 #2487）。
+	if err := s.attachCoachUSDReward(r.Context(), s.q, out); err != nil {
+		MapDBError(w, err)
+		return
+	}
 	// 申込で選手が任意で書いた選手情報（本体 #1013 補足）。相談内容と並べて詳細で見せる。未入力は null。
 	addCoachAthleteInfo(out, rr)
 	athlete, err := s.q.GetProfileByID(r.Context(), rr.RequesterID)
@@ -489,6 +494,7 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 	// 返却した回答を訳す（海外コーチのときだけ。失敗しても返却は成功のまま）。
 	s.translateReviewAfterWrite(r.Context(), rr)
 	out := s.coachRequestJSON(rr, true)
+	s.attachCoachUSDRewardAfterWrite(r.Context(), out)
 	addCoachAthleteInfo(out, rr)
 	resp := s.reviewResponseJSON(rs)
 	resp["offer_items"] = responseItemsJSON(responseItems)
@@ -615,7 +621,7 @@ func (s *Server) writeRequesterReview(w http.ResponseWriter, r *http.Request, rr
 		return
 	}
 	out["coach"] = coach
-	if err := s.attachReviewPayment(r.Context(), out, rr.ID); err != nil {
+	if err := s.attachReviewPaymentAndUSD(r.Context(), out, rr.ID); err != nil {
 		MapDBError(w, err)
 		return
 	}

@@ -1,10 +1,39 @@
 import { L } from "@/lib/i18n";
 import { formatYen } from "@/lib/format";
-import type { ReviewRequest } from "@/lib/types";
+import { formatUsdCents } from "@/lib/us-tax-quote";
+import type { ReviewRequest, ReviewUsdPayment } from "@/lib/types";
+
+// 米国（ドル払い）の依頼の支払い状態（本体 #2487）。ドルの支払いは支払い時に確定し、仮押さえはない。
+function usdPaymentLabel(p: ReviewUsdPayment): string {
+  switch (p.status) {
+    case "refunded": return L("返金済み");
+    case "partially_refunded": return L("一部返金済み");
+    case "refund_pending": return L("返金手続き中");
+    default: return L("支払い済み");
+  }
+}
 
 // 依頼の支払額・支払状態を1行ずつ再掲する（穴調査 13-3）。コーチ名は回答の見出しにだけ出す既存の決まり（本体 #984）を守り、ここには出さない。申込後や決済から戻ったときに、
 // 何の支払いかを画面で確かめられるようにする。値は API の依頼（作成時に固定した価格）をそのまま出す。
 export function ReviewOrderSummary({ request }: { request: ReviewRequest }) {
+  // 米国の依頼は、実際に請求したドルの税込み総額と割引を出す。円の金額（コーチの日本向け価格）と
+  // 「お支払い: なし」は出さない（本体 #2487）。通貨は依頼の通貨で決め、表示言語では切り替えない。
+  const usd = request.usd_payment;
+  if (usd) {
+    return (
+      <div data-testid="review-order-summary" className="space-y-0.5 text-sm text-slate-300">
+        <p>
+          <span className="[word-break:keep-all]">{L("お支払い額: {v0}（税込）", { v0: formatUsdCents(usd.total_cents) })}</span>
+          {usd.discount_cents > 0
+            ? usd.discount_kind === "referral_code"
+              ? L("（紹介コード割引（20%OFF）で{v0}引き）", { v0: formatUsdCents(usd.discount_cents) })
+              : L("（クーポンで{v0}引き）", { v0: formatUsdCents(usd.discount_cents) })
+            : null}
+        </p>
+        <p>{L("お支払い: {v0}", { v0: usdPaymentLabel(usd) })}</p>
+      </div>
+    );
+  }
   // 仮押さえ（authorized）と確定（captured）を分けて出す（本体 #2282。どちらも「済み」だと
   // 着手前キャンセル可の説明と合わなかった）。
   const paymentLabel = request.payment?.status === "authorized"
