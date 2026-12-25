@@ -1,6 +1,6 @@
 // 紹介IDのストーリー画像（本体 #2541、C案）。Canvas はモックし、描く文字列と書き出し形式を確かめる。
 import { describe, expect, it, vi } from "vitest";
-import { createReferralStoryImage, drawReferralStory, fitCodeLayout, storyTexts, type StoryContext } from "./referral-story-image";
+import { createReferralStoryImage, drawReferralStory, fitCodeLayout, MENTION_AREA, storyTexts, type StoryContext } from "./referral-story-image";
 
 type Call = { text: string; x: number; y: number; font: string; fillStyle: string };
 
@@ -11,6 +11,7 @@ function recorder(charWidth = (font: string) => Number(/(\d+)px/.exec(font)?.[1]
     fillStyle: "", font: "", textAlign: "start", textBaseline: "alphabetic",
     fillRect: vi.fn((...args: number[]) => { rects.push(args); }),
     beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(), fill: vi.fn(),
+    strokeStyle: "", lineWidth: 1, setLineDash: vi.fn(), arcTo: vi.fn(), stroke: vi.fn(),
     fillText: vi.fn(function (this: StoryContext, text: string, x: number, y: number) { calls.push({ text, x, y, font: ctx.font, fillStyle: String(ctx.fillStyle) }); }),
     measureText: vi.fn((text: string) => ({ width: [...text].length * charWidth(ctx.font) }) as TextMetrics),
   };
@@ -25,8 +26,8 @@ function fakeCanvas(ctx: StoryContext | null, blob: Blob | null = new Blob(["png
   };
 }
 
-const JA = ["#PR", "TrackTalk", "トップアスリートに", "フォームを見てもらえる", "初回20%OFF", "紹介ID", "申込み時に入力してね"];
-const EN = ["#ad", "TrackTalk", "Get your sprint form", "reviewed by elite sprinters", "20% off your first review", "Referral code", "Enter it when you book"];
+const JA = ["#PR", "TrackTalk", "トップアスリートに", "フォームを見てもらえる", "初回20%OFF", "紹介ID", "申込み時に入力してね", "アクセスはこちらから"];
+const EN = ["#ad", "TrackTalk", "Get your sprint form", "reviewed by elite sprinters", "20% off your first review", "Referral code", "Enter it when you book", "Visit us here"];
 
 describe("createReferralStoryImage", () => {
   it.each([
@@ -43,18 +44,23 @@ describe("createReferralStoryImage", () => {
     const drawn = calls.map((c) => c.text);
     // 紹介IDは1文字ずつ描く。
     expect(drawn.filter((t) => [...t].length === 1).join("")).toBe("K7M3QX");
-    expect(drawn.filter((t) => [...t].length > 1)).toEqual([texts[1], texts[0], texts[2], texts[3], texts[5], texts[4], texts[6]]);
+    expect(drawn.filter((t) => [...t].length > 1)).toEqual([texts[1], texts[0], texts[2], texts[3], texts[5], texts[4], texts[6], texts[7]]);
     const joined = drawn.join(" ");
     for (const banned of ["http", "netlify", "@tracktalk", "tracktalk.office"]) expect(joined).not.toContain(banned);
   });
 
-  it("上下250pxには文字を置かず、メンション用の空欄（y 1500〜1680）にも文字を置かない", async () => {
+  it("上下250pxには文字を置かず、右下のメンション用の空欄にも文字を置かない。案内は空欄の真上", async () => {
     const { ctx, calls } = recorder();
     await createReferralStoryImage("K7M3QX", "ja", () => fakeCanvas(ctx) as never);
     for (const c of calls) {
       expect(c.y).toBeGreaterThan(250);
-      expect(c.y).toBeLessThan(1500);
+      expect(c.y).toBeLessThan(1920 - 250);
+      expect(c.y < MENTION_AREA.top || c.x < MENTION_AREA.left || c.x > MENTION_AREA.right).toBe(true);
     }
+    const label = calls.find((c) => c.text === "アクセスはこちらから")!;
+    expect(label.x).toBe((MENTION_AREA.left + MENTION_AREA.right) / 2);
+    expect(label.y).toBeLessThan(MENTION_AREA.top);
+    expect(label.y).toBeGreaterThan(MENTION_AREA.top - 60);
   });
 
   it("紹介IDは画像の中で最も大きい文字", async () => {
@@ -84,6 +90,20 @@ describe("fitCodeLayout", () => {
 });
 
 describe("drawReferralStory", () => {
+  it("メンション用の空欄を点線の枠で囲む", () => {
+    const { ctx } = recorder();
+    drawReferralStory(ctx, storyTexts("ja", "K7M3QX"));
+    const c = ctx as unknown as { setLineDash: ReturnType<typeof vi.fn>; arcTo: ReturnType<typeof vi.fn>; stroke: ReturnType<typeof vi.fn> };
+    expect(c.setLineDash.mock.calls[0][0].length).toBeGreaterThan(0);
+    expect(c.stroke).toHaveBeenCalledTimes(1);
+    const xs = c.arcTo.mock.calls.flatMap((args: number[]) => [args[0], args[2]]);
+    const ys = c.arcTo.mock.calls.flatMap((args: number[]) => [args[1], args[3]]);
+    expect(Math.min(...xs)).toBe(MENTION_AREA.left);
+    expect(Math.max(...xs)).toBe(MENTION_AREA.right);
+    expect(Math.min(...ys)).toBe(MENTION_AREA.top);
+    expect(Math.max(...ys)).toBe(MENTION_AREA.bottom);
+  });
+
   it("地を白で塗る", () => {
     const { ctx, rects } = recorder();
     drawReferralStory(ctx, storyTexts("ja", "K7M3QX"));
