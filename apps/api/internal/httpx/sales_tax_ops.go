@@ -106,14 +106,45 @@ type nexusAlertCandidate struct {
 	TxCount    int64
 }
 
+// nexusAlertPeriodKey is the dedupe period for an alert. A rolling
+// 12-month window is labelled by month (rolling12-YYYY-MM) for display,
+// but the month must not make the same level notify again every month:
+// dedupe is per state and level, so the rolling label collapses to a
+// constant. Calendar-year and fiscal-year labels stay distinct, so a
+// new measurement period still re-notifies (see migration 000263).
+func nexusAlertPeriodKey(periodKey string) string {
+	if periodKey == "rolling12" || strings.HasPrefix(periodKey, "rolling12-") {
+		return "rolling12"
+	}
+	return periodKey
+}
+
+func nexusAlertDedupeKey(state, periodKey string) string {
+	return state + "|" + nexusAlertPeriodKey(periodKey)
+}
+
 // newNexusAlertCandidates returns only level transitions not yet
-// notified, so 50% and 80% each notify once per state.
+// notified, so 50% and 80% each notify once per state (and measurement
+// period, except that a rolling-12 window does not re-notify monthly).
+// Previous keys may carry legacy monthly rolling12 labels; they fold
+// into the same dedupe key, keeping the highest notified level.
 func newNexusAlertCandidates(previous map[string]string,
 	current []nexusAlertCandidate) []nexusAlertCandidate {
+	notified := map[string]string{}
+	for key, level := range previous {
+		state, periodKey, ok := strings.Cut(key, "|")
+		if !ok {
+			continue
+		}
+		dedupeKey := nexusAlertDedupeKey(state, periodKey)
+		if nexusAlertRank(level) > nexusAlertRank(notified[dedupeKey]) {
+			notified[dedupeKey] = level
+		}
+	}
 	var out []nexusAlertCandidate
 	for _, c := range current {
-		key := c.State + "|" + c.PeriodKey
-		if c.Level != "" && nexusAlertRank(c.Level) > nexusAlertRank(previous[key]) {
+		key := nexusAlertDedupeKey(c.State, c.PeriodKey)
+		if c.Level != "" && nexusAlertRank(c.Level) > nexusAlertRank(notified[key]) {
 			out = append(out, c)
 		}
 	}
@@ -673,7 +704,9 @@ func (s *Server) notifyAdminsTaxOps(ctx context.Context, title, tag string) {
 
 // runSalesTaxNexusCheck aggregates state sales per measurement window,
 // records and notifies new 50%/80%/exceeded transitions once per state
-// and measurement period, and records filing-deadline notifications
+// and level (a rolling-12 window does not re-notify the same level
+// monthly; see nexusAlertPeriodKey), and records filing-deadline
+// notifications
 // (due within 30 days) in the shared dedupe table. It runs from the
 // admin endpoint and from the monthly reminder job (Cloud Scheduler,
 // 1st of each month), so a previous-calendar-year determination such
@@ -700,8 +733,9 @@ func (s *Server) runSalesTaxNexusCheck(ctx context.Context,
 	var current []nexusAlertCandidate
 	for _, view := range views {
 		current = append(current, nexusAlertCandidate{
-			State: view.State, Level: view.AlertLevel, PeriodKey: view.WindowLabel,
-			RatioBps: view.RatioBps, SalesCents: view.GrossSalesCents,
+			State: view.State, Level: view.AlertLevel,
+			PeriodKey: nexusAlertPeriodKey(view.WindowLabel),
+			RatioBps:  view.RatioBps, SalesCents: view.GrossSalesCents,
 			TxCount: view.TxCount,
 		})
 	}
