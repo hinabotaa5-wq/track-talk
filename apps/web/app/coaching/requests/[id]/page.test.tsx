@@ -961,7 +961,7 @@ it("Stripeからの支払い同期後も状態・支払い文は出さず、紹�
     expectRemovedSummary(container);
     expect(cancelButton(container)).toBeDefined();
     expect(container.textContent).toContain("あなたの紹介コード ABC123");
-    expect(container.textContent).toContain("誰かがこのIDを使って購入するとあなたは20%オフのクーポンがもらえます");
+    expect(container.textContent).toContain("誰かがこの紹介コードを使って購入するとあなたは20%オフのクーポンがもらえます");
     expect(container.textContent).not.toContain("友達1人の購入ごとに20%OFFクーポン1枚");
     // 点検 L4：支払い完了の知らせを先頭に、紹介の案内は状態・注文内容の後に出す。
     const done = container.querySelector('[role="status"]');

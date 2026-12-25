@@ -16,7 +16,7 @@ vi.mock("@/lib/referral-story-image", async (original) => ({
 vi.mock("@/lib/analytics", async (original) => ({ ...await original<typeof import("@/lib/analytics")>(), trackEvent: (...args: unknown[]) => mocks.track(...args) }));
 
 const activeReferral = { code: "K7M3QX", active: true, friend_count: 0, granted_at: null, expires_at: null };
-const mention = "空欄に @tracktalk.office をメンションしてね";
+const mention = "インスタ共有用の画像では、右下の点線の枠に @tracktalk.office をメンションしてね";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -78,7 +78,7 @@ it("英語表示ではボタンと案内が英語になり、英語版の画像�
   setActiveLocale("en");
   await render();
   expect(button("Instagram image")).toBeDefined();
-  expect(container.textContent).toContain("Mention @tracktalk.office in the blank space");
+  expect(container.textContent).toContain("On the Instagram image, mention @tracktalk.office in the dotted box at the bottom right");
   await act(async () => button("Instagram image")!.click());
   expect(mocks.create).toHaveBeenCalledWith("K7M3QX", "en");
 });
@@ -170,4 +170,28 @@ it("生成中はボタンを無効にし、二重押下で共有シートを二�
   await act(async () => { resolve(new Blob(["png"], { type: "image/png" })); });
   expect(share).toHaveBeenCalledTimes(1);
   expect(story.disabled).toBe(false);
+});
+
+it("表示後に画像を先に作っておき、押したときは待たずに共有シートを開く（Safari のユーザー操作の制限、再監査 U-1）", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const share = vi.fn<(data: ShareData) => Promise<void>>(async () => {});
+  stubShare(share, () => true);
+  await render();
+  expect(mocks.create).not.toHaveBeenCalled();
+  await act(async () => { vi.runAllTimers(); });
+  expect(mocks.create).toHaveBeenCalledTimes(1);
+  expect(mocks.create).toHaveBeenCalledWith("K7M3QX", "ja");
+  // クリックの同期部分のうちに navigator.share が呼ばれている（await を挟まない）。
+  act(() => { button()!.click(); });
+  expect(share).toHaveBeenCalledTimes(1);
+  await act(async () => {});
+  expect(mocks.create).toHaveBeenCalledTimes(1);
+  expect(mocks.track).toHaveBeenCalledWith("story_image_shared");
+});
+
+it("終了した紹介コードでは画像を先に作らない", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  await render({ ...activeReferral, active: false });
+  await act(async () => { vi.runAllTimers(); });
+  expect(mocks.create).not.toHaveBeenCalled();
 });

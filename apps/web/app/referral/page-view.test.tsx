@@ -188,8 +188,8 @@ it("#1601 T-A3: メタデータ description にクーポンに最低利用額が
 });
 
 // 紹介文はタイトル直下・紹介の流れの前に表示する。
-const BODY_JA = "誰かがこのIDを使って購入するとあなたは20%オフのクーポンがもらえます";
-const BODY_EN = "When someone buys using this ID, you get a 20% off coupon.";
+const BODY_JA = "誰かがこの紹介コードを使って購入するとあなたは20%オフのクーポンがもらえます";
+const BODY_EN = "When someone buys using this referral code, you get a 20% off coupon.";
 
 it("紹介文をタイトル直下・紹介の流れの前に表示する（JA）", async () => {
   setActiveLocale("ja");

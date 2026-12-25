@@ -57,7 +57,7 @@ it("入力欄のラベルは「紹介コード」だけで、「友達からも�
   expect(container.textContent).not.toContain("友達からもらった場合");
 });
 
-const body = "誰かがこのIDを使って購入するとあなたは20%オフのクーポンがもらえます";
+const body = "誰かがこの紹介コードを使って購入するとあなたは20%オフのクーポンがもらえます";
 const endedNotice = "このコードは終了しました。紹介コードを使わずに購入すると、新しい紹介コードが発行されます。";
 const endedClasses = ["line-through", "decoration-red-500", "text-slate-500"];
 
@@ -341,8 +341,8 @@ it("紹介コードの input は共通の Input のクラス（rounded-md・bord
 
 // 本体 #1453 T9：マイページの進捗ラベルと条件文は ¥2,000 表記。英語表示でも ¥2,000 のまま（ドル換算しない）。
 it.each([
-  { friend_count: 0, ja: "誰かがこのIDを使って購入するとあなたは20%オフのクーポンがもらえます", en: "When someone buys using this ID, you get a 20% off coupon." },
-  { friend_count: 1, ja: "誰かがこのIDを使って購入するとあなたは20%オフのクーポンがもらえます", en: "When someone buys using this ID, you get a 20% off coupon." },
+  { friend_count: 0, ja: "誰かがこの紹介コードを使って購入するとあなたは20%オフのクーポンがもらえます", en: "When someone buys using this referral code, you get a 20% off coupon." },
+  { friend_count: 1, ja: "誰かがこの紹介コードを使って購入するとあなたは20%オフのクーポンがもらえます", en: "When someone buys using this referral code, you get a 20% off coupon." },
 ])("紹介文は日英とも新しい短い文面（friend_count=$friend_count）", async ({ friend_count, ja, en: label }) => {
   const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
   const { en } = await import("@/lib/i18n-en");
