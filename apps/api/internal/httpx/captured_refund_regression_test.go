@@ -19,7 +19,7 @@ import (
 
 func lateRefundEvent(t *testing.T, x capturedFixture, typ, status string) {
 	t.Helper()
-	rec := stripeWebhook(t, x.h, testWebhookSecret, typ, map[string]any{"id": "re_1", "currency": "jpy", "payment_intent": x.intent, "amount": 1500, "status": status, "failure_reason": "declined"})
+	rec := stripeWebhook(t, x.h, testWebhookSecret, typ, map[string]any{"id": x.f.refundID(0), "currency": "jpy", "payment_intent": x.intent, "amount": 1500, "status": status, "failure_reason": "declined"})
 	if rec.Code != 200 {
 		t.Fatal(rec.Body.String())
 	}

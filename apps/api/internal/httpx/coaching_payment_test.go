@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/config"
 	"github.com/hinata/track-talk/apps/api/internal/httpx"
 	"github.com/hinata/track-talk/apps/api/internal/salestax"
@@ -34,8 +35,13 @@ type fakeStripe struct {
 	mu            sync.Mutex
 	sessions      []url.Values
 	// 支払い画面の作成ごとに届いた Stripe-Version（sessions と同じ並び）。
-	sessionVersions    []string
-	refunds            []url.Values
+	sessionVersions []string
+	refunds         []url.Values
+	// refunds と同じ並びの返金 ID。実 Stripe と同じく全体で一意にする。
+	// テストごとに re_1 から振り直すと、共有 DB に残った前テストの
+	// usd_reward_events（event_key='refund:re_1'）と衝突し、後続テストの
+	// 返金記録が黙って捨てられる（#2531 の CI 失敗）。
+	refundIDs          []string
 	refundResultStatus string
 	// 仮押さえの確定・取り消しを受けた PaymentIntent。
 	captured []string
@@ -63,6 +69,8 @@ type fakeStripe struct {
 	refundDelay time.Duration
 	// 返金の Idempotency-Key ごとの中身。Stripe と同じく、同じキーなら前の返金を返し、中身が違えば断る。
 	refundKeys map[string]url.Values
+	// Idempotency-Key ごとに最初に返した返金 ID（再送では同じ ID を返す）。
+	refundKeyIDs map[string]string
 	// 支払い画面（Checkout Session）を読んだときに返す中身。入っていなければ支払い中（open）として答える。
 	checkoutStates map[string]map[string]any
 	// PaymentIntent ごとの決済額。Stripe と同じく、1つの決済への返金の累計がこの額を超える返金は断る（本体 #572）。
@@ -158,6 +166,13 @@ func (f *fakeStripe) refundList() []url.Values {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]url.Values(nil), f.refunds...)
+}
+
+// refundID は i 番目に作った返金の ID を返す。
+func (f *fakeStripe) refundID(i int) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.refundIDs[i]
 }
 
 func setupStripe(t *testing.T) (http.Handler, *fakeStripe) {
@@ -362,7 +377,7 @@ func setupStripeConfigWithProviders(t *testing.T, mutate func(*config.Config), r
 						}
 						f.failedRefunds[i] = true
 					}
-					refunds = append(refunds, map[string]any{"id": fmt.Sprintf("re_%d", i+1), "amount": json.Number(form.Get("amount")), "status": refundStatus, "metadata": map[string]string{"ticket_refund_id": form.Get("metadata[ticket_refund_id]")}})
+					refunds = append(refunds, map[string]any{"id": f.refundIDs[i], "amount": json.Number(form.Get("amount")), "status": refundStatus, "metadata": map[string]string{"ticket_refund_id": form.Get("metadata[ticket_refund_id]")}})
 				}
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": refunds, "has_more": false})
@@ -378,7 +393,7 @@ func setupStripeConfigWithProviders(t *testing.T, mutate func(*config.Config), r
 						_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"type": "idempotency_error", "message": "Keys for idempotent requests can only be used with the same parameters"}})
 						return
 					}
-					_ = json.NewEncoder(w).Encode(map[string]any{"id": "re_again", "status": refundStatus, "amount": json.Number(r.PostForm.Get("amount"))})
+					_ = json.NewEncoder(w).Encode(map[string]any{"id": f.refundKeyIDs[key], "status": refundStatus, "amount": json.Number(r.PostForm.Get("amount"))})
 					return
 				}
 				f.refundKeys[key] = r.PostForm
@@ -400,7 +415,15 @@ func setupStripeConfigWithProviders(t *testing.T, mutate func(*config.Config), r
 				}
 			}
 			f.refunds = append(f.refunds, r.PostForm)
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": fmt.Sprintf("re_%d", len(f.refunds)), "status": refundStatus, "amount": json.Number(r.PostForm.Get("amount"))})
+			refundID := "re_" + uuid.NewString()
+			f.refundIDs = append(f.refundIDs, refundID)
+			if key := r.Header.Get("Idempotency-Key"); key != "" {
+				if f.refundKeyIDs == nil {
+					f.refundKeyIDs = map[string]string{}
+				}
+				f.refundKeyIDs[key] = refundID
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": refundID, "status": refundStatus, "amount": json.Number(r.PostForm.Get("amount"))})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
