@@ -58,6 +58,7 @@ export const en: Readonly<Record<string, string>> = {
   "通報理由": "Reason for reporting",
   "サービス外での直接連絡・連絡先の聞き出し": "Contact outside TrackTalk or requests for contact details",
   "未成年に関する安全上の問題": "Child safety concern",
+  "iCloudの動画は選択に時間がかかることがあります。事前に端末へダウンロードしてください。": "Selecting an iCloud video can take a while. Download it to your device first.",
   "詳細（任意・500文字以内）": "Details (optional, up to 500 characters)",
   "選手（未成年）": "Athlete (minor)",
   "購入後、保護者に購入通知メールを送ります。このアドレスは購入通知、安全に関する連絡、取消し・返金対応にのみ使い、宣伝には使いません。": "We will email your guardian after purchase. We use this address only for purchase notifications, safety concerns, cancellations and refunds. We never use it for advertising.",

@@ -77,6 +77,7 @@ export function VideoFileInput({
         <span className="block text-xs text-slate-300">
           {L("60秒以内にトリミングしてから選んでください（100MB以内・mp4／mov／webm）")}
         </span>
+        <span className="block text-xs text-slate-300">{L("iCloudの動画は選択に時間がかかることがあります。事前に端末へダウンロードしてください。")}</span>
         <input
           ref={inputRef}
           className="block w-full text-sm text-slate-300 file:mr-3 file:rounded-full file:border-0 file:bg-white/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-100"
