@@ -651,7 +651,7 @@ function StandardRequestPage() {
   }
 
   return (
-    <div className="mx-auto max-w-md space-y-6">
+    <div data-application="" className="mx-auto max-w-md space-y-6">
       <div className="space-y-2">
         {!reviewOpen || !estimate || estimate.payments ? null : (
           <p className="inline-flex rounded-full border border-blue-400/40 bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-300">{L("デモ版")}</p>
@@ -791,6 +791,7 @@ function StandardRequestPage() {
                   </>
                 ) : (
                   <Input
+                    inputMode={key === "wind_speed" ? "text" : undefined}
                     name={key}
                     value={athleteInfo[key] ?? ""}
                     onChange={(e) => { setAthleteInfo({ ...athleteInfo, [key]: e.target.value }); setAthleteInfoContact(null); }}
