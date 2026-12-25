@@ -357,7 +357,7 @@ func TestCapturedPartialRefundAdminRemainder(t *testing.T) {
 		t.Fatal("remainder refunded twice")
 	}
 	// 管理者の残額の返金の通知（Stripe からの知らせ）が来ても変わらない。
-	x.dashboard(t, "refund.updated", "re_1", 1100, "succeeded")
+	x.dashboard(t, "refund.updated", x.f.refundID(0), 1100, "succeeded")
 	if x.refundedYen(t) != 1500 || scalar(t, `SELECT count(*) FROM captured_payment_refunds`) != 2 || netOffset(t) != 1050 {
 		t.Fatal("admin remainder webhook")
 	}

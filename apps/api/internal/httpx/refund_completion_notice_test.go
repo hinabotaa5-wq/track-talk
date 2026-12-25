@@ -154,7 +154,7 @@ func TestCapturedRefundCompletionNotice(t *testing.T) {
 				}
 				x := capturedFixture{h: h, admin: admin, payment: payment}
 				x.refund(t)
-				remoteID = "re_1"
+				remoteID = f.refundID(0)
 			} else {
 				// 一部返金の通知は captured_partial_refund_test.go（本体 #1097）で確かめる。ここは全額の返金の通知だけを見る。
 				event("pending", 1500)
@@ -285,7 +285,7 @@ func TestPendingReviewPayPayRefundCompletionNotice(t *testing.T) {
 	assertRefundNotice(t, h, payer, title, url, pushes, 0)
 	for _, amount := range []int{500, 1500, 1500} {
 		rec := stripeWebhook(t, h, testWebhookSecret, "refund.updated", map[string]any{
-			"id": "re_1", "currency": "jpy", "payment_intent": intent, "amount": amount, "status": "succeeded",
+			"id": f.refundID(0), "currency": "jpy", "payment_intent": intent, "amount": amount, "status": "succeeded",
 		})
 		if rec.Code != http.StatusOK {
 			t.Fatalf("webhook %d %s", rec.Code, rec.Body.String())
