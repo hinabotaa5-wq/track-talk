@@ -105,3 +105,22 @@ it("#2054: 記録入力欄（記録・風・大会名・ラウンド・感想）
   // ラウンドの候補（datalist）は例文ではないので残す。
   expect(form.querySelectorAll("datalist option").length).toBeGreaterThan(0);
 });
+
+it("記録欄のキーボード：タイムは「1:58.32」の「:」を打てる通常のキーボード、跳躍・投てきは小数、七種・十種は数字", async () => {
+  await render();
+  const form = container.querySelector("form")!;
+  const select = form.querySelector("select")!;
+  const choose = async (value: string) => {
+    await act(async () => { select.value = value; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  };
+  for (const [event, mode] of [["100m", null], ["800m", null], ["5000m", null], ["long-jump", "decimal"], ["javelin", "decimal"], ["decathlon", "numeric"]] as const) {
+    await choose(event);
+    expect(select.value, event).toBe(event);
+    expect(labeled(form, "記録").getAttribute("inputmode"), event).toBe(mode);
+  }
+  await choose("800m");
+  await fill(labeled(form, "記録"), "1:58.32");
+  await act(async () => form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})));
+  const saved = apiFetch.mock.calls.find(([,options]) => options.method === "POST");
+  expect(JSON.parse(saved![1].body)).toMatchObject({ event: "800m", mark: 11832 });
+});
