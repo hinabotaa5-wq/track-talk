@@ -4,7 +4,7 @@ import type { Locale } from "./i18n";
 // ブラウザ内の Canvas で描き、サーバーへは送らない。
 // 配置・色・大きさは運営者が採用した C-ja.png・C-en.png（1080×1920）を写したもの。
 // 上下250pxはストーリーのUI（アカウント名・返信欄）と重なるので、文字は置かず装飾のストライプだけにする。
-// 右下（x 600〜1030、y 1580〜1870）は投稿者がメンションスタンプ（@tracktalk.office）を置く空欄。中に文字は入れず、分かりやすいよう点線の枠だけを描く。
+// 右下（x 560〜1030、y 1580〜1700。横長の長方形）は投稿者がメンションスタンプ（@tracktalk.office）を置く空欄。中に文字は入れず、分かりやすいよう点線の枠だけを描く。
 // 空欄の上に「アクセスはこちらから」を出す（12/26 運営者指示で Issue の中央下の空欄から移した）。
 // URL・@tracktalk.office の文字・QRコード・個人情報は入れない。
 
@@ -13,7 +13,7 @@ export const STORY_HEIGHT = 1920;
 export const STORY_FILE_NAME = "tracktalk-story.png";
 export const STORY_MIME = "image/png";
 // メンションスタンプを置く右下の空欄。
-export const MENTION_AREA = { left: 600, right: 1030, top: 1580, bottom: 1870 } as const;
+export const MENTION_AREA = { left: 560, right: 1030, top: 1580, bottom: 1700 } as const;
 
 const WHITE = "#FFFFFF";
 const SKY = "#5CC8FA";
@@ -160,7 +160,7 @@ export function drawReferralStory(ctx: StoryContext, texts: StoryTexts): void {
 
 function dashedBox(ctx: StoryContext, area: typeof MENTION_AREA) {
   const { left, right, top, bottom } = area;
-  const r = 28;
+  const r = 20;
   ctx.strokeStyle = NAVY;
   ctx.lineWidth = 6;
   ctx.setLineDash([22, 16]);
