@@ -156,7 +156,7 @@ function downloadImage(blob: Blob) {
 
 // 「インスタ共有用」：紹介コード入りのストーリー画像を作り、共有シート（なければダウンロード）へ渡す（本体 #2541）。
 // 共有シートを閉じたとき（AbortError）は何もしない。生成に失敗したときだけステータスに出す。
-// Safari は navigator.share をユーザー操作の直後にしか許さないため、画像はカードの表示後の空き時間に
+// Safari は navigator.share をユーザー操作の直後にしか許さないため、画像はボタンが見えてからの空き時間に
 // 先に作っておき、押したときは待たずに共有シートを開く（再監査 U-1）。間に合わなかったときだけ待ってから渡す。
 type StoryImageEntry = { key: string; promise: Promise<Blob>; blob?: Blob };
 
@@ -175,8 +175,26 @@ function useStoryImageShare(code: string, active: boolean, setStatus: (status: s
     entryRef.current = entry;
     return entry;
   }, [code]);
+  // 先作りは「インスタ共有用」ボタンが画面（とその少し外）に入ってから始める。共有しない人の大半は
+  // ボタンまで見ないので、表示のたびに画像を作らずに済む（再監査 P-1）。ボタンが見えてから押すまでの間に
+  // 作り終わるので、押したときは従来どおり待たずに共有シートを開ける（U-1 は維持）。
+  // IntersectionObserver が無い環境では、従来どおり表示後の空き時間に作る。
+  const [button, setButton] = useState<HTMLButtonElement | null>(null);
+  const [seen, setSeen] = useState(false);
+  const visible = seen || typeof IntersectionObserver !== "function";
   useEffect(() => {
-    if (!active) return;
+    if (!active || !button || visible) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        setSeen(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: "200px 0px" });
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, [active, button, visible]);
+  useEffect(() => {
+    if (!active || !visible) return;
     const idle = window as Window & {
       requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
@@ -187,7 +205,9 @@ function useStoryImageShare(code: string, active: boolean, setStatus: (status: s
     }
     const id = window.setTimeout(() => { prepare(); }, 500);
     return () => window.clearTimeout(id);
-  }, [active, prepare]);
+  }, [active, visible, prepare]);
+  // 押し始め（指が触れた・フォーカスした）時点でまだ無ければ、その場で作り始める。
+  const warm = () => { prepare(); };
   const deliver = async (blob: Blob) => {
     const file = new File([blob], STORY_FILE_NAME, { type: STORY_MIME });
     if (typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
@@ -224,12 +244,12 @@ function useStoryImageShare(code: string, active: boolean, setStatus: (status: s
       setBusy(false);
     }
   };
-  return { busy, share };
+  return { busy, share, attach: setButton, warm };
 }
 
 function ReferralCard({ referral, variant = "full" }: { referral: Referral; variant?: "full" | "compact" }) {
   const [copyStatus, setCopyStatus] = useState("");
-  const story = useStoryImageShare(referral.code, referral.active, setCopyStatus);
+  const { busy: storyBusy, share: shareStory, attach: attachStoryButton, warm: warmStory } = useStoryImageShare(referral.code, referral.active, setCopyStatus);
   const { code, active, granted_at, expires_at } = referral;
   const compact = variant === "compact";
   const fixed = referral.amount_yen != null && referral.amount_yen > 0 && !referral.discount_percent;
@@ -269,7 +289,7 @@ function ReferralCard({ referral, variant = "full" }: { referral: Referral; vari
           setCopyStatus(L("共有できませんでした"));
         }
       }}>{L("共有")}</Button> : null}
-      {active ? <Button type="button" variant="secondary" className="shrink-0 whitespace-nowrap px-3" disabled={story.busy} onClick={story.share}>{L("インスタ共有用")}</Button> : null}
+      {active ? <Button type="button" variant="secondary" className="shrink-0 whitespace-nowrap px-3" ref={attachStoryButton} disabled={storyBusy} onPointerDown={warmStory} onFocus={warmStory} onClick={shareStory}>{L("インスタ共有用")}</Button> : null}
     </div>
     {active ? <p className="text-xs text-slate-400">{L("インスタ共有用の画像では、右下の点線の枠に @tracktalk.office をメンションしてね")}</p> : null}
     {copyStatus ? <p role="status" className="text-xs">{copyStatus}</p> : null}
