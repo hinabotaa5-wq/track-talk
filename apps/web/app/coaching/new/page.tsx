@@ -96,9 +96,9 @@ const athleteInfoLimits: Record<ReviewAthleteInfoKey, number> = { focus_note: 30
 function athleteInfoPlaceholder(key: ReviewAthleteInfoKey): string {
   switch (key) {
     case "focus_note": return L("例：接地で地面を押すこと");
-    // 小数キーボードで入力できる例にそろえ、単位はラベルに示す。
-    case "pb": return L("例：11.20");
-    case "goal_time": return L("例：10.90");
+    // 短距離（11.20）と中・長距離（1:58.30）の両方の書き方を示す。「:」を打てるよう、欄は通常のキーボードにする（差分監査 U-1）。
+    case "pb": return L("例：11.20、1:58.30");
+    case "goal_time": return L("例：10.90、1:55.00");
     case "wind_speed": return L("例：-1.2");
   }
 }
@@ -792,7 +792,6 @@ function StandardRequestPage() {
                 ) : (
                   <Input
                     name={key}
-                    inputMode={key === "pb" || key === "goal_time" ? "decimal" : undefined}
                     value={athleteInfo[key] ?? ""}
                     onChange={(e) => { setAthleteInfo({ ...athleteInfo, [key]: e.target.value }); setAthleteInfoContact(null); }}
                     placeholder={athleteInfoPlaceholder(key)}
