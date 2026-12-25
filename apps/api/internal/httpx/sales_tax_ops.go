@@ -861,6 +861,11 @@ func (s *Server) adminSalesTaxLiability(w http.ResponseWriter, r *http.Request) 
 	var row db.SalesTaxLiabilityEntry
 	duplicate := false
 	err := s.tx(r.Context(), func(q *db.Queries) error {
+		// 残高チェックと記録を同じ州で直列化する。ロックなしだと同時の
+		// 納付がどちらも同じ残高を見て、超過納付が両方記録され得る。
+		if err := q.LockSalesTaxLiability(r.Context(), req.State); err != nil {
+			return err
+		}
 		if req.Kind == "remitted" {
 			balance, err := q.SalesTaxLiabilityBalance(r.Context(), req.State)
 			if err != nil {
