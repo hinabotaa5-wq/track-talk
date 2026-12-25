@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { PageLoading } from "@/components/page-loading";
@@ -120,7 +121,7 @@ export default function ContactPage() {
         <h1 className="text-2xl font-bold">{L("お問い合わせ")}</h1>
         <p className="text-sm text-slate-200">{L("不具合やアカウントの相談を運営へ送れます。")}</p>
       </div>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
+      <form onSubmitCapture={validateLength} onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
         <label className="block space-y-1 text-sm">
           <span className="text-slate-300">{L("種類")}</span>
           <select
@@ -135,18 +136,18 @@ export default function ContactPage() {
             ))}
           </select>
         </label>
-        <Input type="email" autoComplete="email" placeholder={L("返信先のメールアドレス")} aria-label={L("返信先のメールアドレス")} aria-invalid={form.formState.errors.email ? true : undefined} {...form.register("email")} />
+        <Input charLimit={254} type="email" autoComplete="email" placeholder={L("返信先のメールアドレス")} aria-label={L("返信先のメールアドレス")} aria-invalid={form.formState.errors.email ? true : undefined} {...form.register("email")} />
         {replyEmail?.trim() ? (
           <p className="text-xs text-slate-300">{L("返信は {email} へ送ります。送信前に確認してください。", { email: replyEmail.trim() })}</p>
         ) : null}
         {form.formState.errors.email ? (
           <p role="alert" className="text-sm text-red-400">{form.formState.errors.email.message}</p>
         ) : null}
-        <Input placeholder={L("件名")} aria-label={L("件名")} aria-invalid={form.formState.errors.subject ? true : undefined} {...form.register("subject")} />
+        <Input charLimit={80} placeholder={L("件名")} aria-label={L("件名")} aria-invalid={form.formState.errors.subject ? true : undefined} {...form.register("subject")} />
         {form.formState.errors.subject ? (
           <p role="alert" className="text-sm text-red-400">{form.formState.errors.subject.message}</p>
         ) : null}
-        <Textarea rows={6} placeholder={L("内容")} aria-label={L("内容")} aria-invalid={form.formState.errors.body ? true : undefined} {...form.register("body")} />
+        <Textarea charLimit={2000} rows={6} placeholder={L("内容")} aria-label={L("内容")} aria-invalid={form.formState.errors.body ? true : undefined} {...form.register("body")} />
         {form.formState.errors.body ? (
           <p role="alert" className="text-sm text-red-400">{form.formState.errors.body.message}</p>
         ) : null}

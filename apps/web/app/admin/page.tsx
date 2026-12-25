@@ -1,6 +1,8 @@
 "use client";
 
 
+import { validateLength } from "@/lib/validate-length";
+import { Input } from "@/components/ui/input";
 import { AdminStatsView } from "@/components/admin-stats";
 import { AnnouncementsAdmin } from "@/components/announcements-admin";
 import { CoachAvatar, uploadImageFile } from "@/components/coach-photo";
@@ -583,7 +585,7 @@ function CoachCountryForm({ application, onSubmit }: { application: AdminCoachAp
   const [busy, setBusy] = useState(false);
   const flag = countryFlagEmoji(application.country_code);
   return (
-    <form
+    <form onSubmitCapture={validateLength}
       className="flex flex-wrap items-center gap-2"
       onSubmit={(e) => {
         e.preventDefault();
@@ -595,10 +597,10 @@ function CoachCountryForm({ application, onSubmit }: { application: AdminCoachAp
         国: {application.country_code}
         {flag ? ` ${flag}` : ""}
       </span>
-      <input
+      <Input
         name="country_code" aria-label="国コード"
         value={code}
-        maxLength={2}
+        charLimit={2}
         onChange={(e) => setCode(e.target.value)}
         className="w-14 rounded-md border border-white/25 bg-white/10 px-2 py-1 text-sm uppercase"
       />
@@ -615,7 +617,7 @@ function CoachNameKanaForm({ application, onSubmit }: { application: AdminCoachA
   const [kana, setKana] = useState(application.name_kana ?? "");
   const [busy, setBusy] = useState(false);
   return (
-    <form
+    <form onSubmitCapture={validateLength}
       className="flex flex-wrap items-center gap-2"
       onSubmit={(e) => {
         e.preventDefault();
@@ -626,10 +628,10 @@ function CoachNameKanaForm({ application, onSubmit }: { application: AdminCoachA
       <span data-testid="coach-name-kana">
         カタカナ読み: {application.name_kana ? application.name_kana : "未設定"}
       </span>
-      <input
+      <Input
         name="name_kana" aria-label="カタカナ読み"
         value={kana}
-        maxLength={50}
+        charLimit={50}
         placeholder="例：ナイジェル・グリーン"
         onChange={(e) => setKana(e.target.value)}
         className="w-56 rounded-md border border-white/25 bg-white/10 px-2 py-1 text-sm"
@@ -646,7 +648,7 @@ function CoachBestRecordDisplayForm({ application, onSubmit }: { application: Ad
   const [mode, setMode] = useState<BestRecordDisplay>(application.best_record_display ?? "best_record");
   const [busy, setBusy] = useState(false);
   return (
-    <form
+    <form onSubmitCapture={validateLength}
       className="flex flex-wrap items-center gap-2"
       onSubmit={(e) => {
         e.preventDefault();
@@ -678,7 +680,7 @@ function CoachFeaturedForm({ application, onSubmit }: { application: AdminCoachA
   const [order, setOrder] = useState(application.featured_order != null ? String(application.featured_order) : "");
   const [busy, setBusy] = useState(false);
   return (
-    <form
+    <form onSubmitCapture={validateLength}
       className="flex flex-wrap items-center gap-2"
       onSubmit={(e) => {
         e.preventDefault();
@@ -719,7 +721,7 @@ function CoachProofForm({
   const [busy, setBusy] = useState(false);
 
   return (
-    <form
+    <form onSubmitCapture={validateLength}
       data-testid="coach-proof-form"
       className="space-y-2 rounded-lg border border-white/15 p-2"
       onSubmit={(e) => {
@@ -731,7 +733,7 @@ function CoachProofForm({
       <p data-testid="coach-proof">
         証拠リンク: {application.proof_url ? application.proof_url : "未設定"}
       </p>
-      <input
+      <Input charLimit={300}
         name="proof_url" aria-label="証拠リンク"
         value={url}
         placeholder="https://worldathletics.org/athletes/…"
@@ -784,7 +786,7 @@ function CoachGalleryAdminForm({
   }
 
   return (
-    <form
+    <form onSubmitCapture={validateLength}
       data-testid="coach-gallery-admin-form"
       className="space-y-2 rounded-lg border border-white/15 p-2"
       onSubmit={(e) => {

@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { PageLoading } from "@/components/page-loading";
@@ -112,7 +113,7 @@ function RaceRecordForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-2">
+    <form onSubmitCapture={validateLength} onSubmit={onSubmit} className="space-y-2">
       <div className="grid grid-cols-2 gap-2">
         <label className="block">
           <span className="mb-1 block text-xs text-slate-300">{L("日付")}</span>
@@ -158,16 +159,16 @@ function RaceRecordForm({
       </div>
       <label className="block">
         <span className="mb-1 block text-xs text-slate-300">{L("大会名")}</span>
-        <Input value={meetName} onChange={(e) => setMeetName(e.target.value)} maxLength={raceRecordMeetNameMaxLength} />
+        <Input value={meetName} onChange={(e) => setMeetName(e.target.value)} charLimit={raceRecordMeetNameMaxLength} />
       </label>
       <label className="block">
         <span className="mb-1 block text-xs text-slate-300">{L("ラウンド（任意）")}</span>
-        <Input value={round} onChange={(e) => setRound(e.target.value)} list={roundListId} maxLength={raceRecordRoundMaxLength} />
+        <Input value={round} onChange={(e) => setRound(e.target.value)} list={roundListId} charLimit={raceRecordRoundMaxLength} />
         <datalist id={roundListId}>{raceRoundSuggestions.map((value) => <option key={value} value={L(value)} />)}</datalist>
       </label>
       <label className="block">
         <span className="mb-1 block text-xs text-slate-300">{L("感想")}</span>
-        <Textarea value={memo} onChange={(e) => setMemo(e.target.value)} rows={2} maxLength={raceRecordMemoMaxLength + 20} />
+        <Textarea value={memo} onChange={(e) => setMemo(e.target.value)} rows={2} charLimit={raceRecordMemoMaxLength} />
       </label>
       {error ? <p className="text-sm text-red-300">{error}</p> : null}
       <div className="flex items-center justify-between gap-3">

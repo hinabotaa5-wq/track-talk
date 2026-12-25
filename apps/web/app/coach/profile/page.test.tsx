@@ -29,7 +29,7 @@ it("承認済みでは現在値入りの編集フォームが出て保存でき�
   });
   await act(async () => root.render(<ConfirmProvider><CoachProfilePage /></ConfirmProvider>));
   expect(container.querySelector<HTMLInputElement>('input[autocomplete="name"]')?.value).toBe("コーチの名前");
-  expect(container.querySelector<HTMLInputElement>('input[maxlength="100"]')?.value).toBe("よろしくお願いします");
+  expect(container.querySelector<HTMLInputElement>('input[data-char-limit="100"]')?.value).toBe("よろしくお願いします");
   expect(container.textContent).toContain("選手へのひとことを入力できます（任意・100文字以内）");
   expect(container.querySelector("form")).not.toBeNull();
   await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));

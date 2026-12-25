@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { CoachingVideo } from "@/components/coaching-video";
 import { L } from "@/lib/i18n";
 
@@ -176,7 +177,7 @@ function OfferEditor({ data, token, onChange, message, onEdit }: { data: CoachOf
         </div>
       ) : null}
       {data.pending ? <OfferSetView label={L("承認待ち")} items={data.pending.items} videos={data.pending.demo_videos} testID="offer-pending" /> : null}
-      <form onSubmit={(e) => void submit(e)} className="space-y-3">
+      <form onSubmitCapture={validateLength} onSubmit={(e) => void submit(e)} className="space-y-3">
         <div className="space-y-1 text-sm">
           <p className="font-semibold">{L("すべての回答に入る項目（変更できません）")}</p>
           <ul className="list-disc space-y-0.5 pl-5 text-slate-200">
@@ -187,7 +188,7 @@ function OfferEditor({ data, token, onChange, message, onEdit }: { data: CoachOf
           <legend className="font-semibold">{L("追加項目（{max}件まで・各{chars}文字まで）", { max: maxItems, chars: data.max_item_chars || maxCoachOfferItemChars })}</legend>
           {items.map((item, i) => (
             <div key={i} className="flex items-center gap-2">
-              <Input
+              <Input charLimit={data.max_item_chars || maxCoachOfferItemChars}
                 aria-label={L("追加項目 {n}", { n: i + 1 })}
                 value={item}
                 placeholder={L("例：スタート局面の詳しい分析")}

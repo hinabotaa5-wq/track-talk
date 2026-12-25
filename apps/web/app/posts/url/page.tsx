@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { useState, type FormEvent } from "react";
@@ -80,7 +81,7 @@ export default function VideoUrlPostPage() {
 
   return (
     <ComposerPage title={L("動画URL")}>
-      <form onSubmit={onSubmit} className="space-y-4">
+      <form onSubmitCapture={validateLength} onSubmit={onSubmit} className="space-y-4">
         <label className="block text-sm font-medium">
           URL
           <Input
@@ -108,7 +109,7 @@ export default function VideoUrlPostPage() {
             />
           </label>
         ) : null}
-        <label className="block text-sm font-medium">{L("詳細")}<Textarea rows={3} className="mt-1" value={body} onChange={(e) => setBody(e.target.value)} />
+        <label className="block text-sm font-medium">{L("詳細")}<Textarea charLimit={10000} rows={3} className="mt-1" value={body} onChange={(e) => setBody(e.target.value)} />
         </label>
         {submitting ? <SubmittingProgress label={L("投稿を送信しています")} /> : null}
         {status ? <p className="text-sm text-slate-200">{status}</p> : null}

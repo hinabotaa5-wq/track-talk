@@ -102,7 +102,7 @@ export function ReferralInput({ code, onChange, warning, checking = false, appli
     <label className="block text-sm">
       {L("紹介コード")}
       <Input type="text" className="mt-1"
-        autoComplete="off" autoCapitalize="characters" maxLength={32} value={code} disabled={disabled}
+        autoComplete="off" autoCapitalize="characters" name="referral_code" charLimit={32} value={code} disabled={disabled}
         onChange={(event) => onChange(event.target.value)} />
     </label>
     <p className="text-xs">{L("初回購入で紹介コードを入力すると20%OFFになります。クーポンとは併用できません。クーポンを選ぶと紹介コード割引は使えず、その購入は紹介として数えられません。")}</p>

@@ -493,7 +493,7 @@ var errCoachInviteWrongEmail = errors.New("coach invite issued to another email"
 
 // validInviteEmail は、招待の宛先メールとして受け付ける形か（正規化済みの値を渡す）。
 func validInviteEmail(email string) bool {
-	if len(email) < 3 || len(email) > 254 || strings.ContainsAny(email, " \t\r\n,;<>") {
+	if len(email) < 3 || utf8.RuneCountInString(email) > 254 || strings.ContainsAny(email, " \t\r\n,;<>") {
 		return false
 	}
 	local, domain, ok := strings.Cut(email, "@")

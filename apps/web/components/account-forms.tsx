@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { PageLoading } from "@/components/page-loading";
@@ -116,10 +117,10 @@ export function EmailSection({ email, newEmail }: { email: string; newEmail?: st
       {changeStatus === "pending" ? (
         <p className="text-sm text-amber-300">{L("メールアドレスの変更はまだ確定していません。新しいメールアドレス宛ての確認メール内のリンクを開いてください。")}</p>
       ) : null}
-      <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
+      <form onSubmitCapture={validateLength} method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
         <label className="block space-y-1 text-sm">
           <span className="text-slate-300">{L("新しいメールアドレス")}</span>
-          <Input type="email" autoComplete="email" aria-label={L("新しいメールアドレス")} placeholder={L("新しいメールアドレス")} {...form.register("email")} />
+          <Input charLimit={254} type="email" autoComplete="email" aria-label={L("新しいメールアドレス")} placeholder={L("新しいメールアドレス")} {...form.register("email")} />
         </label>
         {form.formState.errors.email ? <p className="text-sm text-red-400">{form.formState.errors.email.message}</p> : null}
         <label className="block space-y-1 text-sm">
@@ -184,7 +185,7 @@ export function PasswordSection() {
 
   return (
     <section className="space-y-3 rounded-2xl border border-white/20 glass bg-white/10 p-4">
-      <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
+      <form onSubmitCapture={validateLength} method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
         <label className="block space-y-1 text-sm">
           <span className="text-slate-300">{L("いまのパスワード")}</span>
           <Input type="password" autoComplete="current-password" aria-label={L("いまのパスワード")} placeholder={L("いまのパスワード")} {...form.register("current")} />
@@ -306,11 +307,11 @@ export function SetPasswordSection({ email, returnToEmail = false }: { email: st
   return (
     <section className="space-y-3 rounded-2xl border border-white/20 glass bg-white/10 p-4">
       <p className="text-sm text-slate-300">{L("いまは Google でログインしています。パスワードを設定すると、{email} とパスワードでもログインできるようになります。設定の前に、本人確認のため {email} 宛てに確認コードを送ります。設定すると、他の端末ではログアウトされます。", { email })}</p>
-      <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
+      <form onSubmitCapture={validateLength} method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
         <Button type="button" variant="secondary" className="w-full" disabled={pending} onClick={sendCode}>{L("確認コードを送る")}</Button>
         <label className="block space-y-1 text-sm">
           <span className="text-slate-300">{L("確認コード")}</span>
-          <Input type="text" inputMode="numeric" autoComplete="one-time-code" aria-label={L("確認コード")} placeholder={L("確認コード")} value={code} onChange={(e) => setCode(e.target.value)} />
+          <Input type="text" inputMode="numeric" charLimit={8} autoComplete="one-time-code" aria-label={L("確認コード")} placeholder={L("確認コード")} value={code} onChange={(e) => setCode(e.target.value)} />
         </label>
         <label className="block space-y-1 text-sm">
           <span className="text-slate-300">{L("パスワード(8文字以上)")}</span>

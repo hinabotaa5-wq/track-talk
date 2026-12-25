@@ -334,7 +334,7 @@ it("紹介コードの input は共通の Input のクラス（rounded-md・bord
   expect(input.className).toContain("rounded-md");
   expect(input.className).toContain("border-white/25");
   expect(input.className).not.toContain("bg-transparent");
-  expect(input.getAttribute("maxlength")).toBe("32");
+  expect(input.getAttribute("data-char-limit")).toBe("32");
   expect(input.getAttribute("autocomplete")).toBe("off");
   expect(input.type).toBe("text");
 });

@@ -12,7 +12,7 @@ export function applyZodLocale(locale: Locale) {
 registerZodLocale(applyZodLocale);
 
 export const postSchema = z.object({
-  body: z.string({ error: () => L("詳細を入力してください") }).trim().max(10000, { error: () => L("10000文字以内") }),
+  body: z.string({ error: () => L("詳細を入力してください") }).trim().refine(value => [...value].length <= 10000, { error: () => L("10000文字以内") }),
 });
 
 export function isYouTubeUrl(value: string) {
@@ -29,21 +29,21 @@ function httpsUrl(value: string) {
 }
 
 export const recruitmentSchema = z.object({
-  title: z.string({ error: () => L("チーム名を入力してください") }).trim().min(1, { error: () => L("チーム名を入力してください") }).max(120, { error: () => L("120文字以内") }),
+  title: z.string({ error: () => L("チーム名を入力してください") }).trim().min(1, { error: () => L("チーム名を入力してください") }).refine(value => [...value].length <= 120, { error: () => L("120文字以内") }),
   prefectures: z.array(z.string()).min(1, { error: () => L("都道府県を1つ以上選んでください") }),
-  venue: z.string().trim().max(80, { error: () => L("活動場所は80文字以内で入力してください") }),
-  schedule: z.string({ error: () => L("活動時間を入力してください") }).trim().min(1, { error: () => L("活動時間を入力してください") }).max(80, { error: () => L("活動時間は80文字以内で入力してください") }),
-  gender_ratio: z.string().trim().max(80, { error: () => L("男女比は80文字以内で入力してください") }),
-  average_age: z.string().trim().max(80, { error: () => L("平均年齢は80文字以内で入力してください") }),
-  recruit_age: z.string().trim().max(80, { error: () => L("募集年齢は80文字以内で入力してください") }),
+  venue: z.string().trim().refine(value => [...value].length <= 80, { error: () => L("活動場所は80文字以内で入力してください") }),
+  schedule: z.string({ error: () => L("活動時間を入力してください") }).trim().min(1, { error: () => L("活動時間を入力してください") }).refine(value => [...value].length <= 80, { error: () => L("活動時間は80文字以内で入力してください") }),
+  gender_ratio: z.string().trim().refine(value => [...value].length <= 80, { error: () => L("男女比は80文字以内で入力してください") }),
+  average_age: z.string().trim().refine(value => [...value].length <= 80, { error: () => L("平均年齢は80文字以内で入力してください") }),
+  recruit_age: z.string().trim().refine(value => [...value].length <= 80, { error: () => L("募集年齢は80文字以内で入力してください") }),
   links: z
     .array(z.string().trim().refine(httpsUrl, { error: () => L("httpsのURLを入力してください") }))
     .max(4, { error: () => L("URLは4件までです") }),
-  body: z.string({ error: () => L("詳細を入力してください") }).trim().min(1, { error: () => L("詳細を入力してください") }).max(10000, { error: () => L("10000文字以内") }),
+  body: z.string({ error: () => L("詳細を入力してください") }).trim().min(1, { error: () => L("詳細を入力してください") }).refine(value => [...value].length <= 10000, { error: () => L("10000文字以内") }),
 });
 
 export const practiceSchema = z.object({
-  venue: z.string({ error: () => L("練習場所を入力してください") }).trim().min(1, { error: () => L("練習場所を入力してください") }).max(80, { error: () => L("練習場所は80文字以内で入力してください") }),
+  venue: z.string({ error: () => L("練習場所を入力してください") }).trim().min(1, { error: () => L("練習場所を入力してください") }).refine(value => [...value].length <= 80, { error: () => L("練習場所は80文字以内で入力してください") }),
   starts_at: z.string({ error: () => L("練習日時を入力してください") }).trim().min(1, { error: () => L("練習日時を入力してください") }),
   event: z.enum(appEventValues, { error: () => L("種目を選んでください") }),
   prefecture: z.enum(PREFECTURES.map((item) => item.code) as [string, ...string[]], { error: () => L("都道府県を選んでください") }),
@@ -52,11 +52,11 @@ export const practiceSchema = z.object({
     .int({ error: () => L("募集人数は1〜99で入力してください") })
     .min(1, { error: () => L("募集人数は1〜99で入力してください") })
     .max(99, { error: () => L("募集人数は1〜99で入力してください") }),
-  body: z.string({ error: () => L("詳細を入力してください") }).trim().min(1, { error: () => L("詳細を入力してください") }).max(2000, { error: () => L("詳細は2000文字以内で入力してください") }),
+  body: z.string({ error: () => L("詳細を入力してください") }).trim().min(1, { error: () => L("詳細を入力してください") }).refine(value => [...value].length <= 2000, { error: () => L("詳細は2000文字以内で入力してください") }),
 });
 
 export const commentSchema = z.object({
-  body: z.string({ error: () => L("コメントを入力してください") }).trim().min(1, { error: () => L("コメントを入力してください") }).max(2000, { error: () => L("2000文字以内") }),
+  body: z.string({ error: () => L("コメントを入力してください") }).trim().min(1, { error: () => L("コメントを入力してください") }).refine(value => [...value].length <= 2000, { error: () => L("2000文字以内") }),
 });
 
 // disclosure は、特定商取引法の表記で省略した住所・電話番号の開示請求。
@@ -76,10 +76,10 @@ export const inquirySchema = z.object({
     .string({ error: () => L("メールアドレスを入力してください") })
     .trim()
     .min(1, { error: () => L("メールアドレスを入力してください") })
-    .max(254, { error: () => L("254文字以内で入力してください") })
+    .refine(value => [...value].length <= 254, { error: () => L("254文字以内で入力してください") })
     .email({ error: () => L("メールアドレスを確認してください") }),
-  subject: z.string({ error: () => L("件名を入力してください") }).trim().min(1, { error: () => L("件名を入力してください") }).max(80, { error: () => L("80文字以内で入力してください") }),
-  body: z.string({ error: () => L("内容を入力してください") }).trim().min(1, { error: () => L("内容を入力してください") }).max(2000, { error: () => L("2000文字以内で入力してください") }),
+  subject: z.string({ error: () => L("件名を入力してください") }).trim().min(1, { error: () => L("件名を入力してください") }).refine(value => [...value].length <= 80, { error: () => L("80文字以内で入力してください") }),
+  body: z.string({ error: () => L("内容を入力してください") }).trim().min(1, { error: () => L("内容を入力してください") }).refine(value => [...value].length <= 2000, { error: () => L("2000文字以内で入力してください") }),
 });
 
 export const loginSchema = z.object({
@@ -119,7 +119,7 @@ export const resetSchema = z.object({
 });
 
 export const changeEmailSchema = z.object({
-  email: z.string({ error: () => L("メールアドレスを確認してください") }).trim().email({ error: () => L("メールアドレスを確認してください") }).max(254, { error: () => L("254文字以内で入力してください") }),
+  email: z.string({ error: () => L("メールアドレスを確認してください") }).trim().email({ error: () => L("メールアドレスを確認してください") }).refine(value => [...value].length <= 254, { error: () => L("254文字以内で入力してください") }),
   current: z.string({ error: () => L("いまのパスワードを入力してください") }).min(1, { error: () => L("いまのパスワードを入力してください") }),
 });
 

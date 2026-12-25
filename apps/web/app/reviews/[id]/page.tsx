@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import Link from "next/link";
@@ -203,7 +204,7 @@ export default function ProductReviewsPage({ params }: { params: Promise<{ id: s
       ) : mineExists ? (
         <p className="rounded-xl border border-white/20 glass bg-white/10 p-3.5 text-sm text-slate-200">{L("この商品にはレビューを書いています。書き直す場合は削除してください。")}</p>
       ) : (
-        <form
+        <form onSubmitCapture={validateLength}
           onSubmit={submit}
           onFocus={() => document.body.setAttribute("data-comment-typing", "")}
           onBlur={(event) => {
@@ -231,7 +232,7 @@ export default function ProductReviewsPage({ params }: { params: Promise<{ id: s
           </div>
           <Textarea
             rows={4}
-            maxLength={2000}
+            charLimit={2000}
             value={body}
             onChange={(e) => setBody(e.target.value)}
             placeholder={L("履き心地、反発、フィット感など")}

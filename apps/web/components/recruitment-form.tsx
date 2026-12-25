@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -171,8 +172,8 @@ export function RecruitmentForm({ initial, returnTo }: { initial?: Post; returnT
   const photoCount = kept.length + files.length;
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <label className="block text-sm font-medium">{L("チーム名")}<Input className={fieldClass} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />
+    <form onSubmitCapture={validateLength} onSubmit={onSubmit} className="space-y-4">
+      <label className="block text-sm font-medium">{L("チーム名")}<Input className={fieldClass} charLimit={120} value={title} onChange={(e) => setTitle(e.target.value)} />
       </label>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">{L("活動場所")}</legend>
@@ -194,7 +195,7 @@ export function RecruitmentForm({ initial, returnTo }: { initial?: Post; returnT
         </div>
         <Input
           className={fieldClass}
-          maxLength={80}
+          charLimit={80}
           placeholder={L("〇〇競技場")}
           value={venue}
           onChange={(e) => setVenue(e.target.value)}
@@ -203,7 +204,7 @@ export function RecruitmentForm({ initial, returnTo }: { initial?: Post; returnT
       </fieldset>
       <label className="block text-sm font-medium">{L("活動時間")}<Input
           className={fieldClass}
-          maxLength={80}
+          charLimit={80}
           placeholder={L("毎週火曜 19:00–21:00")}
           value={schedule}
           onChange={(e) => setSchedule(e.target.value)}
@@ -211,7 +212,7 @@ export function RecruitmentForm({ initial, returnTo }: { initial?: Post; returnT
       </label>
       <label className="block text-sm font-medium">{L("男女比")}<Input
           className={fieldClass}
-          maxLength={80}
+          charLimit={80}
           placeholder={L("男性7：女性3")}
           value={genderRatio}
           onChange={(e) => setGenderRatio(e.target.value)}
@@ -219,7 +220,7 @@ export function RecruitmentForm({ initial, returnTo }: { initial?: Post; returnT
       </label>
       <label className="block text-sm font-medium">{L("平均年齢")}<Input
           className={fieldClass}
-          maxLength={80}
+          charLimit={80}
           placeholder={L("25歳")}
           value={averageAge}
           onChange={(e) => setAverageAge(e.target.value)}
@@ -227,7 +228,7 @@ export function RecruitmentForm({ initial, returnTo }: { initial?: Post; returnT
       </label>
       <label className="block text-sm font-medium">{L("募集年齢")}<Input
           className={fieldClass}
-          maxLength={80}
+          charLimit={80}
           placeholder={L("18〜30歳")}
           value={recruitAge}
           onChange={(e) => setRecruitAge(e.target.value)}
@@ -240,7 +241,7 @@ export function RecruitmentForm({ initial, returnTo }: { initial?: Post; returnT
             <Input
               type="url"
               inputMode="url"
-              maxLength={500}
+              charLimit={500}
               placeholder="https://"
               value={link}
               aria-label={L("SNSのURL {v0}", { v0: index + 1 })}
@@ -264,7 +265,7 @@ export function RecruitmentForm({ initial, returnTo }: { initial?: Post; returnT
           onClick={() => setLinks((current) => [...current, ""])}
         >{L("URLを追加")}</button>
       </fieldset>
-      <label className="block text-sm font-medium">{L("詳細")}<Textarea rows={10} className="mt-1" maxLength={10000} value={body} onChange={(e) => setBody(e.target.value)} />
+      <label className="block text-sm font-medium">{L("詳細")}<Textarea rows={10} className="mt-1" charLimit={10000} value={body} onChange={(e) => setBody(e.target.value)} />
       </label>
       <div className="space-y-2">
         <p className="text-sm font-medium">{L("チームの写真")}</p>

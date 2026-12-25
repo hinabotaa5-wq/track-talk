@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -114,7 +115,7 @@ export function PostForm({ initial, returnTo }: { initial?: Post; returnTo?: "me
   }
 
   return (
-    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+    <form onSubmitCapture={validateLength} onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
       {!initial ? (
         <label className="block text-sm font-medium">{L("写真")}<input
             className="mt-1 block w-full text-sm text-slate-300 file:mr-3 file:rounded-full file:border-0 file:bg-white/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-100"
@@ -128,7 +129,7 @@ export function PostForm({ initial, returnTo }: { initial?: Post; returnTo?: "me
         // eslint-disable-next-line @next/next/no-img-element
         <img src={initial.thumbnail_url} alt="" className="max-h-80 w-full rounded-md bg-black/25 object-contain" />
       ) : null}
-      <label className="block text-sm font-medium">{L("詳細")}<Textarea rows={3} className="mt-1" {...form.register("body")} />
+      <label className="block text-sm font-medium">{L("詳細")}<Textarea charLimit={10000} rows={3} className="mt-1" {...form.register("body")} />
       </label>
       {form.formState.errors.body ? (
         <p className="text-sm text-red-400">{form.formState.errors.body.message}</p>

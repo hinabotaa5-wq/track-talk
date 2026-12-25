@@ -1,4 +1,6 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
+import { Textarea } from "@/components/ui/textarea";
 import { TranslationConsentPromptBox } from "@/components/translation-consent";
 import { CoachingVideo } from "@/components/coaching-video";
 import { privacyHrefForResidence } from "@/lib/legal-links";
@@ -111,9 +113,9 @@ function ResponseActions({ request, token, onChange }: { request: ReviewRequest;
             </select>
           </label>
           <label className="block">{L("詳細（任意・500文字以内）")}
-            <textarea rows={3} maxLength={500} className="mt-1 block w-full rounded-lg bg-slate-900 p-2" value={detail} onChange={e => setDetail(e.target.value)} />
+            <Textarea rows={3} charLimit={500} className="mt-1 block w-full rounded-lg bg-slate-900 p-2" value={detail} onChange={e => setDetail(e.target.value)} />
           </label>
-          <button type="button" onClick={() => void report()} className="min-h-11 text-blue-300 underline">{L("この返答を通報する")}</button>
+          <button type="button" onClickCapture={validateLength} onClick={() => void report()} className="min-h-11 text-blue-300 underline">{L("この返答を通報する")}</button>
         </fieldset>
       )}
     </div>

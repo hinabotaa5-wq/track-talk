@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { Button } from "@/components/ui/button";
@@ -107,7 +108,7 @@ export function GuardianLinkForm({ token }: { token: string | null }) {
       {guardian && guardian.status !== "pending" && !guardian.guardian_email ? (
         <p className="text-xs text-slate-400">{L("送り先のメールアドレスが登録されていないため、ここからは送れません。お問い合わせください。")}</p>
       ) : (
-        <form onSubmit={onSend} className="space-y-2">
+        <form onSubmitCapture={validateLength} onSubmit={onSend} className="space-y-2">
           {guardian?.status === "consented" ? (
             <p className="text-slate-300">{L("同意済みでも、プランへの同意・お支払いや同意の取り消しに使うリンクを、同じメールアドレスへ送り直せます。リンクは発行から30日間有効です。")}</p>
           ) : null}
@@ -117,7 +118,7 @@ export function GuardianLinkForm({ token }: { token: string | null }) {
             <>
               <p className="text-slate-300">{L("保護者のメールアドレスに、同意とお支払いのページのリンクを TrackTalk から送ります。自分のアドレスではなく、保護者のアドレスを入力してください。")}</p>
               <Input
-                type="email"
+                charLimit={254} type="email"
                 autoComplete="off"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}

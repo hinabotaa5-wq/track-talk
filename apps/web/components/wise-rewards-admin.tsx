@@ -1,5 +1,7 @@
 "use client";
 
+import { validateLength } from "@/lib/validate-length";
+import { Input } from "@/components/ui/input";
 import { useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -118,11 +120,11 @@ export function WiseRewardsAdmin({ token }: { token: string }) {
         <div className="space-y-2">
           <p>{selected[0].name} · {L("{count}件", { count: selected.length })} · {usd(selected)}</p>
           <label className="block">{L("送金の参照番号（必須）")}
-            <input className="block min-h-11 w-full rounded border border-white/20 bg-transparent px-2"
-              required maxLength={200} value={reference} disabled={pending}
+            <Input className="block min-h-11 w-full rounded border border-white/20 bg-transparent px-2"
+              required charLimit={200} value={reference} disabled={pending}
               onChange={event => setReference(event.target.value)} />
           </label>
-          <Button type="button" disabled={pending || !reference.trim()} onClick={record}>{L("送金記録を確認する")}</Button>
+          <Button type="button" disabled={pending || !reference.trim()} onClickCapture={validateLength} onClick={record}>{L("送金記録を確認する")}</Button>
         </div>
       )}
     </section>

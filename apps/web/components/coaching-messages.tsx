@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { CoachingVideo } from "@/components/coaching-video";
 import { currentLocale, L } from "@/lib/i18n";
 import { systemMessageText } from "@/lib/system-message";
@@ -248,7 +249,7 @@ function Composer({
   }
 
   return (
-    <form onSubmit={onSubmit} className="sticky bottom-2 z-10 space-y-2">
+    <form onSubmitCapture={validateLength} onSubmit={onSubmit} className="sticky bottom-2 z-10 space-y-2">
       {support ? <label className="block text-sm">{L("回答する動画")}<select aria-label={L("回答する動画")} value={reviewID} onChange={(e) => setReviewID(e.target.value)} className="mt-1 w-full rounded-md border border-white/25 glass bg-white/10 px-3 py-2 text-base text-slate-100 outline-none focus:border-blue-400"><option value="">{L("通常のメッセージ（回数に含めない）")}</option>{support.videos.filter((v) => !v.answer_id).map((v) => <option key={v.question_id} value={v.question_id}>{L("{v0} の動画", { v0: formatDateTime(v.created_at) })}</option>)}</select></label> : null}
       {isCoach && !menu ? (
         <div className="flex justify-end">
@@ -263,14 +264,14 @@ function Composer({
           </div>
           <Input
             value={menu.title}
-            maxLength={60}
+            charLimit={60}
             onChange={(e) => setMenu({ ...menu, title: e.target.value })}
             placeholder={L("例: 1週目 スタートの練習")}
             aria-label={L("メニューの名前")}
           />
           <Input
             value={menu.period ?? ""}
-            maxLength={40}
+            charLimit={40}
             onChange={(e) => setMenu({ ...menu, period: e.target.value })}
             placeholder={L("対象期間（例: 12/1〜12/7）")}
             aria-label={L("対象期間")}
@@ -278,18 +279,18 @@ function Composer({
           <Textarea
             rows={2}
             value={menu.note ?? ""}
-            maxLength={300}
+            charLimit={300}
             onChange={(e) => setMenu({ ...menu, note: e.target.value })}
             placeholder={L("全体への一言（例: 今週はスタートを固めます）")}
             aria-label={L("全体への一言")}
           />
           {menu.days.map((d, i) => (
             <div key={i} className="grid grid-cols-[5rem_1fr] gap-2">
-              <Input value={d.day} maxLength={20} onChange={(e) => setDay(i, "day", e.target.value)} placeholder={L("月")} aria-label={L("{v0}日目の日付や曜日", { v0: i + 1 })} />
+              <Input value={d.day} charLimit={20} onChange={(e) => setDay(i, "day", e.target.value)} placeholder={L("月")} aria-label={L("{v0}日目の日付や曜日", { v0: i + 1 })} />
               <Textarea
                 rows={2}
                 value={d.content}
-                maxLength={300}
+                charLimit={300}
                 onChange={(e) => setDay(i, "content", e.target.value)}
                 placeholder={L("例: 流し 100m×5、スタート 30m×6")}
                 aria-label={L("{v0}日目の中身", { v0: i + 1 })}
@@ -329,7 +330,7 @@ function Composer({
         <Textarea
           rows={1}
           value={body}
-          maxLength={maxBodyChars}
+          charLimit={maxBodyChars}
           onChange={(e) => setBody(e.target.value)}
           placeholder={
             isCoach

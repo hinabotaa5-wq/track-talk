@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
@@ -61,7 +62,7 @@ func (s *Server) adminRecordWiseUSD(w http.ResponseWriter, r *http.Request) {
 	var in wiseUSDRequest
 	err := DecodeJSON(r, &in)
 	in.Ref = strings.TrimSpace(in.Ref)
-	if err != nil || in.Ref == "" || len(in.Ref) > 200 || in.Amount <= 0 || in.CoachID == uuid.Nil || len(in.IDs) == 0 {
+	if err != nil || in.Ref == "" || utf8.RuneCountInString(in.Ref) > 200 || in.Amount <= 0 || in.CoachID == uuid.Nil || len(in.IDs) == 0 {
 		Error(w, 400, "invalid_request", "送金対象・金額・参照番号を確認してください")
 		return
 	}

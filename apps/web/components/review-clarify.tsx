@@ -1,5 +1,6 @@
 "use client";
 
+import { validateLength } from "@/lib/validate-length";
 import { useSolicitationGuard } from "@/components/contact-notice";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -21,9 +22,6 @@ function fieldError(err: unknown, field: string): string {
   return L("送信に失敗しました");
 }
 
-function Counter({ count, max }: { count: number; max: number }) {
-  return <span className={`block text-right text-xs ${count > max ? "text-red-400" : "text-slate-300"}`}>{count}/{max}</span>;
-}
 
 // コーチの添削回答と同じく、公開先への案内は警告せず、私的な誘導だけ初回に止める（本体 #1153）。
 const coachClarificationGuard = { detect: looksLikePrivateSolicitation, warningText: coachResponseWarningText };
@@ -52,11 +50,11 @@ export function ReviewClarificationForm<T>({ requestID, token, onSent }: { reque
   }
 
   return (
-    <form onSubmit={onSubmit} aria-label={L("補足を書く")} className="space-y-2 rounded-2xl border border-amber-400/40 bg-amber-500/10 p-4">
+    <form onSubmitCapture={validateLength} onSubmit={onSubmit} aria-label={L("補足を書く")} className="space-y-2 rounded-2xl border border-amber-400/40 bg-amber-500/10 p-4">
       <h2 className="text-sm font-semibold">{L("選手から確認質問が届きました")}</h2>
       <p className="text-xs text-slate-300">{L("回答の最後にある確認質問を読んで、補足を1回だけ返してください。")}</p>
       {guard.warning}
-      <Textarea
+      <Textarea charLimit={reviewClarificationMaxChars}
         aria-label={L("補足（1回だけ送れます）")}
         rows={5}
         value={text}
@@ -64,9 +62,8 @@ export function ReviewClarificationForm<T>({ requestID, token, onSent }: { reque
         disabled={pending}
         aria-invalid={count > reviewClarificationMaxChars}
       />
-      <Counter count={count} max={reviewClarificationMaxChars} />
       {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
-      <Button type="submit" className="w-full" disabled={pending || count === 0 || count > reviewClarificationMaxChars}>
+      <Button type="submit" className="w-full" disabled={pending || count === 0}>
         {pending ? L("送信中...") : L("補足を送る")}
       </Button>
     </form>

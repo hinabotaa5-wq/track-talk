@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { originalTextClass, type DisplayedText } from "@/lib/coaching-display";
 import { TranslationNotices } from "@/components/translation-notice";
 import { HealthInfoNotice } from "@/components/health-info-notice";
@@ -99,7 +100,7 @@ export function CoachInfoRequestForm({
   return (
     <details className="rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
       <summary className="cursor-pointer font-semibold">{L("内容確認のため差し戻す（1回だけ）")}</summary>
-      <form onSubmit={onSubmit} className="mt-3 space-y-3">
+      <form onSubmitCapture={validateLength} onSubmit={onSubmit} className="mt-3 space-y-3">
         <p className="text-xs text-slate-300">{L("動画を確認でき、相談内容が分かりにくいときに質問できます。動画を確認できない場合は「この依頼を返却する」を使ってください。差し戻しは1つの依頼に1回だけです。依頼者は24時間以内に再提出し、再提出から48時間が新しい返却期限になります。再提出がなければ依頼は終了します。")}</p>
         <label className="block space-y-1">
           <span className="text-xs text-slate-300">{L("分からない点の種類（任意）")}</span>
@@ -125,7 +126,7 @@ export function CoachInfoRequestForm({
             value={body}
             onChange={(e) => setBody(e.target.value)}
             rows={4}
-            maxLength={1000}
+            charLimit={1000}
             disabled={pending}
             placeholder={L("例：動画のスタートと後半のどちらを見てほしいのかが分かりません。気になっている区間を教えてください。")}
           />
@@ -223,14 +224,13 @@ export function ResubmitForm({ request, token, onChange }: { request: ReviewRequ
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-3 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
+    <form onSubmitCapture={validateLength} onSubmit={onSubmit} className="space-y-3 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
       <h2 className="font-semibold">{L("相談内容を直して再提出する")}</h2>
       <p className="text-xs text-slate-300">{L("コーチの質問に答えるように相談内容を直してください。再提出すると、返却期限は再提出から48時間後になります。")}</p>
       <HealthInfoNotice />
       <label className="block space-y-1">
         <span className="text-xs text-slate-300">{L("相談内容")}</span>
-        <Textarea name="question" value={question} onChange={(e) => setQuestion(e.target.value)} rows={5} maxLength={1000} required disabled={pending} />
-        <span className="block text-xs text-slate-300">{L("{length}/1000文字", { length: question.length })}</span>
+        <Textarea name="question" value={question} onChange={(e) => setQuestion(e.target.value)} rows={5} charLimit={1000} required disabled={pending} />
       </label>
       <label className="block space-y-1">
         <span className="text-xs text-slate-300">{L("動画を差し替える（任意・{maxReviewSeconds}秒まで）", { maxReviewSeconds })}</span>

@@ -104,7 +104,7 @@ it("却下するを押すと理由欄と確定・やめるが出て、やめる�
   expect(buttonByText(li, "承認する")).toBeTruthy();
   await act(async () => buttonByText(li, "却下する")!.click());
   const textarea = li.querySelector("textarea")!;
-  expect(textarea.maxLength).toBe(500);
+  expect(textarea.dataset.charLimit).toBe("500");
   expect(textarea.placeholder).toBe("却下理由（必須・コーチに表示されます）");
   expect(buttonByText(li, "承認する")).toBeUndefined();
   api.mockClear();

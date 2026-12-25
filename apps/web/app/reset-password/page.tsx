@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { authErrorMessage, authUnavailableMessage, captchaNotReadyMessage, genericAuthErrorMessage } from "@/lib/auth-errors";
@@ -57,10 +58,10 @@ export default function ResetPasswordPage() {
   return (
     <div className="mx-auto max-w-md space-y-4">
       <h1 className="text-2xl font-bold">{L("パスワードリセット")}</h1>
-      <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
+      <form onSubmitCapture={validateLength} method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
         <label className="block space-y-1 text-sm">
           <span className="text-slate-300">{L("メールアドレス")}</span>
-          <Input type="email" autoComplete="email" aria-label={L("メールアドレス")} placeholder={L("メールアドレス")} {...form.register("email")} />
+          <Input charLimit={254} type="email" autoComplete="email" aria-label={L("メールアドレス")} placeholder={L("メールアドレス")} {...form.register("email")} />
         </label>
         {captcha.widget}
         {message ? <p className="whitespace-pre-line text-sm">{message}</p> : null}

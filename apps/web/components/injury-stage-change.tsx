@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { useState, type FormEvent } from "react";
@@ -103,7 +104,7 @@ export function InjuryStageChange({
 
   return (
     <LeaveGuardArea>
-      <form onSubmit={onSubmit} className="space-y-5 rounded-2xl border border-white/20 glass bg-white/10 p-4">
+      <form onSubmitCapture={validateLength} onSubmit={onSubmit} className="space-y-5 rounded-2xl border border-white/20 glass bg-white/10 p-4">
         <div>
           <div
             className="flex gap-1.5"
@@ -163,7 +164,7 @@ export function InjuryStageChange({
             <Textarea
               aria-label={L("気づいたこと・次の人へ一言")}
               rows={3}
-              maxLength={injuryStageNoteMaxLength}
+              charLimit={injuryStageNoteMaxLength}
               placeholder={L("例: 痛みがなくても、ジョグは1日おきにした")}
               value={answers.note}
               disabled={pending}

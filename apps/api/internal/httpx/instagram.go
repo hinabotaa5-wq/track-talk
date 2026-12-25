@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
@@ -60,7 +61,7 @@ func InstagramFromURL(raw string) (string, string, string) {
 }
 
 func InstagramShortcode(v string) string {
-	if len(v) < 5 || len(v) > 64 {
+	if len(v) < 5 || utf8.RuneCountInString(v) > 64 {
 		return "投稿のURLが不正です"
 	}
 	for _, r := range v {

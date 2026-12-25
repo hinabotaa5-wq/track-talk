@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { Button } from "@/components/ui/button";
@@ -164,11 +165,11 @@ function Declare({ onDone, base, token }: { onDone: () => void; base: string; to
       </label>
       <label className="block space-y-1">
         <span className="text-xs font-semibold">{L("理由の概要（体調不良・私的事情・災害など）")}</span>
-        <Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
+        <Input value={reason} charLimit={200} onChange={(e) => setReason(e.target.value)} />
       </label>
       {error ? <p className="text-xs text-red-400">{error}</p> : null}
       <div className="flex gap-2">
-        <Button type="button" disabled={pending || !from || !ret || !reason.trim()} onClick={() => void submit()}>
+        <Button type="button" disabled={pending || !from || !ret || !reason.trim()} onClickCapture={validateLength} onClick={() => void submit()}>
           {L("申告して延長を申し出る")}
         </Button>
         <button type="button" onClick={() => setOpen(false)} className="min-h-11 rounded-md border border-white/25 bg-white/10 px-4 text-sm font-semibold text-slate-100">

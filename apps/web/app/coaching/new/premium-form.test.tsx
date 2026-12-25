@@ -1044,7 +1044,7 @@ it("T8: 動画追加直後は未入力で確定に進めず、動画ごとに指
   const [first] = subjectInputs();
   expect(first.value).toBe("");
   expect(first.getAttribute("aria-required")).toBe("true");
-  expect(first.maxLength).toBe(100);
+  expect(first.dataset.charLimit).toBe("100");
   // 例文の説明は出さず、記入欄のプレースホルダーだけに例を残す。
   expect(container.textContent).not.toContain("例：レース「3レーン、青いユニフォーム」／練習「画面の手前、黒いスパイク」");
   expect(first.getAttribute("placeholder")).toBe("例：3レーン、青いユニフォーム");

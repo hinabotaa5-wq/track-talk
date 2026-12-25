@@ -1,4 +1,5 @@
 "use client";
+import { Input } from "@/components/ui/input";
 import { L } from "@/lib/i18n";
 
 import { useEffect } from "react";
@@ -17,7 +18,7 @@ export function MinorPurchaseDeclaration({ guardian, checked, onChange, onShown,
       {guardian ? <>
         <p>{L("やり取りはTrackTalk内だけで行ってください。サービス外でコーチから連絡が来たら、応じずに保護者と運営に知らせてください。")}</p>
         <label className="block font-semibold">{L("保護者のメールアドレス")}
-          <input className="mt-1 block w-full rounded-lg bg-slate-900 p-3" type="email" required maxLength={254} autoComplete="off" disabled={disabled} value={guardian.email} onChange={e => guardian.setEmail(e.target.value)} />
+          <Input className="mt-1 block w-full rounded-lg bg-slate-900 p-3" type="email" required charLimit={254} autoComplete="off" disabled={disabled} value={guardian.email} onChange={e => guardian.setEmail(e.target.value)} />
         </label>
         <p>{L("購入後、保護者に購入通知メールを送ります。このアドレスは購入通知、安全に関する連絡、取消し・返金対応にのみ使い、宣伝には使いません。")}</p>
         {(checked || guardian.email) && guardian.emailError ? <p role="alert" className="text-amber-200">{guardian.emailError}</p> : null}
