@@ -183,6 +183,7 @@ func (s *Server) requestReviewInfo(w http.ResponseWriter, r *http.Request) {
 		s.translateReviewAfterWrite(r.Context(), rr)
 	}
 	out := s.coachRequestJSON(rr, coachSeesVideo(rr))
+	s.attachCoachUSDRewardAfterWrite(r.Context(), out)
 	s.withReviewTranslations(r.Context(), out, rr)
 	JSON(w, http.StatusOK, out)
 }

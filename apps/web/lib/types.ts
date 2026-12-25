@@ -975,7 +975,11 @@ export type ReviewRequest = {
   cash_price_yen?: number;
   // 過去の依頼の表示互換（本体 #1909 でチケット申込みは廃止。新規申込では常に false）。
   use_tickets?: boolean;
-  coach_reward_yen?: number;
+  // ドルの依頼では null（円価格×70%はドルの報酬と一致しないため出さない。本体 #2487）。
+  coach_reward_yen?: number | null;
+  // ドルの依頼だけ true。報酬はドル建ての報酬記録の額（coach_reward）で、記録がまだ無ければ null。
+  usd_order?: boolean;
+  coach_reward?: { currency: "USD" | "GBP" | "JPY"; amount_minor: number } | null;
   id: string;
   tier: CoachTier;
   event: CoachEvent;
@@ -1039,6 +1043,7 @@ export type ReviewRequest = {
   coach?: ReviewCoach | null;
   // 詳細を開いたときだけ付く。支払い画面を開いただけのものは含まない。
   payment?: ReviewPayment | null;
+  usd_payment?: ReviewUsdPayment | null;
   // 選手本人の詳細にだけ付く。返却後の匿名の感想を送ったかどうか（本体 #911）。
   feedback_submitted?: boolean;
   // 選手本人の詳細にだけ付く。返却後の無料の確認質問（本体 #1181）のフォームを出してよいか
@@ -1049,6 +1054,20 @@ export type ReviewRequest = {
 
 // 支払い方法。card は Apple Pay・Google Pay を含む（仮押さえして返却で確定）。paypay はその場で払う。
 export type ReviewPayMethod = "card" | "paypay";
+
+// 米国（ドル払い）の依頼の請求（本体 #2487）。選手本人の詳細にだけ付き、円の依頼では null。
+// ドルの依頼では base_price_yen・cash_price_yen・coupon_discount_yen・payment は null になる。
+export type ReviewUsdPayment = {
+  currency: "USD";
+  price_cents: number;
+  discount_cents: number;
+  // 割引の種類。割引なしは null。
+  discount_kind: "referral_code" | "coupon" | null;
+  tax_cents: number;
+  // 税込みの総額（実際に請求した額）。
+  total_cents: number;
+  status: "paid" | "refund_pending" | "partially_refunded" | "refunded";
+};
 
 type ReviewPayment = {
   method: ReviewPayMethod;

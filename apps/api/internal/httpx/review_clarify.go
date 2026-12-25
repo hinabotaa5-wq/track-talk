@@ -93,6 +93,7 @@ func (s *Server) submitClarification(w http.ResponseWriter, r *http.Request) {
 	// 海外コーチの補足は和訳する（失敗しても送信は成功のまま）。
 	s.translateReviewAfterWrite(r.Context(), rr)
 	out := s.coachRequestJSON(rr, coachSeesVideo(rr))
+	s.attachCoachUSDRewardAfterWrite(r.Context(), out)
 	out["pb"], out["goal_time"], out["wind_speed"], out["body_condition"] = rr.Pb, rr.GoalTime, rr.WindSpeed, rr.BodyCondition
 	out["focus_note"] = rr.FocusNote
 	if err := s.withResponse(r.Context(), out, rr.ID); err != nil {

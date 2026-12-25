@@ -689,6 +689,11 @@ func (s *Server) listCoachRequests(w http.ResponseWriter, r *http.Request) {
 			completedOut = append(completedOut, s.coachRequestJSON(rr, false))
 		}
 	}
+	// ドルの依頼は円の報酬を外し、ドル建ての報酬記録の額を出す（本体 #2487）。
+	if err := s.attachCoachUSDReward(r.Context(), s.q, append(append([]map[string]any{}, reviewOut...), completedOut...)...); err != nil {
+		MapDBError(w, err)
+		return
+	}
 	out := map[string]any{"offers": []any{}, "reviewing": reviewOut, "completed": completedOut}
 	// 履歴ページ（scope=completed）だけに、今までに返却した件数を足す（本体 #1233）。
 	// 一覧は最大100件なので、行数ではなく CountCoachReturnedReviews（/v1/coach/me の completed_review_count と同じ定義）を使う。

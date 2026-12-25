@@ -65,6 +65,15 @@ func (s *Server) attachReviewPayment(ctx context.Context, out map[string]any, id
 	return nil
 }
 
+// attachReviewPaymentAndUSD は、依頼者向けの詳細に支払いを足す。ドルの依頼は円の金額を外し、
+// ドルの請求額と支払い状態（usd_payment）を足す（本体 #2487）。
+func (s *Server) attachReviewPaymentAndUSD(ctx context.Context, out map[string]any, id uuid.UUID) error {
+	if err := s.attachReviewPayment(ctx, out, id); err != nil {
+		return err
+	}
+	return s.attachRequesterUSDAmount(ctx, s.q, out)
+}
+
 // reviewCheckoutName は、Stripe Checkout（Apple Pay シート・領収明細を含む）に
 // 出る商品名。プレミアムは「プレミアム／Premium review」、それ以外は従来どおり
 // 「スタンダード／Standard review」（本体 #2091）。
@@ -779,7 +788,7 @@ func (s *Server) syncReviewPayment(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out := s.reviewRequestJSON(rr)
-	if err := s.attachReviewPayment(r.Context(), out, rr.ID); err != nil {
+	if err := s.attachReviewPaymentAndUSD(r.Context(), out, rr.ID); err != nil {
 		MapDBError(w, err)
 		return
 	}

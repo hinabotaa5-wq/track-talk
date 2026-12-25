@@ -38,7 +38,8 @@ import {
 } from "@/lib/answer-min-length";
 import { athleteText, originalTextClass, type DisplayedText } from "@/lib/coaching-display";
 import { TranslationNotices } from "@/components/translation-notice";
-import { formatDateTime, formatLocalDateTime, formatTimeLeft, formatYen } from "@/lib/format";
+import { formatDateTime, formatLocalDateTime, formatTimeLeft } from "@/lib/format";
+import { CoachRewardLine } from "@/components/coach-reward-line";
 import { supportEmail } from "@/lib/operator";
 import { t, type Locale, L, translateStoredText } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
@@ -879,9 +880,7 @@ export default function CoachReviewRequestPage() {
         </h1>
         <p className="text-sm text-slate-300">{L("状態")}: {coachReviewStatusLabel(request)}</p>
         <DueLine request={request} locale={locale} />
-        {typeof request.coach_reward_yen === "number" ? (
-          <p className="text-sm text-slate-300">{L("この依頼の報酬")}: {formatYen(request.coach_reward_yen)}</p>
-        ) : null}
+        <CoachRewardLine request={request} className="text-sm text-slate-300" />
       </div>
 
       <section aria-label={L("選手の依頼")} className="space-y-3 rounded-2xl border border-white/20 glass bg-white/5 p-4">
