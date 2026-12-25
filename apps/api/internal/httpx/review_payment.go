@@ -52,8 +52,18 @@ func reviewPaymentJSON(p db.ReviewPayment) map[string]any {
 }
 
 // attachReviewPayment は、依頼の JSON に支払いを足す。支払いがなければ null。
+// 割引の種類（discount_kind：referral_code／coupon、記録の無い古い依頼は null）も足し、
+// 申込後の注文内容で紹介コード割引をクーポンと書かないようにする（本体 #2492）。
 func (s *Server) attachReviewPayment(ctx context.Context, out map[string]any, id uuid.UUID) error {
 	out["payment"] = nil
+	out["discount_kind"] = nil
+	kind, _, _, _, _, _, err := s.q.ReviewDiscountSnapshot(ctx, id)
+	if err != nil {
+		return err
+	}
+	if kind != nil {
+		out["discount_kind"] = *kind
+	}
 	p, err := s.q.GetLatestReviewPayment(ctx, &id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
