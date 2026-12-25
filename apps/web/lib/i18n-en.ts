@@ -98,6 +98,7 @@ export const en: Readonly<Record<string, string>> = {
   "この画面のままのときは、下のボタンでもう一度読み込んでください。コードの入れ直しは要りません。": "If this screen doesn't change, use the button below to reload. You don't need to enter the code again.",
   "登録メールアドレス": "your registered email address",
   "{v0} に確認コードを送っています。少し待ってから、届いた6桁のコードを入力してください。": "Sending a code to {v0}. Wait a moment, then enter the 6-digit code you receive.",
+  "この文は既に入っています": "This text is already in this field.",
   "{v0} に届いている6桁の確認コードを入力してください。届いていないときは「コードを再送する」を押してください。": "Enter the 6-digit code sent to {v0}. If it hasn't arrived, tap \"Resend code\".",
   "{v0} に6桁の確認コードを送りました。コードを入力してください。（有効期限は10分です）": "We sent a 6-digit code to {v0}. Enter it below. (It expires in 10 minutes.)",
   "少し前に送った確認コードがあります。{v0} に届いたコードを入力してください。届いていない場合は、少し待ってから再送してください。": "A code was sent a little while ago. Enter the code sent to {v0}. If it hasn't arrived, wait a bit and resend it.",

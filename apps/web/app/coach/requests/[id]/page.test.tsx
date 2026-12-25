@@ -1564,6 +1564,8 @@ it("#2329 追加欄は300字の上限を使い、上限ちょうどなら挿入�
   expect(extra.value).toHaveLength(300);
   await insert();
   expect(extra.value).toHaveLength(300);
+  expect(form.textContent).toContain("既に入っています");
+  await insert(1);
   expect(form.textContent).toContain("文字数上限");
 });
 

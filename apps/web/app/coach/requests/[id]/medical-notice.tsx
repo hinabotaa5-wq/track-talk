@@ -15,6 +15,7 @@ type AnswerField = {
 
 export function useAnswerSafety(locale: Locale, form: RefObject<HTMLFormElement | null>) {
   const lastField = useRef<string | undefined>(undefined);
+  const [duplicate, setDuplicate] = useState(false);
   const [overflow, setOverflow] = useState(false);
   const [warned, setWarned] = useState<string | null>(null);
   const alerts = useRef<HTMLDivElement>(null);
@@ -25,12 +26,19 @@ export function useAnswerSafety(locale: Locale, form: RefObject<HTMLFormElement 
     if (field) {
       lastField.current = field;
       setOverflow(false);
+      setDuplicate(false);
     }
   }
 
   function insert(fields: AnswerField[], fallback: number, text: string) {
     const field = fields.find(({ key }) => key === lastField.current) ?? fields[fallback];
     if (!field) return;
+    setOverflow(false);
+    setDuplicate(false);
+    if (field.value.split("\n").some(line => line.trim() === text.trim())) {
+      setDuplicate(true);
+      return;
+    }
     const next = field.value ? field.value + "\n\n" + text : text;
     if (next.length > field.limit) {
       setOverflow(true);
@@ -72,6 +80,7 @@ export function useAnswerSafety(locale: Locale, form: RefObject<HTMLFormElement 
             </details>
           );
         })}
+        {duplicate && <p role="status">{locale === "en" ? "This text is already in this field." : "この文は既に入っています"}</p>}
         {overflow && <p role="alert" className="text-red-300">{t(locale, "coach.medical.overflow")}</p>}
       </div>
     ),
