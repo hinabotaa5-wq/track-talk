@@ -95,6 +95,12 @@ func TestHealthParaphraseEvaluation(t *testing.T) {
 		{"通常", "腰をひねる動きを意識しています", FilterClear},
 		{"通常", "首をひねって考えています", FilterClear},
 		{"通常", "カメラが故障して撮れませんでした", FilterClear},
+		// 「部位＋をやっ」が「やっと（ようやく）」「やっつける」に当たらない
+		{"通常", "足をやっと高く上げられるようになりました", FilterClear},
+		{"通常", "腰をやっと落とせるようになりました", FilterClear},
+		{"通常", "足の裏をやっと意識できました", FilterClear},
+		{"通常", "ハムをやっつけるトレーニングをしています", FilterClear},
+		{"婉曲", "膝をやってしまってやっと走れるようになりました", FilterYellow},
 		{"通常", "膝の調子は悪くないです", FilterClear},
 		{"通常", "I tweaked my form", FilterClear},
 		{"通常", "we went out for a run", FilterClear},
