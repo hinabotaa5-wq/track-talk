@@ -6,7 +6,7 @@ import { VideoRetentionPurchaseNotice } from "@/components/video-retention";
 import { TranslationConsent } from "@/components/translation-consent";
 import { isTranslationConsentFieldError, translationConsentBody, translationConsentNeeded } from "@/lib/translation-consent";
 import { useHeaderBackOverride } from "@/components/header-back-override";
-import { ReferralInput, checkReferralInput, useReferralCheck, referralWarningOf, type ReferralWarning } from "@/components/coaching-referral";
+import { ReferralInput, ReferralResult, checkReferralInput, useReferralCheck, referralWarningOf, type ReferralWarning } from "@/components/coaching-referral";
 import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { detectBrowserLocale, L } from "@/lib/i18n";
 import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidence, usOrderingClosed } from "@/components/us-legal-consent";
@@ -829,9 +829,9 @@ export function PremiumRequestForm() {
             </div>
           )}
         >
-          {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning || referralWarningOf(referralStatus)} checking={referralStatus === "checking"} applied={referralStatus === "ok"} disabled={pending}
-            onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
-          <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
+
+          {referralEligible && <ReferralResult warning={referralWarning || referralWarningOf(referralStatus)} checking={referralStatus === "checking"} applied={referralStatus === "ok"} />}
+            <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
           {residenceCountry === "US" ? (
             <UsTaxQuoteForm
               token={token}
@@ -1034,6 +1034,8 @@ export function PremiumRequestForm() {
 
         {healthDetections.map((d) => <p key={d.field} data-health-field={d.field} role="alert" className="text-sm text-red-400">{healthDetectionText(d)}</p>)}
         {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
+          {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning || referralWarningOf(referralStatus)} checking={referralStatus === "checking"} applied={referralStatus === "ok"} disabled={pending}
+            onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
         {usPricePreview ? (
           <p className="text-sm text-slate-300">
             {L("参考価格 {price}", { price: usPricePreview })}

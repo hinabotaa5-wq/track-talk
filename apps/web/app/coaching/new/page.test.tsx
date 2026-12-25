@@ -586,7 +586,7 @@ it("カード払いでは「カード・Apple Pay・Google Pay」→24時間→�
   });
   await render();
   await act(async () => {});
-  const card = paragraphExactly("カード・Apple Pay・Google Pay");
+  const card = paragraphExactly("カード・Apple Pay・Google Pay（対応環境のみ）");
   const hours = paragraphExactly("依頼がコーチに届いた時刻から48時間以内に、回答が届きます。");
   const refund = paragraphExactly("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。");
   const declaration = container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.closest("label");
@@ -838,11 +838,12 @@ const pendingStatus = () => confirmSection()?.querySelector('[role="status"]');
 // 申込みの画面を開いて、相談内容（と動画）を入れ、最終確認を開く。
 // sign は署名の取得の応答、request は /v1/coaching/requests の応答を返す。
 // 申込の動画は必須（#1036）なので、既定で動画を1本選んでから確認画面を開く。
-async function openReviewConfirm({ usd = false, usdCoupon = false, video = new File(["x"], "run.mp4", { type: "video/mp4" }) as File | null, sign = async () => ({ public_id: "pre1" }) as unknown, request = async () => ({ id: "r1" }) as unknown }) {
+async function openReviewConfirm({ check = undefined as (() => unknown) | undefined, code = "", usd = false, usdCoupon = false, video = new File(["x"], "run.mp4", { type: "video/mp4" }) as File | null, sign = async () => ({ public_id: "pre1" }) as unknown, request = async () => ({ id: "r1" }) as unknown }) {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
+    if (path === "/v1/coaching/referrals/check" && check) return check();
     if (path === "/v1/coaching/referrals/check" && usd) return { valid: true };
     if (path === "/v1/me/residence" && usd) return { country: "US", state: "KY" };
     if (path === "/v1/coaching/us-tax-quote" && usd) return {
@@ -868,6 +869,13 @@ async function openReviewConfirm({ usd = false, usdCoupon = false, video = new F
     fillSubject();
   });
   if (video) await pickVideo(video);
+  if (code) {
+    const input = container.querySelector<HTMLInputElement>('[name="referral_code"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, code);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
   if (usdCoupon) await act(async () => button("米ドルクーポンを使う")!.click());
   if (!usd) await act(async () => acceptDeclaration());
   await act(async () => container.querySelector("form")!.requestSubmit());
@@ -915,23 +923,19 @@ it.each([
   ["invalid", "この紹介コードは使えません。コードを外して定価で購入する場合は、もう一度確定してください。"],
   ["counted", "この紹介コードの紹介者には、あなたの購入がすでに数えられているため、割引は使えません。コードを外して定価で購入する場合は、もう一度確定してください。"],
 ] as const)("紹介コードチェックが %s のときはロックを解放し、空欄で再確定できる（本体 #1120 T1・T2）", async (result, warning) => {
-  await openReviewConfirm({});
+  await openReviewConfirm({ code: "BAD-ID" });
   const baseApi = mocks.api.getMockImplementation()!;
   mocks.api.mockImplementation(async (path: string, options?: unknown) => {
     if (path === "/v1/coaching/referrals/check") return { valid: false, already_counted: result === "counted" };
     return baseApi(path, options);
   });
-  const referralInput = confirmSection()!.querySelector<HTMLInputElement>('input[type="text"]')!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(referralInput, "BAD-ID");
-    referralInput.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  expect(confirmSection()!.querySelector('[name="referral_code"]')).toBeNull();
   await pressConfirm();
   expect(mocks.api.mock.calls.filter(([path, options]) => path === "/v1/coaching/requests" && (options as { method?: string })?.method === "POST")).toHaveLength(0);
-  expect(referralInput.value).toBe("");
+  expect(confirmSection()?.textContent).not.toContain("紹介コード割引（20%OFF）");
   expect(confirmSection()?.textContent).toContain(warning);
   expect(confirmSection()?.querySelector('[role="status"][aria-busy="true"]')).toBeNull();
-  expect(referralInput.disabled).toBe(false);
+
   expect([...confirmSection()!.querySelectorAll("button")].map((button) => button.disabled)).toEqual([false, false]);
 
   await pressConfirm();
@@ -940,17 +944,13 @@ it.each([
 });
 
 it("有効な紹介コードはそのまま申込に含め、通常どおり遷移する（本体 #1120 T5）", async () => {
-  await openReviewConfirm({});
+  await openReviewConfirm({ code: "GOOD-ID" });
   const baseApi = mocks.api.getMockImplementation()!;
   mocks.api.mockImplementation(async (path: string, options?: unknown) => {
     if (path === "/v1/coaching/referrals/check") return { valid: true };
     return baseApi(path, options);
   });
-  const referralInput = confirmSection()!.querySelector<HTMLInputElement>('input[type="text"]')!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(referralInput, "GOOD-ID");
-    referralInput.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  expect(confirmSection()!.querySelector('[name="referral_code"]')).toBeNull();
   rememberPurchaseSource(new URLSearchParams("tt_src=dm"));
   await pressConfirm();
   const post = mocks.api.mock.calls.find(([path, options]) => path === "/v1/coaching/requests" && (options as { method?: string })?.method === "POST")!;
@@ -961,17 +961,13 @@ it("有効な紹介コードはそのまま申込に含め、通常どおり遷�
 });
 
 it("紹介コードチェックの通信失敗は catch でロックを解放し、フォームに戻す（本体 #1120 T5）", async () => {
-  await openReviewConfirm({});
+  await openReviewConfirm({ code: "GOOD-ID" });
   const baseApi = mocks.api.getMockImplementation()!;
   mocks.api.mockImplementation(async (path: string, options?: unknown) => {
     if (path === "/v1/coaching/referrals/check") throw new Error("紹介コードの確認に失敗しました");
     return baseApi(path, options);
   });
-  const referralInput = confirmSection()!.querySelector<HTMLInputElement>('input[type="text"]')!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(referralInput, "GOOD-ID");
-    referralInput.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  expect(confirmSection()!.querySelector('[name="referral_code"]')).toBeNull();
   await pressConfirm();
   expect(mocks.api.mock.calls.filter(([path, options]) => path === "/v1/coaching/requests" && (options as { method?: string })?.method === "POST")).toHaveLength(0);
   expect(confirmSection()).toBeNull();
@@ -1007,7 +1003,7 @@ it("T1: 動画を選ぶと確定前に署名取得とアップロードを開始
   expect(container.querySelector('[data-testid="selected-video-preview"]')?.textContent).toContain("run.mp4");
   expect(container.querySelector('[data-testid="standard-video-upload-status"]')?.textContent).toBe("動画を読み込んでいます");
   expect(progress?.className).toContain("h-1.5");
-  expect(container.textContent).not.toContain("0%");
+  expect(container.querySelector('[data-testid="standard-video-upload-status"]')?.textContent).not.toContain("0%");
   expect(container.textContent).not.toContain("動画を送っています");
   expectAfter(progress, container.querySelector('input[type="file"]')?.closest("label"));
   expectAfter(container.querySelector("#review-question"), progress);
@@ -1721,13 +1717,8 @@ it("米国単発のクーポン利用時は紹介コード欄を出さない", a
 it("米国単発では確認済みドル金額と住所だけを決済入口へ渡す", async () => {
   const assign = vi.fn();
   try {
-    await openReviewConfirm({ usd: true, request: async () => ({ id: "order", checkout_url: "https://checkout.stripe.com/test" }) });
+    await openReviewConfirm({ usd: true, code: "ABC234", request: async () => ({ id: "order", checkout_url: "https://checkout.stripe.com/test" }) });
     const confirm = confirmSection()!;
-    const input = [...confirm.querySelectorAll("label")].find(label => label.textContent?.includes("紹介コード"))!.querySelector("input")!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "ABC234");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
     const pay = [...confirm.querySelectorAll("button")].find((button) => button.textContent === "確定してお支払いへ")!;
     expect(pay.disabled).toBe(true);
     await act(async () => {
@@ -2112,41 +2103,37 @@ it("指定コーチが自己申込みのときはその理由を表示する", a
 
 // 本番点検 12/22：無効な紹介コードでも確定前に −20% が出ていた。確かめてから割引を見せ、使えない理由は確定前に出す。
 async function typeReferral(code: string, check: () => unknown) {
-  await openReviewConfirm({});
-  const baseApi = mocks.api.getMockImplementation()!;
-  mocks.api.mockImplementation(async (path: string, options?: unknown) => {
-    if (path === "/v1/coaching/referrals/check") return check();
-    return baseApi(path, options);
-  });
-  const referralInput = confirmSection()!.querySelector<HTMLInputElement>('input[type="text"]')!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(referralInput, code);
-    referralInput.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  return referralInput;
+  let resolve!: () => void;
+  const gate = new Promise<void>(done => { resolve = done; });
+  await openReviewConfirm({ code, check: async () => { await gate; return check(); } });
+  expect(confirmSection()!.querySelector('[name="referral_code"]')).toBeNull();
+  return async () => {
+    resolve();
+    await act(async () => { await new Promise(done => setTimeout(done, 450)); });
+  };
 }
 
 it("紹介コードは確かめ終わるまで割引を見せず、無効なら確定前に理由を出す（本番点検 12/22）", async () => {
-  await typeReferral("BAD123", () => ({ valid: false, reason: "invalid" }));
+  const finishCheck = await typeReferral("BAD123", () => ({ valid: false, reason: "invalid" }));
   expect(confirmSection()?.textContent).not.toContain("紹介コード割引（20%OFF）");
   expect(confirmSection()?.textContent).toContain("紹介コードを確認しています");
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+  await finishCheck();
   expect(confirmSection()?.textContent).not.toContain("紹介コード割引（20%OFF）");
   expect(confirmSection()?.textContent).not.toContain("紹介コードを確認しています");
   expect(confirmSection()?.textContent).toContain("この紹介コードは使えません。");
 });
 
 it("使える紹介コードは確かめたあとに割引を見せる（本番点検 12/22）", async () => {
-  await typeReferral("GOOD12", () => ({ valid: true }));
+  const finishCheck = await typeReferral("GOOD12", () => ({ valid: true }));
   expect(confirmSection()?.textContent).not.toContain("紹介コード割引（20%OFF）");
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+  await finishCheck();
   expect(confirmSection()?.textContent).toContain("紹介コード割引（20%OFF）");
   expect(confirmSection()?.textContent).not.toContain("この紹介コードは使えません。");
 });
 
 it("紹介コードを確かめる通信が失敗しても、割引も「使えません」も出さない（本番点検 12/22）", async () => {
-  await typeReferral("GOOD12", () => { throw new Error("network"); });
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+  const finishCheck = await typeReferral("GOOD12", () => { throw new Error("network"); });
+  await finishCheck();
   expect(confirmSection()?.textContent).not.toContain("紹介コード割引（20%OFF）");
   expect(confirmSection()?.textContent).not.toContain("この紹介コードは使えません。");
 });

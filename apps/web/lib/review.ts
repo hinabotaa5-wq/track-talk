@@ -41,7 +41,7 @@ export function coachReviewStatusLabel(request: Pick<ReviewRequest, "status" | "
 }
 
 export const reviewPayMethodLabels: Record<ReviewPayMethod, string> = {
-  get card() { return L("カード・Apple Pay・Google Pay"); },
+  get card() { return L("カード・Apple Pay・Google Pay（対応環境のみ）"); },
   paypay: "PayPay",
 };
 

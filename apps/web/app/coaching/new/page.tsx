@@ -5,7 +5,7 @@ import { coachDisplayText } from "@/lib/coach-display";
 import { VideoRetentionPurchaseNotice } from "@/components/video-retention";
 import { TranslationConsent } from "@/components/translation-consent";
 import { isTranslationConsentFieldError, translationConsentBody, translationConsentNeeded } from "@/lib/translation-consent";
-import { ReferralInput, checkReferralInput, useReferralCheck, referralWarningOf, type ReferralWarning } from "@/components/coaching-referral";
+import { ReferralInput, ReferralResult, checkReferralInput, useReferralCheck, referralWarningOf, type ReferralWarning } from "@/components/coaching-referral";
 import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { detectBrowserLocale, L } from "@/lib/i18n";
 import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidence, usOrderingClosed } from "@/components/us-legal-consent";
@@ -677,8 +677,8 @@ function StandardRequestPage() {
             pendingLabel={cashPayment ? L("お支払い画面へ移動しています") : undefined}
             topContent={file ? <SelectedVideoPreview file={file} /> : null}
           >
-            {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning || referralWarningOf(referralStatus)} checking={referralStatus === "checking"} applied={referralStatus === "ok"} disabled={pending}
-              onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
+
+            {referralEligible && <ReferralResult warning={referralWarning || referralWarningOf(referralStatus)} checking={referralStatus === "checking"} applied={referralStatus === "ok"} />}
             <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
             {residenceCountry === "US" && coach ? (
               <UsTaxQuoteForm
@@ -846,7 +846,9 @@ function StandardRequestPage() {
 
           {healthDetections.map((d) => <p key={d.field} data-health-field={d.field} role="alert" className="text-sm text-red-400">{healthDetectionText(d)}</p>)}
           <FormError message={error} />
-          {usPricePreview ? (
+              {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning || referralWarningOf(referralStatus)} checking={referralStatus === "checking"} applied={referralStatus === "ok"} disabled={pending}
+              onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
+        {usPricePreview ? (
             <p className="text-sm text-slate-300">
               {L("参考価格 {price}", { price: usPricePreview })}
               {rateNotice ? <span className="block text-xs">{rateNotice}</span> : null}
