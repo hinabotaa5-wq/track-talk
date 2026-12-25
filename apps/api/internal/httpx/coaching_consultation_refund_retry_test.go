@@ -9,13 +9,18 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/config"
 )
 
 // failedConsultationRefund は、支払い済み相談を辞退させ、返金を failed にした状態を作る。
-func failedConsultationRefund(t *testing.T) (http.Handler, *fakeStripe, string) {
+func failedConsultationRefund(t *testing.T, mutate ...func(*config.Config)) (http.Handler, *fakeStripe, string) {
 	t.Helper()
 	fakeCoachingCloudinary(t)
-	h, f := setupStripe(t)
+	h, f := setupStripeConfig(t, func(c *config.Config) {
+		for _, m := range mutate {
+			m(c)
+		}
+	})
 	owner, coach, root := endedCashRoom(t, h)
 	path := "/v1/coaching/contracts/" + root + "/consultations"
 	c := consultationDraft(t, h, owner, path, uuid.NewString(), "返金の自動再試行")
@@ -79,7 +84,8 @@ func TestConsultationFailedRefundRecreatedByTick(t *testing.T) {
 }
 
 func TestConsultationFailedRefundExhaustedNotifiesOperator(t *testing.T) {
-	h, f, id := failedConsultationRefund(t)
+	opsTo := "ops-consult-refund-" + uuid.NewString() + "@example.com"
+	h, f, id := failedConsultationRefund(t, func(c *config.Config) { c.OpsAlertEmail = opsTo })
 
 	// 合計5回失敗した状態にする（既存の1回＋4回）。間隔は十分過ぎている。
 	for i := 0; i < 4; i++ {
@@ -99,19 +105,21 @@ func TestConsultationFailedRefundExhaustedNotifiesOperator(t *testing.T) {
 	if state != "refund_pending" || rows != 5 || len(f.refundList()) != 1 {
 		t.Fatalf("exhausted state=%s rows=%d refunds=%+v", state, rows, f.refundList())
 	}
-	if got := operatorMailCount() - before; got != 1 {
-		t.Fatalf("operator mails = %d, want 1", got)
+	// 知らせは運営アラート（OPS_ALERT_EMAIL）へ1通だけ。運営者通知メールには送らない（差分監査 N-1）。
+	sent := mailsSentTo(opsTo)
+	if len(sent) != 1 || !strings.Contains(sent[0].Subject, "返金") || !strings.Contains(sent[0].Text, id) {
+		t.Fatalf("ops alerts %+v, want one naming the consultation", sent)
 	}
-	if mail := lastOperatorMail(t); !strings.Contains(mail.Subject, "返金") || !strings.Contains(mail.Text, id) {
-		t.Fatalf("operator mail subject=%q text=%q", mail.Subject, mail.Text)
+	if got := operatorMailCount() - before; got != 0 {
+		t.Fatalf("operator notice mails = %d, want 0", got)
 	}
 
-	// 次の tick でも作り直さず、運営通知も重ねて送らない。
+	// 次の tick でも作り直さず、運営アラートも重ねて送らない。
 	if r := tick(t, h, "tick-secret"); r.Code != 200 {
 		t.Fatal(r.Body.String())
 	}
-	if got := operatorMailCount() - before; got != 1 || len(f.refundList()) != 1 {
-		t.Fatalf("after second tick mails=%d refunds=%+v", got, f.refundList())
+	if got := len(mailsSentTo(opsTo)); got != 1 || len(f.refundList()) != 1 {
+		t.Fatalf("after second tick alerts=%d refunds=%+v", got, f.refundList())
 	}
 }
 

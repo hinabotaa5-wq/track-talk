@@ -12,7 +12,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
-	"github.com/hinata/track-talk/apps/api/internal/mail"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
 	"github.com/jackc/pgx/v5"
 )
@@ -406,7 +405,7 @@ func consultationRefundRetryDue(failedCount int32, lastFailedAt, now time.Time) 
 // 返金を作り直す。作り直した行は直後の pending 処理でそのまま実行される。二重返金は、
 // 相談行のロック下で「failed 以外の行が無いこと」を再確認してから作ることと、
 // pending 行の部分ユニーク索引、返金ごとの操作ID（processConsultationRefund の
-// FindRefundByOperation＋冪等キー）で防ぐ。上限まで失敗した分は作り直さず運営通知を出す
+// FindRefundByOperation＋冪等キー）で防ぐ。上限まで失敗した分は作り直さず運営アラート（alertOps）を出す
 // （通知は冪等キーで同じ失敗回数につき1通だけ送られ、送信失敗時は次回に送り直される）。
 func (s *Server) recreateFailedConsultationRefunds(ctx context.Context) error {
 	rows, err := s.q.ListFailedConsultationRefunds(ctx)
@@ -416,19 +415,18 @@ func (s *Server) recreateFailedConsultationRefunds(ctx context.Context) error {
 	now := time.Now()
 	for _, row := range rows {
 		if row.FailedCount >= consultationRefundMaxAttempts {
-			msg := mail.Message{
-				Subject: "相談の返金が繰り返し失敗しています",
-				Text: strings.Join([]string{
-					"相談の返金が上限まで失敗し、自動再試行を止めました。手動での確認・再試行が必要です。",
-					"相談ID：" + row.ConsultationID.String(),
-					"金額：¥" + formatYenNumber(row.PriceYen),
-					"失敗回数：" + strconv.Itoa(int(row.FailedCount)) + "回",
-					"最後の失敗時刻：" + operatorNoticeTime(row.LastFailedAt),
-					"管理画面：" + s.operatorAdminLink(),
-				}, "\n"),
-			}
+			// お金の異常の知らせは、紹介特典の復元失敗・添削の返金失敗と同じ運営アラート（alertOps）で送る
+			// （差分監査 N-1）。同じ失敗回数につき1通だけで、宛先が未設定なら送らずに黙って飛ばす。
+			text := strings.Join([]string{
+				"相談の返金が上限まで失敗し、自動再試行を止めました。手動での確認・再試行が必要です。",
+				"相談ID：" + row.ConsultationID.String(),
+				"金額：¥" + formatYenNumber(row.PriceYen),
+				"失敗回数：" + strconv.Itoa(int(row.FailedCount)) + "回",
+				"最後の失敗時刻：" + operatorNoticeTime(row.LastFailedAt),
+				"管理画面：" + s.operatorAdminLink(),
+			}, "\n")
 			key := "consultation-refund-exhausted-" + row.ConsultationID.String() + "-" + strconv.Itoa(int(row.FailedCount))
-			_ = s.notifyOperatorNotice(ctx, msg, key, "consultation_id", row.ConsultationID.String())
+			s.alertOps(ctx, "相談の返金が繰り返し失敗しています", text, key)
 			continue
 		}
 		if !consultationRefundRetryDue(row.FailedCount, row.LastFailedAt, now) {
