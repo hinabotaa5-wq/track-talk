@@ -111,7 +111,7 @@ func TestCapturedRefundPendingSuccessAndAuthorization(t *testing.T) {
 	if len(x.f.transferList()) != 0 {
 		t.Fatal("pending refund paid")
 	}
-	rec := stripeWebhook(t, x.h, testWebhookSecret, "charge.refunded", map[string]any{"id": "ch_full", "currency": "jpy", "payment_intent": x.intent, "amount_refunded": 1500, "refunds": map[string]any{"data": []map[string]any{{"id": "re_1", "amount": 1500, "status": "succeeded"}}}})
+	rec := stripeWebhook(t, x.h, testWebhookSecret, "charge.refunded", map[string]any{"id": "ch_full", "currency": "jpy", "payment_intent": x.intent, "amount_refunded": 1500, "refunds": map[string]any{"data": []map[string]any{{"id": x.f.refundID(0), "amount": 1500, "status": "succeeded"}}}})
 	if rec.Code != 200 || reviewPaymentStatus(t, x.request) != "refunded" {
 		t.Fatalf("sync %d %s", rec.Code, rec.Body.String())
 	}
@@ -330,9 +330,10 @@ func TestCapturedRefundDashboardPendingNeverCreatesNewRefund(t *testing.T) {
 	x := newCapturedFixture(t)
 	x.f.mu.Lock()
 	x.f.refunds = append(x.f.refunds, url.Values{"payment_intent": {x.intent}, "amount": {"1500"}})
+	x.f.refundIDs = append(x.f.refundIDs, "re_dashboard_pending")
 	x.f.refundResultStatus = "pending"
 	x.f.mu.Unlock()
-	rec := stripeWebhook(t, x.h, testWebhookSecret, "refund.created", map[string]any{"id": "re_1", "currency": "jpy", "payment_intent": x.intent, "amount": 1500, "status": "pending"})
+	rec := stripeWebhook(t, x.h, testWebhookSecret, "refund.created", map[string]any{"id": "re_dashboard_pending", "currency": "jpy", "payment_intent": x.intent, "amount": 1500, "status": "pending"})
 	if rec.Code != 200 {
 		t.Fatal(rec.Body.String())
 	}
