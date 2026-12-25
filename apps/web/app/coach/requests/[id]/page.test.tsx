@@ -114,8 +114,8 @@ async function fillTextarea(textarea: HTMLTextAreaElement, value: string) {
   });
 }
 
-// 返答の完了表示は1回目の送信ボタンの下に出て、3秒では消えない。
-it("返答を送ると送信ボタンの下に完了表示が出て消えず、返答も残る", async () => {
+// 返答の完了表示は1回目のページ先頭に出て、3秒では消えない。
+it("返答を送るとページ先頭に完了表示が出て消えず、返答も残る", async () => {
   apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (!options?.method && path.includes("/consultations")) return emptyRoom;
     if (options?.method === "POST") return responded;
@@ -126,11 +126,11 @@ it("返答を送ると送信ボタンの下に完了表示が出て消えず、�
   await act(async () => submitButton("返答を送る").click());
   const banner = document.querySelector('[role="status"]')!;
   expect(banner.textContent).toContain("返答を送りました");
-  // 中央オーバーレイではなく本文内（送信ボタンの下）に出る。
+  // 中央オーバーレイではなく本文内（ページ先頭）に出る。
   expect(container.contains(banner)).toBe(true);
   expect(banner.parentElement?.parentElement).not.toBe(document.body);
   const sendButton = submitButton("返答を送る");
-  expect(sendButton.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(sendButton.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   expect(scroll).toHaveBeenCalled();
   // 3秒を過ぎても消えない。
   await act(async () => vi.advanceTimersByTime(6000));
@@ -379,7 +379,7 @@ async function expectBannerExpires(remainingText: string) {
   expect(container.textContent).toContain(remainingText);
 }
 
-it("英語の Response sent も送信ボタンの下に出て消えない", async () => {
+it("英語の Response sent もページ先頭に出て消えない", async () => {
   localeState.value = "en";
   apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (!options?.method && path.includes("/consultations")) return emptyRoom;
@@ -391,7 +391,7 @@ it("英語の Response sent も送信ボタンの下に出て消えない", asyn
   const banner = document.querySelector('[role="status"]')!;
   expect(banner.textContent).toContain("Response sent");
   expect(container.contains(banner)).toBe(true);
-  expect(submitButton("Send response").compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(submitButton("Send response").compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   expect(scroll).toHaveBeenCalled();
   await act(async () => vi.advanceTimersByTime(6000));
   expect(document.querySelector('[role="status"]')?.textContent).toContain("Response sent");

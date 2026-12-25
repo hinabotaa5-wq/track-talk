@@ -871,6 +871,12 @@ export default function CoachReviewRequestPage() {
 
   return (
     <div className="mx-auto max-w-md space-y-6">
+      {sent === "response" && response ? (
+        <div ref={sentBannerRef} className="scroll-mt-20">
+          <SentBanner inline text={t(locale, "coach.detail.responseSent")} />
+        </div>
+      ) : null}
+
       {request.health_masked ? <p role="status" className="rounded-xl border p-3 text-sm">{L("依頼の記入内容は運営により削除されました。")}</p> : null}
       <div className="space-y-1">
         <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold">
@@ -932,14 +938,6 @@ export default function CoachReviewRequestPage() {
         isPremium(request)
           ? <PremiumResponseForm request={request} token={token} onSent={(r) => { setSent("response"); setRequest((prev) => (prev ? { ...prev, ...r } : r)); }} locale={locale} />
           : <ResponseForm request={request} token={token} onSent={(r) => { setSent("response"); setRequest((prev) => (prev ? { ...prev, ...r } : r)); }} locale={locale} />
-      ) : null}
-
-      {/* 返答の完了表示は1回目の送信ボタン（返答を送る）の下に出し、3秒では消さない。
-          送信後はフォームが消えるため、フォームがあった位置の直下に残す。 */}
-      {sent === "response" && response ? (
-        <div ref={sentBannerRef} className="scroll-mt-4">
-          <SentBanner inline text={t(locale, "coach.detail.responseSent")} />
-        </div>
       ) : null}
 
       {request.status === "in_review" && !request.info_request && coachingMessagingEnabled ? (
