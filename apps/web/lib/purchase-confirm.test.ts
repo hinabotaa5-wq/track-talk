@@ -117,7 +117,7 @@ describe("reviewConfirmRows の申込内容の行（本体 #845）", () => {
   it("カード払い：種目・相談内容・動画が内容の直後に入り、相談内容だけ multiline", () => {
     setActiveLocale("ja");
     const rows = reviewConfirmRows({ ...base, hasVideo: true, question: q, eventLabel: "100m", videoFileName: "run.mp4", videoFileSizeBytes: 13107200 });
-    expect(rows.map((r) => r.label)).toEqual(["内容", "種目", "相談内容", "動画", "回答期限", "総額", "お支払い方法", "キャンセル・返金"]);
+    expect(rows.map((r) => r.label)).toEqual(["内容", "種目", "相談内容", "動画", "回答期限", "価格", "総額", "お支払い方法", "キャンセル・返金"]);
     expect(rows[1].value).toBe("100m");
     expect(rows[2].value).toBe("最初の行\n二行目");
     expect(rows[3].value).toBe("run.mp4（12.5 MB）");
