@@ -26,7 +26,7 @@ export function ReviewOrderSummary({ request }: { request: ReviewRequest }) {
           <span className="[word-break:keep-all]">{L("お支払い額: {v0}（税込）", { v0: formatUsdCents(usd.total_cents) })}</span>
           {usd.discount_cents > 0
             ? usd.discount_kind === "referral_code"
-              ? L("（紹介コード割引で{v0}引き）", { v0: formatUsdCents(usd.discount_cents) })
+              ? L("（紹介コード割引（20%OFF）で{v0}引き）", { v0: formatUsdCents(usd.discount_cents) })
               : L("（クーポンで{v0}引き）", { v0: formatUsdCents(usd.discount_cents) })
             : null}
         </p>

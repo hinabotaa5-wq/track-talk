@@ -52,7 +52,7 @@ it("米国の依頼はドルの税込み総額と割引・支払い状態を出�
 
   const referral = await render({ status: "in_review", usd_payment: usd({ discount_cents: 1000, discount_kind: "referral_code", total_cents: 4240, tax_cents: 240 }) });
   expect(referral).toContain("お支払い額: $42.40（税込）");
-  expect(referral).toContain("（紹介コード割引で$10.00引き）");
+  expect(referral).toContain("（紹介コード割引（20%OFF）で$10.00引き）");
 
   const coupon = await render({ status: "in_review", usd_payment: usd({ discount_cents: 650, discount_kind: "coupon", total_cents: 4671, tax_cents: 321 }) });
   expect(coupon).toContain("（クーポンで$6.50引き）");
