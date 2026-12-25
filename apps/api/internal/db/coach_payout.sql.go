@@ -185,7 +185,7 @@ type AdminWithdrawnUnpaidByCoachRow struct {
 
 // 退会済み未送金を元のコーチ（former_coach_id）ごとに分けた一覧（管理画面用、本体 #2406）。
 // 列の意味は AdminWithdrawnUnpaidSummary と同じ。former_coach_id が NULL の行は帰属未特定
-// （000321 より前に coach_id が外れた分）で、人別の精算の対象にしない。表示名・登録国は退会時のスナップショット。
+// （000321 より前に coach_id が外れた分）で、人別の精算には混ぜず、明示したときだけまとめて精算する。表示名・登録国は退会時のスナップショット。
 func (q *Queries) AdminWithdrawnUnpaidByCoach(ctx context.Context) ([]AdminWithdrawnUnpaidByCoachRow, error) {
 	rows, err := q.db.Query(ctx, adminWithdrawnUnpaidByCoach)
 	if err != nil {
@@ -245,6 +245,7 @@ type AdminWithdrawnUnpaidForCoachRow struct {
 }
 
 // 退会済み未送金のうち、元のコーチ1人分（本体 #2406）。精算の記録で LockCoachPayouts のあとに読み、金額の照合に使う。
+// former_coach_id に NULL を渡すと帰属未特定の分だけを返す。
 func (q *Queries) AdminWithdrawnUnpaidForCoach(ctx context.Context, formerCoachID *uuid.UUID) (AdminWithdrawnUnpaidForCoachRow, error) {
 	row := q.db.QueryRow(ctx, adminWithdrawnUnpaidForCoach, formerCoachID)
 	var i AdminWithdrawnUnpaidForCoachRow
@@ -873,6 +874,7 @@ type MarkWithdrawnOpenPayoutsPaidParams struct {
 }
 
 // 退会で再送経路が無くなった送金待ち・失敗の送金のうち、元のコーチ1人分を、外部送金の記録で精算済みにする（本体 #2406）。
+// former_coach_id に NULL を渡すと帰属未特定の分だけが対象。
 func (q *Queries) MarkWithdrawnOpenPayoutsPaid(ctx context.Context, arg MarkWithdrawnOpenPayoutsPaidParams) (int64, error) {
 	result, err := q.db.Exec(ctx, markWithdrawnOpenPayoutsPaid, arg.ExternalReference, arg.FormerCoachID)
 	if err != nil {
@@ -901,7 +903,12 @@ WHERE (e.payout_id IS NULL OR (e.coach_id IS NULL AND po.status IN ('pending', '
   AND ((cp.country_code = 'JP'
         AND date_trunc('month', e.confirmed_at AT TIME ZONE 'Asia/Tokyo') + interval '2 months 15 days'
             <= $1::timestamptz AT TIME ZONE 'Asia/Tokyo')
-    OR (COALESCE(cp.country_code, '') <> 'JP' AND e.confirmed_at <= $1::timestamptz - interval '30 days'))
+    -- 海外は「確定月の翌月15日」と「確定から30日目」の早い方が期日（取引条件・コーチ規約・報酬画面の約束、本体 #2486）。
+    -- 翌月15日は JST の暦で数え、16日 0:00 JST から超過とする（国内の翌々月15日と同じ数え方）。
+    OR (COALESCE(cp.country_code, '') <> 'JP'
+        AND (e.confirmed_at <= $1::timestamptz - interval '30 days'
+             OR date_trunc('month', e.confirmed_at AT TIME ZONE 'Asia/Tokyo') + interval '1 month 15 days'
+                <= $1::timestamptz AT TIME ZONE 'Asia/Tokyo')))
 GROUP BY 1, 2
 ORDER BY 2, 1 DESC
 `
@@ -917,10 +924,10 @@ type OverdueCoachEarningsRow struct {
 }
 
 // 支払期日を過ぎた未送金の報酬（穴調査 4-6）。国内は確定月の翌々月15日（繰り越し1回まで＋翌々月15日に全額、本体 #1501）、
-// 海外（Wise）は確定から30日。ListPayableCoachEarnings と同じく、異議・返金の保留中、精算対象外、
+// 海外（Wise）は確定月の翌月15日と確定から30日の早い方（本体 #2486）。ListPayableCoachEarnings と同じく、異議・返金の保留中、精算対象外、
 // 運営が止めている（suspended、留保）コーチ、テスト用コーチは除く。運営への知らせ用の集計で、送金はしない。
 // アカウント退会で coach_id が外れた報酬（coach_id IS NULL）は送金先情報も消えているため、
-// 通常の期限超過と分けて withdrawn として数える。期日は早い方の確定から30日で見る。
+// 通常の期限超過と分けて withdrawn として数える。期日は国内・海外それぞれの上の基準で見る。
 // 退会済み分は、送金待ち・失敗の送金に紐づいたまま再送経路が無い分も含める。
 func (q *Queries) OverdueCoachEarnings(ctx context.Context, now time.Time) ([]OverdueCoachEarningsRow, error) {
 	rows, err := q.db.Query(ctx, overdueCoachEarnings, now)
@@ -1031,8 +1038,8 @@ type RecordWithdrawnManualPayoutParams struct {
 
 // 退会済みコーチ1人分への外部送金（銀行振込・Wise等）を運営が記録する（本体 #2406 で人別に）。
 // LockCoachPayouts を取得してから実行する。その人（former_coach_id）の精算対象（保留中でない未紐づけ報酬）の
-// 純額合計が expected と一致するときだけ送金行を作り、同じ文で紐づける。帰属未特定（former_coach_id が NULL）の
-// 報酬と、ほかの退会者の報酬は触らない。送金行にも元のコーチのキーとスナップショットを残す。
+// 純額合計が expected と一致するときだけ送金行を作り、同じ文で紐づける。ほかの退会者の報酬は触らない。
+// former_coach_id に NULL を渡すと帰属未特定の分だけをまとめて精算し、人の分には触らない。送金行にも元のコーチのキーとスナップショットを残す。
 func (q *Queries) RecordWithdrawnManualPayout(ctx context.Context, arg RecordWithdrawnManualPayoutParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, recordWithdrawnManualPayout,
 		arg.FormerCoachID,

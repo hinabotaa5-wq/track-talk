@@ -111,6 +111,40 @@ func TestOverseasPlan(t *testing.T) {
 	if p.ClosingDate.Day() != 31 {
 		t.Errorf("closing = %v, want month-end", p.ClosingDate)
 	}
+	// #2486: completed on/after the 16th → the 15th of the next month comes
+	// before day 30 and is the latest payment date.
+	if p.PayEarliest.Month() != time.January || p.PayEarliest.Day() != 4 ||
+		p.PayLatest.Month() != time.January || p.PayLatest.Day() != 15 {
+		t.Errorf("window = %v..%v, want Jan 4..Jan 15 (next month 15th)", p.PayEarliest, p.PayLatest)
+	}
+}
+
+// #2486: the latest overseas payment date is the earlier of the 15th of the
+// month following completion and 30 days after completion.
+func TestOverseasPayLatest(t *testing.T) {
+	loc := time.UTC
+	cases := []struct {
+		completed time.Time
+		want      time.Time
+	}{
+		{time.Date(2026, 12, 15, 23, 0, 0, 0, loc), time.Date(2027, 1, 14, 0, 0, 0, 0, loc)}, // +30 = Jan 14 < Jan 15
+		{time.Date(2026, 12, 16, 0, 0, 0, 0, loc), time.Date(2027, 1, 15, 0, 0, 0, 0, loc)},  // +30 = Jan 15 = Jan 15
+		{time.Date(2026, 12, 17, 0, 0, 0, 0, loc), time.Date(2027, 1, 15, 0, 0, 0, 0, loc)},  // +30 = Jan 16 > Jan 15
+		{time.Date(2026, 12, 31, 0, 0, 0, 0, loc), time.Date(2027, 1, 15, 0, 0, 0, 0, loc)},
+		{time.Date(2027, 1, 31, 0, 0, 0, 0, loc), time.Date(2027, 2, 15, 0, 0, 0, 0, loc)}, // pay_earliest is also Feb 15
+		{time.Date(2027, 2, 1, 0, 0, 0, 0, loc), time.Date(2027, 3, 3, 0, 0, 0, 0, loc)},   // +30 in a short month
+		{time.Date(2027, 2, 14, 0, 0, 0, 0, loc), time.Date(2027, 3, 15, 0, 0, 0, 0, loc)}, // +30 = Mar 16 > Mar 15
+	}
+	for _, c := range cases {
+		got := OverseasPayLatest(c.completed)
+		if !got.Equal(c.want) {
+			t.Errorf("OverseasPayLatest(%s) = %s, want %s", c.completed.Format("2006-01-02"), got.Format("2006-01-02"), c.want.Format("2006-01-02"))
+		}
+		p := OverseasPlan(c.completed)
+		if !p.PayLatest.Equal(c.want) || p.PayEarliest.After(p.PayLatest) {
+			t.Errorf("OverseasPlan(%s) window %s..%s", c.completed.Format("2006-01-02"), p.PayEarliest.Format("2006-01-02"), p.PayLatest.Format("2006-01-02"))
+		}
+	}
 }
 
 func TestDomesticPlan(t *testing.T) {

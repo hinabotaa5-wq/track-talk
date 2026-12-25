@@ -21,7 +21,7 @@ type overduePayoutSummary struct {
 	UnattributedEarnings int64 `json:"unattributed_earnings"`
 }
 
-// checkOverduePayouts は、支払期日（国内は確定月の翌々月15日、海外は確定から30日）を過ぎた未送金の報酬を
+// checkOverduePayouts は、支払期日（国内は確定月の翌々月15日、海外は確定月の翌月15日と確定から30日の早い方）を過ぎた未送金の報酬を
 // 数え、あれば運営へ1日1回だけ知らせる（穴調査 4-6）。送金は運営の操作のまま（自動送金はしない）。
 func (s *Server) checkOverduePayouts(ctx context.Context) ([]overduePayoutSummary, bool) {
 	now := s.now()
@@ -35,9 +35,9 @@ func (s *Server) checkOverduePayouts(ctx context.Context) ([]overduePayoutSummar
 	for _, r := range rows {
 		out = append(out, overduePayoutSummary{Domestic: r.Domestic, Withdrawn: r.Withdrawn, Coaches: r.Coaches, Earnings: r.Earnings, AmountYen: r.AmountYen,
 			UnattributedEarnings: r.UnattributedEarnings})
-		kind := "海外（Wise、確定から30日）"
+		kind := "海外（Wise、翌月15日と確定から30日の早い方）"
 		if r.Withdrawn {
-			kind = "退会済み（送金先情報なし・要対応、確定から30日）"
+			kind = "退会済み（送金先情報なし・要対応、翌月15日と確定から30日の早い方）"
 		} else if r.Domestic {
 			kind = "国内（確定月の翌々月15日）"
 		}
