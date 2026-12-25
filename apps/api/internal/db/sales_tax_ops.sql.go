@@ -400,6 +400,16 @@ func (q *Queries) ListUSSalesForNexus(ctx context.Context) ([]ListUSSalesForNexu
 	return items, nil
 }
 
+const lockSalesTaxLiability = `-- name: LockSalesTaxLiability :exec
+SELECT pg_advisory_xact_lock(hashtextextended('sales-tax-liability:' || $1::text, 0))
+`
+
+// 同じ州の台帳書き込み（残高チェックを含む納付記録）を1本ずつにする。
+func (q *Queries) LockSalesTaxLiability(ctx context.Context, state string) error {
+	_, err := q.db.Exec(ctx, lockSalesTaxLiability, state)
+	return err
+}
+
 const salesTaxLiabilityBalance = `-- name: SalesTaxLiabilityBalance :one
 SELECT COALESCE(SUM(CASE kind WHEN 'collected' THEN amount_cents
     WHEN 'remitted' THEN -amount_cents ELSE amount_cents END), 0)::bigint
