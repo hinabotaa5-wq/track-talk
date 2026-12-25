@@ -49,6 +49,9 @@ func recordUSDReferral(ctx context.Context, q *db.Queries, order db.CommerceOrde
 					CountID: "usd:" + order.OrderID, OrderID: order.OrderID,
 					ReferrerID: owner, RefereeID: order.UserID,
 					PurchasedAt: now, CouponUsed: false, Status: "granted",
+					// 起点返金でコードを無効化するとき、このコードで数えた分
+					// だけを取り消せるよう使われたコードを残す（#2500）。
+					ReferralCode: code,
 				}); err != nil {
 					return err
 				}

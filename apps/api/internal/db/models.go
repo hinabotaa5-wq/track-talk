@@ -1206,16 +1206,17 @@ type CommerceReferralAttribution struct {
 }
 
 type CommerceReferralCount struct {
-	CountID     string    `json:"count_id"`
-	OrderID     string    `json:"order_id"`
-	ReferrerID  uuid.UUID `json:"referrer_id"`
-	RefereeID   uuid.UUID `json:"referee_id"`
-	PurchasedAt time.Time `json:"purchased_at"`
-	CouponUsed  bool      `json:"coupon_used"`
-	Status      string    `json:"status"`
-	PairKey     *string   `json:"pair_key"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	CountID      string    `json:"count_id"`
+	OrderID      string    `json:"order_id"`
+	ReferrerID   uuid.UUID `json:"referrer_id"`
+	RefereeID    uuid.UUID `json:"referee_id"`
+	PurchasedAt  time.Time `json:"purchased_at"`
+	CouponUsed   bool      `json:"coupon_used"`
+	Status       string    `json:"status"`
+	PairKey      *string   `json:"pair_key"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	ReferralCode *string   `json:"referral_code"`
 }
 
 type CommerceUnit struct {

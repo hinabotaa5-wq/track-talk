@@ -18,11 +18,11 @@ SELECT * FROM commerce_referral_counts WHERE order_id = sqlc.arg(order_id)::text
 
 -- name: InsertCommerceReferralCount :one
 INSERT INTO commerce_referral_counts (
-    count_id, order_id, referrer_id, referee_id, purchased_at, coupon_used, status)
+    count_id, order_id, referrer_id, referee_id, purchased_at, coupon_used, status, referral_code)
 VALUES (sqlc.arg(count_id)::text, sqlc.arg(order_id)::text,
         sqlc.arg(referrer_id)::uuid, sqlc.arg(referee_id)::uuid,
         sqlc.arg(purchased_at)::timestamptz, sqlc.arg(coupon_used)::boolean,
-        sqlc.arg(status)::text)
+        sqlc.arg(status)::text, sqlc.narg(referral_code)::text)
 RETURNING *;
 
 -- name: ListCommerceReferralCounts :many
