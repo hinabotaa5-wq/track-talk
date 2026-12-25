@@ -3,6 +3,7 @@ package httpx
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -459,5 +460,124 @@ func TestCommerceCouponPairDissolution(t *testing.T) {
 	coupons, err = s.listCommerceCoupons(ctx, referrer, commerce.CurrencyUSD)
 	if err != nil || len(coupons) != 2 {
 		t.Fatalf("coupons=%d err=%v, want 1 canceled + 1 pending", len(coupons), err)
+	}
+}
+
+// #2494: 旧ペアの評価1件と失効候補1件がエラーになっても、その回の他の
+// 確保解放・失効は進む。失敗した件は状態を進めずに残り、原因が解消した
+// 次回の tick で再試行されて処理される。エラーは集約して返るので、
+// stage 側のエラーログ（runJobStages）で従来どおり気づける。
+func TestCommerceCouponTickIsolatesItemErrors(t *testing.T) {
+	s := commerceTestServer(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
+	owner, referrer := uuid.New(), uuid.New()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := s.pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// 失敗する旧ペア: 片方の注文が取消し済みで解消判定になるが、取消し
+	// イベントの冪等キーが金額不一致の既存イベントと衝突して保存が失敗する。
+	exec(`INSERT INTO commerce_coupon_pairs
+		(pair_key, referrer_id, seq, currency, face_minor, min_price_minor, discount_percent, expiry_months, formed_at)
+		VALUES ('a-bad-pair', $1, 1, 'USD', 0, 0, 25, 6, $2)`, referrer, now.Add(-time.Hour))
+	exec(`INSERT INTO commerce_coupons
+		(coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, discount_percent, expiry_months, balance_minor, status, issued_at)
+		VALUES ('a-bad-pair-coupon', $1, 'a-bad-pair', 'USD', 0, 0, 25, 6, 0, 'pending', $2)`,
+		referrer, now.Add(-time.Hour))
+	exec(`INSERT INTO commerce_orders (order_id, user_id, coach_id, product, state, is_test)
+		VALUES ('bad-ord-1', $1, $1, 'standard', 'canceled_refunded', false),
+		       ('bad-ord-2', $1, $1, 'standard', 'in_progress', false)`, referrer)
+	exec(`INSERT INTO commerce_referral_counts
+		(count_id, order_id, referrer_id, referee_id, purchased_at, status, pair_key)
+		VALUES ('bad-c1', 'bad-ord-1', $1, $2, $4, 'paired', 'a-bad-pair'),
+		       ('bad-c2', 'bad-ord-2', $1, $3, $4, 'paired', 'a-bad-pair')`,
+		referrer, uuid.New(), uuid.New(), now.Add(-time.Hour))
+	exec(`INSERT INTO commerce_coupon_events
+		(event_id, idempotency_key, coupon_id, kind, amount_minor, occurred_at)
+		VALUES ('canceled:a-bad-pair-coupon', 'canceled:a-bad-pair-coupon',
+			'a-bad-pair-coupon', 'canceled', 999, $1)`, now.Add(-time.Hour))
+
+	// 失敗する失効候補（候補順で先頭）: 失効イベントの冪等キーが衝突する。
+	exec(`INSERT INTO commerce_coupons
+		(coupon_id, owner_id, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at)
+		VALUES ('a-bad-expire', $1, 'USD', 650, 2000, 6, 650, 'available', $2, $2, $3)`,
+		owner, now.Add(-24*time.Hour), now.Add(-time.Hour))
+	exec(`INSERT INTO commerce_coupon_events
+		(event_id, idempotency_key, coupon_id, kind, amount_minor, occurred_at)
+		VALUES ('tick-expire:a-bad-expire', 'tick-expire:a-bad-expire',
+			'a-bad-expire', 'expired', 999, $1)`, now.Add(-time.Hour))
+
+	// 正常な確保解放と失効（失敗候補より後の順）。
+	exec(`INSERT INTO commerce_coupons
+		(coupon_id, owner_id, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at, reservation_id, reserved_order_id, reserved_minor, reservation_ends_at)
+		VALUES ('b-good-release', $1, 'USD', 650, 2000, 6, 0, 'reserved', $2, $2, $3, 'r-good', 'no-such-order', 650, $4)`,
+		owner, now.Add(-24*time.Hour), now.Add(6*30*24*time.Hour), now.Add(-time.Minute))
+	exec(`INSERT INTO commerce_coupons
+		(coupon_id, owner_id, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at)
+		VALUES ('c-good-expire', $1, 'USD', 650, 2000, 6, 650, 'available', $2, $2, $3)`,
+		owner, now.Add(-24*time.Hour), now.Add(-time.Hour))
+
+	status := func(id string) string {
+		t.Helper()
+		var st string
+		if err := s.pool.QueryRow(ctx, `SELECT status FROM commerce_coupons WHERE coupon_id = $1`, id).Scan(&st); err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+
+	// 1回目: 2件失敗しても解放1・失効1が進み、エラーは両件分集約して返る。
+	result, err := s.runCommerceCouponTick(ctx, now)
+	if err == nil || !strings.Contains(err.Error(), "a-bad-pair") || !strings.Contains(err.Error(), "a-bad-expire") {
+		t.Fatalf("tick err = %v, want both failed items named", err)
+	}
+	if result.ReservationsReleased != 1 || result.CouponsExpired != 1 {
+		t.Fatalf("tick result = %+v, want 1 released + 1 expired despite failures", result)
+	}
+	if got := status("b-good-release"); got != "available" {
+		t.Fatalf("good release status = %s, want available", got)
+	}
+	if got := status("c-good-expire"); got != "expired" {
+		t.Fatalf("good expire status = %s, want expired", got)
+	}
+	// 失敗した件は状態を進めていない（次回再試行できる）。
+	if got := status("a-bad-expire"); got != "available" {
+		t.Fatalf("failed expire status = %s, want available (not advanced)", got)
+	}
+	if got := status("a-bad-pair-coupon"); got != "pending" {
+		t.Fatalf("failed pair coupon status = %s, want pending (not advanced)", got)
+	}
+	var dissolved bool
+	if err := s.pool.QueryRow(ctx, `SELECT dissolved FROM commerce_coupon_pairs WHERE pair_key = 'a-bad-pair'`).Scan(&dissolved); err != nil || dissolved {
+		t.Fatalf("failed pair dissolved=%v err=%v, want not dissolved", dissolved, err)
+	}
+
+	// 原因（衝突イベント）を解消して次回 tick: 失敗分が再試行されて処理される。
+	exec(`DELETE FROM commerce_coupon_events WHERE idempotency_key IN ('canceled:a-bad-pair-coupon', 'tick-expire:a-bad-expire')`)
+	result, err = s.runCommerceCouponTick(ctx, now.Add(time.Minute))
+	if err != nil {
+		t.Fatalf("retry tick err = %v, want nil", err)
+	}
+	if result.ReservationsReleased != 0 || result.CouponsExpired != 1 {
+		t.Fatalf("retry tick result = %+v, want 0 released + 1 expired", result)
+	}
+	if got := status("a-bad-expire"); got != "expired" {
+		t.Fatalf("retried expire status = %s, want expired", got)
+	}
+	if got := status("a-bad-pair-coupon"); got != "canceled" {
+		t.Fatalf("retried pair coupon status = %s, want canceled", got)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT dissolved FROM commerce_coupon_pairs WHERE pair_key = 'a-bad-pair'`).Scan(&dissolved); err != nil || !dissolved {
+		t.Fatalf("retried pair dissolved=%v err=%v, want dissolved", dissolved, err)
+	}
+
+	// 全件処理済みの再実行は従来どおり無操作・エラーなし。
+	result, err = s.runCommerceCouponTick(ctx, now.Add(time.Hour))
+	if err != nil || result != (commerceCouponTickResult{}) {
+		t.Fatalf("settled tick = %+v err=%v, want zero result and no error", result, err)
 	}
 }

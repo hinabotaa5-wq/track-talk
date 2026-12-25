@@ -115,6 +115,14 @@ SELECT * FROM coaching_consultation_refunds WHERE consultation_id=$1 ORDER BY cr
 -- name: ListPendingConsultationRefunds :many
 SELECT * FROM coaching_consultation_refunds WHERE status='pending' ORDER BY updated_at LIMIT 50;
 
+-- name: ListFailedConsultationRefunds :many
+SELECT c.id AS consultation_id, c.price_yen, count(r.id)::int AS failed_count, max(r.updated_at)::timestamptz AS last_failed_at
+FROM coaching_consultations c
+JOIN coaching_consultation_refunds r ON r.consultation_id=c.id AND r.status='failed'
+WHERE c.funding='cash' AND c.payment_state='refund_pending' AND c.status<>'answered' AND c.payment_intent_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM coaching_consultation_refunds x WHERE x.consultation_id=c.id AND x.status<>'failed')
+GROUP BY c.id, c.price_yen ORDER BY max(r.updated_at) LIMIT 50;
+
 -- name: SaveConsultationRefund :exec
 UPDATE coaching_consultation_refunds SET status=$2,stripe_refund_id=$3,updated_at=now() WHERE id=$1;
 

@@ -1,12 +1,15 @@
 package httpx_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // A13: 合意通貨報酬の計上・冪等・プレミアム未確定・送金対象外・
@@ -236,5 +239,59 @@ func TestCoachRewardDomesticCarryOver(t *testing.T) {
 	rec = doJSON(t, h, http.MethodPost, "/v1/admin/coaching/remittances/"+out.Remittance.ID+"/send", admin, map[string]any{})
 	if rec.Code != 503 {
 		t.Fatal(rec.Body)
+	}
+}
+
+// 国内未払い額 (CoachRewardUnpaidDomestic) は相殺 (offset_minor) 込みの実額。
+// 繰り越し判定 (¥3,000 未満) が実際に払う額と一致するための集計（#2499）。
+func TestCoachRewardUnpaidDomesticIncludesOffset(t *testing.T) {
+	_ = setup(t)
+	pool, err := pgxpool.New(context.Background(), testDSN(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	q := db.New(pool)
+
+	seed := func(coachID uuid.UUID, status string, reward, cancellation, offset int64) {
+		t.Helper()
+		id := uuid.New()
+		execSQLArgs(t, `INSERT INTO coach_reward_records (id,coach_id,order_id,unit_id,unit_kind,base_currency,base_amount_minor,
+			rate_bps,reward_amount_minor,cancellation_minor,offset_minor,status,route,closing_date,pay_earliest,pay_latest,
+			completed_at,idempotency_key)
+			VALUES ($1,$2,$3,'u1','single','JPY',5000,7000,$4,$5,$6,$7,'domestic_stripe',
+			CURRENT_DATE,CURRENT_DATE,CURRENT_DATE+30,now(),$8)`,
+			id, coachID, "ord-"+id.String(), reward, cancellation, offset, status, "reward:"+id.String())
+	}
+	unpaid := func(coachID uuid.UUID) int64 {
+		t.Helper()
+		row, err := q.CoachRewardUnpaidDomestic(context.Background(), coachID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return row.UnpaidMinor
+	}
+
+	// 相殺がある場合: 3500 - 500 (取消) - 1000 (相殺) = 2000。
+	withOffset := uuid.New()
+	seed(withOffset, "partially_cancelled", 3500, 500, 1000)
+	if got := unpaid(withOffset); got != 2000 {
+		t.Fatalf("unpaid with offset = %d, want 2000", got)
+	}
+
+	// 相殺がない場合: 従来どおり 3500 - 500 = 3000。
+	withoutOffset := uuid.New()
+	seed(withoutOffset, "partially_cancelled", 3500, 500, 0)
+	if got := unpaid(withoutOffset); got != 3000 {
+		t.Fatalf("unpaid without offset = %d, want 3000", got)
+	}
+
+	// 相殺が報酬を超える行は 0 として数え、他の行の未払いを減らさない
+	// （送金束ねが純額 0 以下の行を対象外にするのと同じ実額）。
+	excessOffset := uuid.New()
+	seed(excessOffset, "partially_cancelled", 3500, 0, 4000)
+	seed(excessOffset, "accrued", 2800, 0, 0)
+	if got := unpaid(excessOffset); got != 2800 {
+		t.Fatalf("unpaid with excess offset = %d, want 2800", got)
 	}
 }
