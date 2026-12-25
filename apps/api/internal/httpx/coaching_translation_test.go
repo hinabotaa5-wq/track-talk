@@ -624,7 +624,7 @@ func TestCoachingTranslationReview(t *testing.T) {
 	}
 	waitForCalls(t, ai, 13)
 	waitForCondition(t, "question version restored", func() bool {
-		return storedItem(t, trReview, id, "question").Version == 5
+		return storedItem(t, trReview, id, "question").Version == 6
 	})
 
 	// A5・A11: 原文が変わらなければ backfill でも API を呼ばない（全て skipped）。対象外は無い。

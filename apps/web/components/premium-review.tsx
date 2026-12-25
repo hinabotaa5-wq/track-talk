@@ -153,7 +153,7 @@ function PremiumAnswerGroupContext({ group, purgedNote, viewer, format }: { grou
           ];
           return (
             <li key={video.position} className="space-y-2">
-              <p className="break-words text-xs font-semibold text-slate-300">{L("{slot}の動画{n}", { slot: title.text, n: i + 1 })}</p>
+              {videoFormat ? null : <p className="break-words text-xs font-semibold text-slate-300">{L("{slot}の動画{n}", { slot: title.text, n: i + 1 })}</p>}
               {video.video_url ? (
                 <CoachingVideo
                   src={video.video_url}
