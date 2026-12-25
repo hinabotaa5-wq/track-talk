@@ -884,7 +884,7 @@ FROM coaching_consultations c
 JOIN coaching_consultation_refunds r ON r.consultation_id=c.id AND r.status='failed'
 WHERE c.funding='cash' AND c.payment_state='refund_pending' AND c.status<>'answered' AND c.payment_intent_id IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM coaching_consultation_refunds x WHERE x.consultation_id=c.id AND x.status<>'failed')
-GROUP BY c.id, c.price_yen ORDER BY max(r.updated_at) LIMIT 50
+GROUP BY c.id, c.price_yen ORDER BY (count(r.id) >= 5), max(r.updated_at) LIMIT 50
 `
 
 type ListFailedConsultationRefundsRow struct {
