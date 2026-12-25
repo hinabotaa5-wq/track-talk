@@ -52,7 +52,7 @@ export function ReferralGuideView() {
     <div className="mx-auto max-w-2xl space-y-8">
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">{L("友達もあなたも20%OFF！")}</h1>
-        <p className="text-sm leading-relaxed">{L("このコードを使って友達が購入すると、20%が割り引かれます。また、あなたには20%OFFクーポンが配布されます。有効期限は6ヶ月です。")}</p>
+        <p className="text-sm leading-relaxed">{L("誰かがこのIDを使って購入するとあなたは20%オフのクーポンがもらえます")}</p>
         <p className="text-sm font-semibold leading-relaxed">{L("紹介コードを使って購入すると、この購入ではあなたの紹介コードは発行されません。")}</p>
       </div>
 

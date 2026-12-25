@@ -80,7 +80,10 @@ export type AnalyticsEvent =
   | "push_guide_accept"
   | "push_guide_later"
   | "push_permission_granted"
-  | "push_permission_denied";
+  | "push_permission_denied"
+  // 紹介カードの「インスタ共有用」（本体 #2541）。共有シートへ渡せた／ダウンロードに落とした。
+  | "story_image_shared"
+  | "story_image_downloaded";
 
 // 本文・検索語・アカウントIDを受け取らず、操作名だけを送る。
 // 計測が拒否・遮断されても、保存や画面遷移を失敗させない。
