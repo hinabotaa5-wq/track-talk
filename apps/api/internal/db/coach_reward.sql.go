@@ -60,7 +60,7 @@ func (q *Queries) GetCoachPremiumRewardTerms(ctx context.Context, coachID uuid.U
 }
 
 const getCoachRemittance = `-- name: GetCoachRemittance :one
-SELECT id, coach_id, currency, amount_minor, route, status, idempotency_key, attempts, failure_reason, external_reference, sent_at, created_at, updated_at FROM coach_remittances WHERE id = $1::uuid FOR UPDATE
+SELECT id, coach_id, currency, amount_minor, route, status, idempotency_key, attempts, failure_reason, external_reference, sent_at, created_at, updated_at, recorded_by FROM coach_remittances WHERE id = $1::uuid FOR UPDATE
 `
 
 func (q *Queries) GetCoachRemittance(ctx context.Context, id uuid.UUID) (CoachRemittance, error) {
@@ -80,12 +80,13 @@ func (q *Queries) GetCoachRemittance(ctx context.Context, id uuid.UUID) (CoachRe
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RecordedBy,
 	)
 	return i, err
 }
 
 const getCoachRemittanceByKey = `-- name: GetCoachRemittanceByKey :one
-SELECT id, coach_id, currency, amount_minor, route, status, idempotency_key, attempts, failure_reason, external_reference, sent_at, created_at, updated_at FROM coach_remittances WHERE idempotency_key = $1::text
+SELECT id, coach_id, currency, amount_minor, route, status, idempotency_key, attempts, failure_reason, external_reference, sent_at, created_at, updated_at, recorded_by FROM coach_remittances WHERE idempotency_key = $1::text
 `
 
 func (q *Queries) GetCoachRemittanceByKey(ctx context.Context, idempotencyKey string) (CoachRemittance, error) {
@@ -105,6 +106,7 @@ func (q *Queries) GetCoachRemittanceByKey(ctx context.Context, idempotencyKey st
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RecordedBy,
 	)
 	return i, err
 }
@@ -266,7 +268,7 @@ VALUES (
     $1::uuid, $2::uuid, $3::text,
     $4::bigint, $5::text,
     $6::text)
-RETURNING id, coach_id, currency, amount_minor, route, status, idempotency_key, attempts, failure_reason, external_reference, sent_at, created_at, updated_at
+RETURNING id, coach_id, currency, amount_minor, route, status, idempotency_key, attempts, failure_reason, external_reference, sent_at, created_at, updated_at, recorded_by
 `
 
 type InsertCoachRemittanceParams struct {
@@ -302,6 +304,7 @@ func (q *Queries) InsertCoachRemittance(ctx context.Context, arg InsertCoachRemi
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RecordedBy,
 	)
 	return i, err
 }
@@ -457,7 +460,7 @@ func (q *Queries) ListAllCoachRewardRecords(ctx context.Context) ([]CoachRewardR
 }
 
 const listCoachRemittances = `-- name: ListCoachRemittances :many
-SELECT id, coach_id, currency, amount_minor, route, status, idempotency_key, attempts, failure_reason, external_reference, sent_at, created_at, updated_at FROM coach_remittances
+SELECT id, coach_id, currency, amount_minor, route, status, idempotency_key, attempts, failure_reason, external_reference, sent_at, created_at, updated_at, recorded_by FROM coach_remittances
 WHERE coach_id = $1::uuid
 ORDER BY created_at DESC
 LIMIT 100
@@ -486,6 +489,7 @@ func (q *Queries) ListCoachRemittances(ctx context.Context, coachID uuid.UUID) (
 			&i.SentAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.RecordedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -614,7 +618,7 @@ UPDATE coach_remittances
 SET status = 'failed', attempts = attempts + 1,
     failure_reason = $1::text, updated_at = now()
 WHERE id = $2::uuid AND status IN ('pending', 'failed')
-RETURNING id, coach_id, currency, amount_minor, route, status, idempotency_key, attempts, failure_reason, external_reference, sent_at, created_at, updated_at
+RETURNING id, coach_id, currency, amount_minor, route, status, idempotency_key, attempts, failure_reason, external_reference, sent_at, created_at, updated_at, recorded_by
 `
 
 type MarkCoachRemittanceFailedParams struct {
@@ -639,6 +643,7 @@ func (q *Queries) MarkCoachRemittanceFailed(ctx context.Context, arg MarkCoachRe
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RecordedBy,
 	)
 	return i, err
 }
@@ -649,7 +654,7 @@ SET status = 'sent', attempts = attempts + 1, failure_reason = NULL,
     external_reference = $1::text,
     sent_at = $2::timestamptz, updated_at = now()
 WHERE id = $3::uuid AND status IN ('pending', 'failed')
-RETURNING id, coach_id, currency, amount_minor, route, status, idempotency_key, attempts, failure_reason, external_reference, sent_at, created_at, updated_at
+RETURNING id, coach_id, currency, amount_minor, route, status, idempotency_key, attempts, failure_reason, external_reference, sent_at, created_at, updated_at, recorded_by
 `
 
 type MarkCoachRemittanceSentParams struct {
@@ -675,6 +680,7 @@ func (q *Queries) MarkCoachRemittanceSent(ctx context.Context, arg MarkCoachRemi
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RecordedBy,
 	)
 	return i, err
 }

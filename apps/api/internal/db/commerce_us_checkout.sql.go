@@ -70,7 +70,7 @@ VALUES (
     $10::bigint, $11::bigint, $12::bigint, $13::text,
     $14::text, $15::timestamptz,
     $16::timestamptz, $17::text)
-RETURNING order_id, request_digest, application, video_public_ids, billing_state, billing_zip, declared_state, price_cents, coupon_cents, tax_cents, total_cents, rate_bps, coupon_id, checkout_id, closed_at, language, reserved_until, stripe_expires_at, created_at, referral_code
+RETURNING order_id, request_digest, application, video_public_ids, billing_state, billing_zip, declared_state, price_cents, coupon_cents, tax_cents, total_cents, rate_bps, coupon_id, checkout_id, closed_at, language, reserved_until, stripe_expires_at, created_at, referral_code, discount_kind, discount_percent_snapshot, discount_gross_cents, offset_applied_cents, referral_referrer_id
 `
 
 type CreateUSDCheckoutParams struct {
@@ -135,6 +135,11 @@ func (q *Queries) CreateUSDCheckout(ctx context.Context, arg CreateUSDCheckoutPa
 		&i.StripeExpiresAt,
 		&i.CreatedAt,
 		&i.ReferralCode,
+		&i.DiscountKind,
+		&i.DiscountPercentSnapshot,
+		&i.DiscountGrossCents,
+		&i.OffsetAppliedCents,
+		&i.ReferralReferrerID,
 	)
 	return i, err
 }
@@ -165,7 +170,7 @@ func (q *Queries) GetOwnedUSDCheckout(ctx context.Context, arg GetOwnedUSDChecko
 }
 
 const getUSDCheckoutForUpdate = `-- name: GetUSDCheckoutForUpdate :one
-SELECT order_id, request_digest, application, video_public_ids, billing_state, billing_zip, declared_state, price_cents, coupon_cents, tax_cents, total_cents, rate_bps, coupon_id, checkout_id, closed_at, language, reserved_until, stripe_expires_at, created_at, referral_code FROM commerce_us_checkouts WHERE order_id = $1::text FOR UPDATE
+SELECT order_id, request_digest, application, video_public_ids, billing_state, billing_zip, declared_state, price_cents, coupon_cents, tax_cents, total_cents, rate_bps, coupon_id, checkout_id, closed_at, language, reserved_until, stripe_expires_at, created_at, referral_code, discount_kind, discount_percent_snapshot, discount_gross_cents, offset_applied_cents, referral_referrer_id FROM commerce_us_checkouts WHERE order_id = $1::text FOR UPDATE
 `
 
 func (q *Queries) GetUSDCheckoutForUpdate(ctx context.Context, orderID string) (CommerceUsCheckout, error) {
@@ -192,6 +197,11 @@ func (q *Queries) GetUSDCheckoutForUpdate(ctx context.Context, orderID string) (
 		&i.StripeExpiresAt,
 		&i.CreatedAt,
 		&i.ReferralCode,
+		&i.DiscountKind,
+		&i.DiscountPercentSnapshot,
+		&i.DiscountGrossCents,
+		&i.OffsetAppliedCents,
+		&i.ReferralReferrerID,
 	)
 	return i, err
 }

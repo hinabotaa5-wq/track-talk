@@ -476,6 +476,7 @@ type CoachRemittance struct {
 	SentAt            *time.Time `json:"sent_at"`
 	CreatedAt         time.Time  `json:"created_at"`
 	UpdatedAt         time.Time  `json:"updated_at"`
+	RecordedBy        *uuid.UUID `json:"recorded_by"`
 }
 
 type CoachRetentionConsent struct {
@@ -905,6 +906,7 @@ type CoachingReferralCode struct {
 	VoidedAt               *time.Time `json:"voided_at"`
 	OriginTicketPurchaseID *uuid.UUID `json:"origin_ticket_purchase_id"`
 	OriginReviewPaymentID  *uuid.UUID `json:"origin_review_payment_id"`
+	OriginOrderID          *string    `json:"origin_order_id"`
 }
 
 type CoachingReferralCount struct {
@@ -1259,26 +1261,31 @@ type CommerceUnitTransition struct {
 }
 
 type CommerceUsCheckout struct {
-	OrderID         string     `json:"order_id"`
-	RequestDigest   []byte     `json:"request_digest"`
-	Application     []byte     `json:"application"`
-	VideoPublicIds  []string   `json:"video_public_ids"`
-	BillingState    string     `json:"billing_state"`
-	BillingZip      string     `json:"billing_zip"`
-	DeclaredState   string     `json:"declared_state"`
-	PriceCents      int64      `json:"price_cents"`
-	CouponCents     int64      `json:"coupon_cents"`
-	TaxCents        int64      `json:"tax_cents"`
-	TotalCents      int64      `json:"total_cents"`
-	RateBps         int64      `json:"rate_bps"`
-	CouponID        *string    `json:"coupon_id"`
-	CheckoutID      *string    `json:"checkout_id"`
-	ClosedAt        *time.Time `json:"closed_at"`
-	Language        string     `json:"language"`
-	ReservedUntil   time.Time  `json:"reserved_until"`
-	StripeExpiresAt time.Time  `json:"stripe_expires_at"`
-	CreatedAt       time.Time  `json:"created_at"`
-	ReferralCode    *string    `json:"referral_code"`
+	OrderID                 string     `json:"order_id"`
+	RequestDigest           []byte     `json:"request_digest"`
+	Application             []byte     `json:"application"`
+	VideoPublicIds          []string   `json:"video_public_ids"`
+	BillingState            string     `json:"billing_state"`
+	BillingZip              string     `json:"billing_zip"`
+	DeclaredState           string     `json:"declared_state"`
+	PriceCents              int64      `json:"price_cents"`
+	CouponCents             int64      `json:"coupon_cents"`
+	TaxCents                int64      `json:"tax_cents"`
+	TotalCents              int64      `json:"total_cents"`
+	RateBps                 int64      `json:"rate_bps"`
+	CouponID                *string    `json:"coupon_id"`
+	CheckoutID              *string    `json:"checkout_id"`
+	ClosedAt                *time.Time `json:"closed_at"`
+	Language                string     `json:"language"`
+	ReservedUntil           time.Time  `json:"reserved_until"`
+	StripeExpiresAt         time.Time  `json:"stripe_expires_at"`
+	CreatedAt               time.Time  `json:"created_at"`
+	ReferralCode            *string    `json:"referral_code"`
+	DiscountKind            *string    `json:"discount_kind"`
+	DiscountPercentSnapshot *int16     `json:"discount_percent_snapshot"`
+	DiscountGrossCents      int64      `json:"discount_gross_cents"`
+	OffsetAppliedCents      int64      `json:"offset_applied_cents"`
+	ReferralReferrerID      *uuid.UUID `json:"referral_referrer_id"`
 }
 
 type Competition struct {
@@ -1667,6 +1674,18 @@ type Inquiry struct {
 	AdminSeenAt  *time.Time `json:"admin_seen_at"`
 }
 
+type JobHeartbeat struct {
+	Job                 string     `json:"job"`
+	LastStartedAt       time.Time  `json:"last_started_at"`
+	LastSucceededAt     *time.Time `json:"last_succeeded_at"`
+	LastFailedAt        *time.Time `json:"last_failed_at"`
+	ConsecutiveFailures int32      `json:"consecutive_failures"`
+	LastFailedStages    []string   `json:"last_failed_stages"`
+	LastAlertedAt       *time.Time `json:"last_alerted_at"`
+	AlertActive         bool       `json:"alert_active"`
+	UpdatedAt           time.Time  `json:"updated_at"`
+}
+
 type LaunchGateCheck struct {
 	GateID    string    `json:"gate_id"`
 	Status    string    `json:"status"`
@@ -1682,6 +1701,12 @@ type LaunchGateState struct {
 	Reason       string    `json:"reason"`
 	UpdatedBy    string    `json:"updated_by"`
 	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+type MailSend struct {
+	IdempotencyKey string     `json:"idempotency_key"`
+	ClaimedAt      time.Time  `json:"claimed_at"`
+	SentAt         *time.Time `json:"sent_at"`
 }
 
 type MajorHost struct {
@@ -1702,12 +1727,6 @@ type MajorHost struct {
 	ImageLicenseUrl string    `json:"image_license_url"`
 	ImageSourceUrl  string    `json:"image_source_url"`
 	ImageTitle      string    `json:"image_title"`
-}
-
-type MailSend struct {
-	IdempotencyKey string     `json:"idempotency_key"`
-	ClaimedAt      time.Time  `json:"claimed_at"`
-	SentAt         *time.Time `json:"sent_at"`
 }
 
 type MeetResource struct {
@@ -2099,6 +2118,15 @@ type PromotionalEmailSuppression struct {
 	RetainUntil   time.Time  `json:"retain_until"`
 }
 
+type PurchaseSource struct {
+	ID              int64      `json:"id"`
+	RequestID       *uuid.UUID `json:"request_id"`
+	PaymentID       *uuid.UUID `json:"payment_id"`
+	CheckoutOrderID *string    `json:"checkout_order_id"`
+	OrderID         *string    `json:"order_id"`
+	Source          string     `json:"source"`
+}
+
 type PushOutbox struct {
 	ID            uuid.UUID  `json:"id"`
 	ProfileID     uuid.UUID  `json:"profile_id"`
@@ -2169,6 +2197,57 @@ type RecruitmentPrefecture struct {
 	Prefecture string    `json:"prefecture"`
 }
 
+type ReferralGrant struct {
+	ID                   uuid.UUID  `json:"id"`
+	ReferrerID           *uuid.UUID `json:"referrer_id"`
+	BuyerID              *uuid.UUID `json:"buyer_id"`
+	Currency             string     `json:"currency"`
+	DiscountPercent      int16      `json:"discount_percent"`
+	Status               string     `json:"status"`
+	SourceKind           string     `json:"source_kind"`
+	SourceID             string     `json:"source_id"`
+	ReviewRequestID      *uuid.UUID `json:"review_request_id"`
+	ReviewPaymentID      *uuid.UUID `json:"review_payment_id"`
+	OrderID              *string    `json:"order_id"`
+	CoachingCouponID     *uuid.UUID `json:"coaching_coupon_id"`
+	CommerceCouponID     *string    `json:"commerce_coupon_id"`
+	CancelPendingAt      *time.Time `json:"cancel_pending_at"`
+	OffsetAmountMinor    int64      `json:"offset_amount_minor"`
+	AvailableAt          *time.Time `json:"available_at"`
+	CanceledAt           *time.Time `json:"canceled_at"`
+	CancelReason         *string    `json:"cancel_reason"`
+	ChargebackCanceledAt *time.Time `json:"chargeback_canceled_at"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
+}
+
+type ReferralOffset struct {
+	OwnerID      uuid.UUID `json:"owner_id"`
+	Currency     string    `json:"currency"`
+	BalanceMinor int64     `json:"balance_minor"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+type ReferralOffsetEvent struct {
+	ID         uuid.UUID `json:"id"`
+	OwnerID    uuid.UUID `json:"owner_id"`
+	Currency   string    `json:"currency"`
+	DeltaMinor int64     `json:"delta_minor"`
+	Kind       string    `json:"kind"`
+	SourceID   string    `json:"source_id"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+type ReferralRestoreRetry struct {
+	PaymentIntentID string     `json:"payment_intent_id"`
+	DisputeID       string     `json:"dispute_id"`
+	Attempts        int32      `json:"attempts"`
+	LastError       string     `json:"last_error"`
+	AlertedAt       *time.Time `json:"alerted_at"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
 type RefundCompletionNotice struct {
 	ID                    uuid.UUID `json:"id"`
 	RecipientID           uuid.UUID `json:"recipient_id"`
@@ -2211,6 +2290,19 @@ type RetentionNotice struct {
 	ClaimedAt      *time.Time `json:"claimed_at"`
 	SentAt         *time.Time `json:"sent_at"`
 	QueuedAt       time.Time  `json:"queued_at"`
+}
+
+type ReviewAnnotationPhoto struct {
+	ID            uuid.UUID  `json:"id"`
+	RequestID     uuid.UUID  `json:"request_id"`
+	CoachID       uuid.UUID  `json:"coach_id"`
+	PublicID      string     `json:"public_id"`
+	GroupPosition *int16     `json:"group_position"`
+	Width         int32      `json:"width"`
+	Height        int32      `json:"height"`
+	Bytes         int32      `json:"bytes"`
+	AttachedAt    *time.Time `json:"attached_at"`
+	CreatedAt     time.Time  `json:"created_at"`
 }
 
 type ReviewFeedback struct {
@@ -2340,6 +2432,12 @@ type ReviewRequest struct {
 	OperatorNoticeSentAt          *time.Time `json:"operator_notice_sent_at"`
 	AnswerMinLengthVersion        int16      `json:"answer_min_length_version"`
 	AthleteOpenedAt               *time.Time `json:"athlete_opened_at"`
+	DiscountKind                  *string    `json:"discount_kind"`
+	DiscountPercentSnapshot       *int16     `json:"discount_percent_snapshot"`
+	DiscountGrossYen              int32      `json:"discount_gross_yen"`
+	OffsetAppliedYen              int32      `json:"offset_applied_yen"`
+	ReferralReferrerID            *uuid.UUID `json:"referral_referrer_id"`
+	ReferralCodeSnapshot          *string    `json:"referral_code_snapshot"`
 	HealthHoldAt                  *time.Time `json:"health_hold_at"`
 	HealthHoldBy                  *uuid.UUID `json:"health_hold_by"`
 	HealthHoldReason              *string    `json:"health_hold_reason"`
@@ -2404,6 +2502,15 @@ type ReviewResponseSection struct {
 	RequestID     uuid.UUID `json:"request_id"`
 	Body          string    `json:"body"`
 	GroupPosition int16     `json:"group_position"`
+}
+
+type ReviewResponseSimilarity struct {
+	RequestID        uuid.UUID  `json:"request_id"`
+	CoachID          *uuid.UUID `json:"coach_id"`
+	SimilarRequestID *uuid.UUID `json:"similar_request_id"`
+	Score            float32    `json:"score"`
+	Compared         int32      `json:"compared"`
+	DetectedAt       time.Time  `json:"detected_at"`
 }
 
 type ReviewTranslation struct {
@@ -2696,6 +2803,22 @@ type UsExposureState struct {
 	WarnedAt   *time.Time `json:"warned_at"`
 	UpdatedBy  string     `json:"updated_by"`
 	UpdatedAt  time.Time  `json:"updated_at"`
+}
+
+type UsdRewardAdjustment struct {
+	RewardID         uuid.UUID `json:"reward_id"`
+	AppliedMinor     int64     `json:"applied_minor"`
+	RecoveryRequired bool      `json:"recovery_required"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+type UsdRewardEvent struct {
+	EventKey  string    `json:"event_key"`
+	OrderID   string    `json:"order_id"`
+	UnitID    string    `json:"unit_id"`
+	Kind      string    `json:"kind"`
+	CashMinor int64     `json:"cash_minor"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type VideoAssetDeletion struct {

@@ -104,16 +104,6 @@ func (q *Queries) CreateGuardianManageLink(ctx context.Context, arg CreateGuardi
 	return err
 }
 
-const deleteGuardianManageLinks = `-- name: DeleteGuardianManageLinks :exec
-DELETE FROM guardian_manage_links WHERE minor_id = $1
-`
-
-// 保護者のページのリンクを、その本人の分すべて失効させる。新しいリンクを出す前と、同意の取り消し時に呼ぶ（穴調査 1-1）。
-func (q *Queries) DeleteGuardianManageLinks(ctx context.Context, minorID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteGuardianManageLinks, minorID)
-	return err
-}
-
 const createGuardianNotice = `-- name: CreateGuardianNotice :one
 INSERT INTO guardian_notices (id, minor_id, kind, ref_type, ref_id, guardian_email, amount_yen, coach_name, purchased_at, status, payment_intent_id, sent_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $10 = 'sent' THEN now() END)
@@ -250,6 +240,16 @@ func (q *Queries) DeleteExpiredGuardianRecords(ctx context.Context, arg DeleteEx
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteGuardianManageLinks = `-- name: DeleteGuardianManageLinks :exec
+DELETE FROM guardian_manage_links WHERE minor_id = $1
+`
+
+// 保護者のページのリンクを、その本人の分すべて失効させる。新しいリンクを出す前と、同意の取り消し時に呼ぶ（穴調査 1-1）。
+func (q *Queries) DeleteGuardianManageLinks(ctx context.Context, minorID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteGuardianManageLinks, minorID)
+	return err
 }
 
 const getGuardianConsentByManageLink = `-- name: GetGuardianConsentByManageLink :one
@@ -625,6 +625,7 @@ type SetBirthMonthParams struct {
 }
 
 // 生まれた年月は一度だけ登録できる。18歳未満が大人に書き換えるのを防ぐため、変更は問い合わせで受ける。
+// 申告済みの生年（birth_year）と年が一致しない生年月は受け付けない（本体 #1959）。
 func (q *Queries) SetBirthMonth(ctx context.Context, arg SetBirthMonthParams) (Profile, error) {
 	row := q.db.QueryRow(ctx, setBirthMonth, arg.ID, arg.BirthMonth)
 	var i Profile

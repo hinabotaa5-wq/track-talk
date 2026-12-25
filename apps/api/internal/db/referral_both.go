@@ -411,8 +411,8 @@ func (q *Queries) DeleteUnpaidReviewRequest(ctx context.Context, id uuid.UUID) (
 	return err == nil && tag.RowsAffected() > 0, err
 }
 
-// ReferralRestoreRetry は、異議に勝ったあとの紹介特典の復元に失敗した支払い（本体 #2489）。
-type ReferralRestoreRetry struct {
+// DueReferralRestoreRetry は、異議に勝ったあとの紹介特典の復元に失敗した支払い（本体 #2489）。
+type DueReferralRestoreRetry struct {
 	PaymentIntentID string
 	DisputeID       string
 	Attempts        int32
@@ -440,7 +440,7 @@ func (q *Queries) ClearReferralRestoreRetry(ctx context.Context, intent string) 
 
 // ListDueReferralRestoreRetries は、いま復元し直す行。上限（maxAttempts）未満は毎回、
 // 上限に達した行は1時間に1回だけ拾う。古い順に limit 件。
-func (q *Queries) ListDueReferralRestoreRetries(ctx context.Context, maxAttempts int32, limit int32) ([]ReferralRestoreRetry, error) {
+func (q *Queries) ListDueReferralRestoreRetries(ctx context.Context, maxAttempts int32, limit int32) ([]DueReferralRestoreRetry, error) {
 	rows, err := q.db.Query(ctx, `SELECT payment_intent_id, dispute_id, attempts, last_error, alerted_at IS NOT NULL
 		FROM referral_restore_retries
 		WHERE attempts < $1 OR updated_at <= now() - interval '1 hour'
@@ -449,9 +449,9 @@ func (q *Queries) ListDueReferralRestoreRetries(ctx context.Context, maxAttempts
 		return nil, err
 	}
 	defer rows.Close()
-	var out []ReferralRestoreRetry
+	var out []DueReferralRestoreRetry
 	for rows.Next() {
-		var r ReferralRestoreRetry
+		var r DueReferralRestoreRetry
 		if err := rows.Scan(&r.PaymentIntentID, &r.DisputeID, &r.Attempts, &r.LastError, &r.Alerted); err != nil {
 			return nil, err
 		}

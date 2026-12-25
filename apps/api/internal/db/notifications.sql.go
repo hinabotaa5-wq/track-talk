@@ -399,16 +399,18 @@ SELECT
     n.kind,
     n.post_id,
     n.review_request_id,
-    CASE
+    -- お知らせの行（a.id あり）は表示言語で選び、それ以外は通知の行の値。COALESCE と ::text は sqlc に
+    -- 「NULL になりうる text（*string）」と推論させるための形で、announcements.title は NOT NULL なので意味は従来の CASE と同じ（本体 #2549）。
+    COALESCE((CASE
         WHEN a.id IS NOT NULL AND rp.locale = 'en' AND a.title_en IS NOT NULL THEN a.title_en
         WHEN a.id IS NOT NULL THEN a.title
-        ELSE n.title
-    END AS title,
-    CASE
+    END)::text, n.title) AS title,
+    -- お知らせの行（a.id あり）は表示言語で選び、それ以外は通知の行の値。COALESCE と ::text は sqlc に
+    -- 「NULL になりうる text（*string）」と推論させるための形で、announcements.body は NOT NULL なので意味は従来の CASE と同じ（本体 #2549）。
+    COALESCE((CASE
         WHEN a.id IS NOT NULL AND rp.locale = 'en' AND a.body_en IS NOT NULL THEN a.body_en
         WHEN a.id IS NOT NULL THEN a.body
-        ELSE n.body
-    END AS body,
+    END)::text, n.body) AS body,
     n.url,
     n.read_at,
     n.created_at,
