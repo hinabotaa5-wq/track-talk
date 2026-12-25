@@ -48,3 +48,23 @@ func TestAllWithheld(t *testing.T) {
 		t.Fatal("no-period clean text must not be all-withheld")
 	}
 }
+
+func TestTranslationRunBoundaries(t *testing.T) {
+	const hidden = "膝が痛いです。"
+	const safe = "姿勢を見てください。"
+	for _, tc := range []struct {
+		src, want string
+		outputs   []string
+	}{
+		{hidden, hidden, nil},
+		{safe, "A", []string{"A"}},
+		{hidden + safe, hidden + "\nA", []string{"A"}},
+		{safe + hidden, "A\n" + hidden, []string{"A"}},
+		{safe + safe + hidden + safe, "AB\n" + hidden + "\nC", []string{"AB", "C"}},
+	} {
+		runs := TranslationRuns(SplitWithheldSentences(tc.src))
+		if got := SpliceWithheld(runs, tc.outputs); got != tc.want {
+			t.Errorf("source %q: got %q, want %q", tc.src, got, tc.want)
+		}
+	}
+}
