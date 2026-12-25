@@ -98,6 +98,7 @@ export const en: Readonly<Record<string, string>> = {
   "二段階認証の確認に必要な情報を読み込めませんでした。通信を確認して、もう一度試してください。": "We couldn't load the information needed to check two-factor authentication. Check your connection and try again.",
   "確認できました。画面を読み直しています。": "Verified. Reloading the screen.",
   "この画面のままのときは、下のボタンでもう一度読み込んでください。コードの入れ直しは要りません。": "If this screen doesn't change, use the button below to reload. You don't need to enter the code again.",
+  "この文は既に入っています": "This text is already in this field.",
   "登録メールアドレス": "your registered email address",
   "{v0} に確認コードを送っています。少し待ってから、届いた6桁のコードを入力してください。": "Sending a code to {v0}. Wait a moment, then enter the 6-digit code you receive.",
   "{v0} に届いている6桁の確認コードを入力してください。届いていないときは「コードを再送する」を押してください。": "Enter the 6-digit code sent to {v0}. If it hasn't arrived, tap \"Resend code\".",
