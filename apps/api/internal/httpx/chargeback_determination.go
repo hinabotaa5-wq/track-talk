@@ -332,10 +332,10 @@ func (s *Server) restoreWonChargeback(ctx context.Context, ev stripe.Event) erro
 	var intent struct {
 		PaymentIntent string `json:"payment_intent"`
 	}
+	// 失敗しても判定の取消しは巻き戻さず、Webhook には 200 を返す。失敗は記録して毎分の処理で
+	// 成功するまで復元し直す（本体 #2489。Stripe の再送には頼らない）。
 	if json.Unmarshal(ev.Data.Object, &intent) == nil && intent.PaymentIntent != "" {
-		_ = s.tx(ctx, func(q *db.Queries) error {
-			return q.RestoreReferralGrantsByPaymentIntent(ctx, intent.PaymentIntent)
-		})
+		s.restoreReferralGrantsForDispute(ctx, intent.PaymentIntent, d.ID)
 	}
 	var restored bool
 	var det chargebackDetermination
