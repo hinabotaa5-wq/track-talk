@@ -2,6 +2,14 @@ import { L } from "@/lib/i18n";
 import { formatYen } from "@/lib/format";
 import type { ReviewRequest } from "@/lib/types";
 
+// 割引の注記（本体 #2492）。紹介コードの20%引きは購入画面・確認画面と同じ「紹介コード割引（20%OFF）」、
+// クーポンは従来どおり。種類の記録が無い古い依頼は、どちらとも断定せず「割引」とだけ書く。
+function discountNote(kind: ReviewRequest["discount_kind"], amount: string): string {
+  if (kind === "referral_code") return L("（紹介コード割引（20%OFF）で{v0}引き）", { v0: amount });
+  if (kind === "coupon") return L("（クーポンで{v0}引き）", { v0: amount });
+  return L("（割引{v0}）", { v0: amount });
+}
+
 // 依頼の支払額・支払状態を1行ずつ再掲する（穴調査 13-3）。コーチ名は回答の見出しにだけ出す既存の決まり（本体 #984）を守り、ここには出さない。申込後や決済から戻ったときに、
 // 何の支払いかを画面で確かめられるようにする。値は API の依頼（作成時に固定した価格）をそのまま出す。
 export function ReviewOrderSummary({ request }: { request: ReviewRequest }) {
@@ -18,7 +26,7 @@ export function ReviewOrderSummary({ request }: { request: ReviewRequest }) {
       {typeof price === "number" && !request.use_tickets ? (
         <p>
           <span className="[word-break:keep-all]">{L("お支払い額: {v0}（税込）", { v0: formatYen(price) })}</span>
-          {request.coupon_discount_yen ? L("（クーポンで{v0}引き）", { v0: formatYen(request.coupon_discount_yen) }) : null}
+          {request.coupon_discount_yen ? discountNote(request.discount_kind, formatYen(request.coupon_discount_yen)) : null}
         </p>
       ) : null}
       <p>{L("お支払い: {v0}", { v0: paymentLabel })}</p>
