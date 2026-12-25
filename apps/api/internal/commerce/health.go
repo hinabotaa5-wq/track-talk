@@ -116,12 +116,14 @@ var yellowTerms = []string{
 // so the term is the body part plus the phrase. ひねる is limited to the
 // foot/ankle/wrist because 腰をひねる is throwing form and 首をひねる is
 // an idiom.
+var healthBodyPartPhraseParts = []string{
+	"膝", "ひざ", "足首", "腰", "肩", "肘", "ひじ", "手首", "股関節",
+	"アキレス腱", "ふくらはぎ", "太もも", "もも", "ハムストリングス",
+	"ハム", "脚", "足", "背中", "すね", "脛", "かかと", "足の裏", "足裏",
+}
+
 var healthBodyPartPhraseTerms = func() []string {
-	parts := []string{
-		"膝", "ひざ", "足首", "腰", "肩", "肘", "ひじ", "手首", "股関節",
-		"アキレス腱", "ふくらはぎ", "太もも", "もも", "ハムストリングス",
-		"ハム", "脚", "足", "背中", "すね", "脛", "かかと", "足の裏", "足裏",
-	}
+	parts := healthBodyPartPhraseParts
 	templates := []string{
 		"%sの調子が悪", "%sの調子がおかし", "%sがおかしい", "%sがおかしく",
 		"%sに爆弾", "%sを傷め", "%sをやっ", "%sに水がたま", "%sの古傷",
@@ -573,7 +575,18 @@ func isHealthFalsePositive(lower, term string, start, end int) (bool, int) {
 	return japaneseHealthFalsePositive(lower, term, start, end), end
 }
 
-var healthExceptionPhrasesNorm = normalizeHealthList(healthExceptionPhrases)
+var healthExceptionPhrasesNorm = normalizeHealthList(append(append([]string{}, healthExceptionPhrases...), healthBodyPartYattoPhrases...))
+
+// healthBodyPartYattoPhrases は「部位＋をやっ」（腰をやった＝傷めた）の検知語が、
+// 「足をやっと上げられた」（やっと＝ようやく）や「ハムをやっつける」に当たらないための例外句。
+// 例外句は当たった語の範囲を丸ごと含む必要があるので、部位ごとに作る。
+var healthBodyPartYattoPhrases = func() []string {
+	var out []string
+	for _, p := range healthBodyPartPhraseParts {
+		out = append(out, p+"をやっと", p+"をやっつけ")
+	}
+	return out
+}()
 var healthJapaneseNegationFormsNorm = normalizeHealthList(healthJapaneseNegationForms)
 var healthJapaneseDoubleNegationGuardsNorm = normalizeHealthList(healthJapaneseDoubleNegationGuards)
 
