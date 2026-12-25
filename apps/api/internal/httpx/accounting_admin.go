@@ -118,7 +118,7 @@ func (s *Server) loadAccountingInput(ctx context.Context, period accounting.Peri
 		return in, err
 	}
 
-	// クーポン発行・活性化・失効・無効化。commerce 系はイベント台帳、
+	// クーポン発行・活性化・失効・無効化（円は使用も）。commerce 系はイベント台帳、
 	// 既存国内系（coaching_coupons、JPY）は付与・終了時刻から写す。
 	rows, err = s.pool.Query(ctx, `
 		SELECT e.kind, c.currency, e.amount_minor, e.occurred_at
@@ -133,6 +133,12 @@ func (s *Server) loadAccountingInput(ctx context.Context, period accounting.Peri
 		SELECT CASE status WHEN 'expired' THEN 'expired' ELSE 'canceled' END,
 		       'JPY', amount_yen::bigint, ended_at
 		FROM coaching_coupons WHERE status IN ('expired', 'canceled') AND ended_at IS NOT NULL
+		UNION ALL
+		-- 円のクーポンの使用（#2491）。円の注文には order_records が無く、注文の C から引かれないため、
+		-- 使った時点で額面を負債から引く。率クーポン（discount_percent）は額面0の値引きで負債ではない。
+		-- ドルのクーポンの使用は従来どおり order_records の C から引く（ここには入れない）。
+		SELECT 'used', 'JPY', amount_yen::bigint, used_at
+		FROM coaching_coupons WHERE status = 'used' AND used_at IS NOT NULL AND discount_percent IS NULL
 		ORDER BY 4`)
 	if err != nil {
 		return in, err
