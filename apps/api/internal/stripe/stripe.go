@@ -402,6 +402,18 @@ func (c Client) CreateRefund(ctx context.Context, paymentIntent string, amountYe
 	return r, err
 }
 
+// CreateReviewRefund は、添削の支払いの全額返金を作る。metadata に支払いの ID（review_payment_id）を付け、
+// 返金が失敗したときに「アプリが作った返金」だと見覚えのない返金の検知が見分けられるようにする（再監査 M2-B）。
+func (c Client) CreateReviewRefund(ctx context.Context, paymentIntent string, amountYen int, idempotencyKey, reviewPaymentID string) (Refund, error) {
+	form := url.Values{}
+	form.Set("payment_intent", paymentIntent)
+	form.Set("amount", strconv.Itoa(amountYen))
+	form.Set("metadata[review_payment_id]", reviewPaymentID)
+	var r Refund
+	err := c.post(ctx, "/v1/refunds", form, idempotencyKey, &r)
+	return r, err
+}
+
 type PaymentIntent struct {
 	ID string `json:"id"`
 	// requires_capture: 仮押さえ済み。succeeded: 確定済み。canceled: 取り消し済み。

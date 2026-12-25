@@ -571,10 +571,11 @@ func (s *Server) releaseReviewPayment(ctx context.Context, pay db.ReviewPayment)
 			}
 			if failedBefore >= reviewRefundMaxAttempts {
 				// 上限まで失敗した返金は作り直さず、運営の手作業に回す（差分監査 M-2）。
-				s.alertReviewRefundFailed(ctx, pay, failedBefore)
-				return fmt.Errorf("%w: review refund failed %d times; manual action needed", errStripe, failedBefore)
+				// 止めたことは、1回目の失敗の知らせとは別のキーで1回だけ知らせる（再監査 M2-C）。
+				s.alertReviewRefundExhausted(ctx, pay, failedBefore)
+				return fmt.Errorf("%w: %w (%d times)", errStripe, errReviewRefundExhausted, failedBefore)
 			}
-			refund, err = s.stripe.CreateRefund(ctx, *pay.PaymentIntentID, int(pay.AmountYen), key)
+			refund, err = s.stripe.CreateReviewRefund(ctx, *pay.PaymentIntentID, int(pay.AmountYen), key, pay.ID.String())
 			if refund.ID != "" && refund.Amount == int(pay.AmountYen) {
 				switch refund.Status {
 				case "succeeded":
@@ -590,7 +591,7 @@ func (s *Server) releaseReviewPayment(ctx context.Context, pay db.ReviewPayment)
 				// 失敗分は TouchReviewPayment で後ろに回る）に乗せる（本体 #2496）。
 				err = fmt.Errorf("review refund not completed: status %q failure_reason %q amount %d",
 					refund.Status, refund.FailureReason, refund.Amount)
-				if refund.Status == "failed" || refund.Status == "canceled" {
+				if reviewRefundTerminalFailure(refund.Status) {
 					s.alertReviewRefundFailed(ctx, pay, failedBefore+1)
 				}
 			}
@@ -640,7 +641,7 @@ func (s *Server) reviewRefundKey(ctx context.Context, pay db.ReviewPayment) (str
 	}
 	failed := 0
 	for _, r := range refunds {
-		if r.Status == "failed" || r.Status == "canceled" {
+		if reviewRefundTerminalFailure(r.Status) {
 			failed++
 		}
 	}
@@ -648,6 +649,77 @@ func (s *Server) reviewRefundKey(ctx context.Context, pay db.ReviewPayment) (str
 		return key, 0, nil
 	}
 	return fmt.Sprintf("%s-retry-%d", key, failed), failed, nil
+}
+
+// errReviewRefundExhausted は、添削の返金が上限まで失敗して作り直しを止めている状態（再監査 M2-C）。
+// 運営へは知らせ済みで、定期処理では毎回 ERROR にせず WARN で記録する。
+var errReviewRefundExhausted = errors.New("review refund failed up to the limit; manual action needed")
+
+// reviewRefundTerminalFailure は、Stripe の返金がお金を動かさずに終わった状態か。
+func reviewRefundTerminalFailure(status string) bool {
+	return status == "failed" || status == "canceled"
+}
+
+// alertReviewRefundExhausted は、上限まで失敗して作り直しを止めたことを運営へ1回だけ知らせる（再監査 M2-C）。
+// 1回目の失敗の知らせ（alertReviewRefundFailed）とはキーを分け、両方が届くようにする。
+func (s *Server) alertReviewRefundExhausted(ctx context.Context, pay db.ReviewPayment, failed int) {
+	intent := ""
+	if pay.PaymentIntentID != nil {
+		intent = *pay.PaymentIntentID
+	}
+	s.alertOps(ctx, "添削の返金の作り直しを止めました",
+		fmt.Sprintf("添削の全額返金が Stripe で %d 回失敗（failed / canceled）したため、自動の作り直しを止めました。"+
+			"利用者へはまだ返金されていません。Stripe のダッシュボードで原因を確認し、手動で返金してください。\n\n"+
+			"payment: %s\npayment_intent: %s\nダッシュボード: https://dashboard.stripe.com/payments/%s",
+			failed, pay.ID, intent, intent),
+		"review-refund-exhausted-"+pay.ID.String())
+}
+
+// alertReviewRefundFailedLater は、返金済みにした添削の返金（pending で受け付けられたもの）が、
+// 後から Stripe で failed / canceled になったことを運営へ知らせる（再監査 M2-A）。
+// この場合、支払いの記録は返金済み（refunded）のまま残り、利用者へは返金されていない。記録は戻さず、
+// 手動での返金を促す。同じ支払いに成功・処理中の返金が合計で全額分あるとき（#2539 の作り直しが通ったあとに
+// 前の失敗が届いた、など）は知らせない。運営の一部返金（captured_payment_refunds）の失敗はそちらの記録が扱う。
+// Webhook と日次照合の両方から呼ばれ、同じ返金につき1通だけ送る。知らせたら true。
+func (s *Server) alertReviewRefundFailedLater(ctx context.Context, remote stripe.Refund) bool {
+	if !reviewRefundTerminalFailure(remote.Status) || remote.PaymentIntent == "" || remote.ID == "" || remote.Currency != "jpy" {
+		return false
+	}
+	var payID uuid.UUID
+	var amount int32
+	err := s.pool.QueryRow(ctx, `SELECT id, amount_yen FROM review_payments
+ WHERE payment_intent_id=$1 AND status='refunded' AND refunded_at IS NOT NULL AND amount_yen=$2
+   AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds c WHERE c.stripe_refund_id=$3)
+ LIMIT 1`, remote.PaymentIntent, remote.Amount, remote.ID).Scan(&payID, &amount)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false
+	}
+	if err != nil {
+		slog.Warn("review refund failure check", "refund", logval.String(remote.ID), "err", err)
+		return false
+	}
+	refunds, err := s.stripe.ListPaymentIntentRefunds(ctx, remote.PaymentIntent)
+	if err != nil {
+		slog.Warn("review refund failure check: list refunds", "refund", logval.String(remote.ID), "err", err)
+		return false
+	}
+	covered := 0
+	for _, r := range refunds {
+		if r.ID == remote.ID || reviewRefundTerminalFailure(r.Status) {
+			continue
+		}
+		covered += r.Amount
+	}
+	if covered >= int(amount) {
+		return false
+	}
+	slog.Warn("review refund failed after being recorded as refunded", "payment", payID, "refund", logval.String(remote.ID))
+	return s.alertOps(ctx, "添削の返金が後から失敗しました",
+		fmt.Sprintf("返金済みにした添削の全額返金が、後から Stripe で失敗（%s）しました。アプリの記録は返金済みのままですが、"+
+			"利用者へは返金されていません。Stripe のダッシュボードで原因を確認し、手動で返金してください。\n\n"+
+			"payment: %s\nStripe 返金: %s\npayment_intent: %s\nダッシュボード: https://dashboard.stripe.com/payments/%s",
+			remote.Status, payID, remote.ID, remote.PaymentIntent, remote.PaymentIntent),
+		"review-refund-failed-later-"+remote.ID)
 }
 
 // alertReviewRefundFailed は、添削の返金が失敗で終わったことを運営へ1回だけ知らせる（差分監査 M-2）。
@@ -763,7 +835,12 @@ func (s *Server) settleReviewPayments(ctx context.Context) (released int, err er
 	} else {
 		for _, pay := range release {
 			if err := s.releaseReviewPayment(ctx, pay); err != nil {
-				slog.Error("release review payment", "payment", pay.ID, "err", err)
+				if errors.Is(err, errReviewRefundExhausted) {
+					// 運営へは知らせ済み。毎回の ERROR でログのアラートを鳴らし続けない（再監査 M2-C）。
+					slog.Warn("release review payment", "payment", pay.ID, "err", err)
+				} else {
+					slog.Error("release review payment", "payment", pay.ID, "err", err)
+				}
 				s.touchReviewPayment(ctx, pay.ID)
 				continue
 			}

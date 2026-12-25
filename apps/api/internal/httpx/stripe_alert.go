@@ -28,6 +28,11 @@ type refundNotice struct {
 	Amount        int
 	// Currency は返金の通貨（Stripe の小文字表記。usd・jpy など）。usd のときは USD 返金の記録とも照合する（本体 #2346）。
 	Currency string
+	// Status は返金の状態、ReviewPaymentID は返金の metadata の review_payment_id（どちらも Refund オブジェクトのときだけ。
+	// Charge から読んだときは空）。アプリが作った添削の返金（CreateReviewRefund）が failed / canceled で終わったものは、
+	// 作り直し（#2539）の失敗分として既知に扱う（再監査 M2-B）。
+	Status          string
+	ReviewPaymentID string
 }
 
 type transferNotice struct {
@@ -40,11 +45,13 @@ type transferNotice struct {
 // parseRefundObject は、refund.created（Refund）と charge.refunded（Charge）の両方を読む。
 func parseRefundObject(raw json.RawMessage) (refundNotice, error) {
 	var o struct {
-		ID             string `json:"id"`
-		Amount         int    `json:"amount"`
-		AmountRefunded int    `json:"amount_refunded"`
-		PaymentIntent  string `json:"payment_intent"`
-		Currency       string `json:"currency"`
+		ID             string            `json:"id"`
+		Status         string            `json:"status"`
+		Metadata       map[string]string `json:"metadata"`
+		Amount         int               `json:"amount"`
+		AmountRefunded int               `json:"amount_refunded"`
+		PaymentIntent  string            `json:"payment_intent"`
+		Currency       string            `json:"currency"`
 		Refunds        struct {
 			Data []struct {
 				ID     string `json:"id"`
@@ -59,6 +66,8 @@ func parseRefundObject(raw json.RawMessage) (refundNotice, error) {
 	// Refund オブジェクトは id が re_ で始まる。Charge のときは累計額と先頭の返金を使う。
 	if len(o.ID) > 3 && o.ID[:3] == "re_" {
 		n.RefundID = o.ID
+		n.Status = o.Status
+		n.ReviewPaymentID = o.Metadata["review_payment_id"]
 	} else {
 		n.Amount = o.AmountRefunded
 		if len(o.Refunds.Data) > 0 {
@@ -86,13 +95,21 @@ func (s *Server) knownRefund(ctx context.Context, n refundNotice) (bool, error) 
 		}
 	}
 	var byID, byPayment bool
+	// 添削の全額返金が Stripe で failed / canceled になったとき、支払いは captured のまま（refunded_at なし）で
+	// 定期処理が新しいキーで作り直す（#2539）。その失敗した返金はお金が動いておらず、作ったのもアプリなので、
+	// 「見覚えのない返金」としては知らせない。失敗は alertReviewRefundFailed が別に知らせる（再監査 M2-B）。
+	// metadata の ID は返金を作れる鍵があれば偽れるが、既知に扱うのはお金が動かなかった失敗の返金だけ。
+	var failedReview *uuid.UUID
+	if id, err := uuid.Parse(n.ReviewPaymentID); err == nil && reviewRefundTerminalFailure(n.Status) {
+		failedReview = &id
+	}
 	err := s.pool.QueryRow(ctx, `
 		SELECT
 		  EXISTS(SELECT 1 FROM coaching_consultation_refunds WHERE stripe_refund_id = $1 AND $1 <> '')
  OR EXISTS(SELECT 1 FROM captured_payment_refunds WHERE stripe_refund_id=$1 AND $1<>'' AND origin='admin'),
 		  EXISTS(SELECT 1 FROM coaching_payments WHERE payment_intent_id = $2 AND $2 <> '' AND refunded_yen > 0)
-		  OR EXISTS(SELECT 1 FROM review_payments WHERE payment_intent_id = $2 AND $2 <> '' AND refunded_at IS NOT NULL)`,
-		n.RefundID, n.PaymentIntent).Scan(&byID, &byPayment)
+		  OR EXISTS(SELECT 1 FROM review_payments WHERE payment_intent_id = $2 AND $2 <> '' AND (refunded_at IS NOT NULL OR id = $3::uuid))`,
+		n.RefundID, n.PaymentIntent, failedReview).Scan(&byID, &byPayment)
 	return refundKnown(byID, byPayment), err
 }
 
@@ -363,7 +380,7 @@ func (s *Server) reconcileStripeMoney(ctx context.Context) error {
 			if synced {
 				continue
 			}
-			s.alertUnknownRefund(ctx, refundNotice{RefundID: r.ID, PaymentIntent: r.PaymentIntent, Amount: r.Amount, Currency: r.Currency}, s.now())
+			s.alertUnknownRefund(ctx, refundNotice{RefundID: r.ID, PaymentIntent: r.PaymentIntent, Amount: r.Amount, Currency: r.Currency, Status: r.Status, ReviewPaymentID: r.Metadata["review_payment_id"]}, s.now())
 			continue
 		}
 		synced, err := s.syncStripeRefund(ctx, r)
@@ -373,7 +390,7 @@ func (s *Server) reconcileStripeMoney(ctx context.Context) error {
 		if synced {
 			continue
 		}
-		s.alertUnknownRefund(ctx, refundNotice{RefundID: r.ID, PaymentIntent: r.PaymentIntent, Amount: r.Amount, Currency: r.Currency}, s.now())
+		s.alertUnknownRefund(ctx, refundNotice{RefundID: r.ID, PaymentIntent: r.PaymentIntent, Amount: r.Amount, Currency: r.Currency, Status: r.Status, ReviewPaymentID: r.Metadata["review_payment_id"]}, s.now())
 	}
 	transfers, err := s.stripe.ListTransfers(ctx, since)
 	if err != nil {

@@ -603,6 +603,10 @@ func (s *Server) syncStripeRefund(ctx context.Context, remote stripe.Refund) (bo
 	if noticeID != uuid.Nil {
 		s.deliverRefundCompletionNotice(ctx, noticeID)
 	}
+	if !synced {
+		// 返金済みにした添削の返金が後から失敗した場合は、記録を戻さず運営へ知らせる（再監査 M2-A）。
+		s.alertReviewRefundFailedLater(ctx, remote)
+	}
 	return synced, nil
 }
 
