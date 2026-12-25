@@ -44,9 +44,12 @@ type storageCleanupResult struct {
 	SupportCoachSettlements    int64 `json:"support_coach_settlements_deleted"`
 	SupportCoachAdvances       int64 `json:"support_coach_advances_deleted"`
 	SupportFaultDeterminations int64 `json:"support_fault_determinations_deleted"`
-	Consultations              int   `json:"consultations_purged"`
-	Messages                   int   `json:"message_rooms_purged"`
-	Assets                     int   `json:"unused_assets_deleted"`
+	// 退会したコーチの名前・登録国のスナップショット（報酬・送金の行、#2406）のうち、保存期限を過ぎて消したもの（差分監査 D-1）。
+	WithdrawnCoachEarningSnapshots int64 `json:"withdrawn_coach_earning_snapshots_cleared"`
+	WithdrawnCoachPayoutSnapshots  int64 `json:"withdrawn_coach_payout_snapshots_cleared"`
+	Consultations                  int   `json:"consultations_purged"`
+	Messages                       int   `json:"message_rooms_purged"`
+	Assets                         int   `json:"unused_assets_deleted"`
 	// 退会のときに回収テーブルへ積んだ削除待ちのうち、Cloudinary から消せた数（本体 #1422）。
 	QueuedMedia int `json:"queued_media_deleted"`
 	// 回答に添付されないまま48時間たった注釈写真（本体 #2052）。行を消して実体を削除待ちに積んだ数。
@@ -179,6 +182,9 @@ func (s *Server) runStorageCleanup(ctx context.Context) storageCleanupResult {
 		{"support_coach_settlements", &out.SupportCoachSettlements, s.q.DeleteExpiredSupportCoachSettlements},
 		{"support_coach_advances", &out.SupportCoachAdvances, s.q.DeleteExpiredSupportCoachAdvances},
 		{"support_fault_determinations", &out.SupportFaultDeterminations, s.q.DeleteExpiredSupportFaultDeterminations},
+		// 退会したコーチの名前・登録国は、精算記録と同じ税務期限を過ぎたら消す（金額と元のコーチの ID は残す。差分監査 D-1）。
+		{"withdrawn_coach_earning_snapshots", &out.WithdrawnCoachEarningSnapshots, s.q.ClearExpiredWithdrawnCoachEarningSnapshots},
+		{"withdrawn_coach_payout_snapshots", &out.WithdrawnCoachPayoutSnapshots, s.q.ClearExpiredWithdrawnCoachPayoutSnapshots},
 	} {
 		dbStages = append(dbStages, jobStage{target.name, count(target.count, func(ctx context.Context) (int64, error) {
 			return target.run(ctx, now)

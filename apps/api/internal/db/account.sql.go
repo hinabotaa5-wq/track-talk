@@ -7,9 +7,47 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+const clearExpiredWithdrawnCoachEarningSnapshots = `-- name: ClearExpiredWithdrawnCoachEarningSnapshots :execrows
+
+UPDATE coach_earnings
+SET former_coach_name = NULL, former_coach_country = NULL
+WHERE coach_id IS NULL
+  AND (former_coach_name IS NOT NULL OR former_coach_country IS NOT NULL)
+  AND (make_date(extract(year FROM confirmed_at AT TIME ZONE 'Asia/Tokyo')::int + 8, 3, 16)::timestamp AT TIME ZONE 'Asia/Tokyo') <= $1::timestamptz
+`
+
+// 退会したコーチの名前・登録国のスナップショット（#2406 で報酬・送金の行に写したもの）の保存期限（差分監査 2026-12-25 D-1）。
+// プライバシーポリシー第10条の精算記録の保存期間に合わせ、作成した年の8年後の3月16日（翌年3月16日から数えて7年、
+// 日本時間の 00:00）を過ぎたら名前と登録国だけを消す。金額・日付と元のコーチの ID（former_coach_id）は会計と
+// 人別の精算のために残す（ID だけではアカウントが消えているので個人に結びつかない）。報酬は確定日、送金は支払日（なければ作成日）で数える。
+func (q *Queries) ClearExpiredWithdrawnCoachEarningSnapshots(ctx context.Context, now time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, clearExpiredWithdrawnCoachEarningSnapshots, now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const clearExpiredWithdrawnCoachPayoutSnapshots = `-- name: ClearExpiredWithdrawnCoachPayoutSnapshots :execrows
+UPDATE coach_payouts
+SET former_coach_name = NULL, former_coach_country = NULL
+WHERE coach_id IS NULL
+  AND (former_coach_name IS NOT NULL OR former_coach_country IS NOT NULL)
+  AND (make_date(extract(year FROM COALESCE(paid_at, created_at) AT TIME ZONE 'Asia/Tokyo')::int + 8, 3, 16)::timestamp AT TIME ZONE 'Asia/Tokyo') <= $1::timestamptz
+`
+
+func (q *Queries) ClearExpiredWithdrawnCoachPayoutSnapshots(ctx context.Context, now time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, clearExpiredWithdrawnCoachPayoutSnapshots, now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
 
 const copyOrderDeliverySummaries = `-- name: CopyOrderDeliverySummaries :exec
 INSERT INTO withdraw_delivery_summaries (order_id, request_id, product, requested_at, delivered_at, athlete_opened_at, coach_id)
