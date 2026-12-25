@@ -1081,3 +1081,9 @@ html.locale-pending body > :not(#startup-splash):not(script) {
     overflow-wrap: break-word;
   }
 }
+
+.featured-static { display: none; }
+@media (scripting: none) {
+  .featured-static { display: block; }
+  .featured-live { display: none; }
+}

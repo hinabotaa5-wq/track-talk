@@ -1,4 +1,5 @@
 "use client";
+import { reviewPlainText } from "@/lib/review-plain-text";
 import { L, t } from "@/lib/i18n";
 
 import { useAuth } from "@/components/auth-provider";
@@ -57,7 +58,7 @@ export default function CoachFeedbackPage() {
                 {f.created_at ? <span> · {formatDateTime(f.created_at)}</span> : null}
               </p>
             ) : null}
-            <p className="whitespace-pre-wrap break-words">{f.body}</p>
+            <p className="whitespace-pre-wrap break-words">{reviewPlainText(f.body)}</p>
           </li>
         ))}
       </ul>

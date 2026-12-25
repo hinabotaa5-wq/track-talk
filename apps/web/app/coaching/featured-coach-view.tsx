@@ -64,13 +64,13 @@ export function rotateFeaturedCoachesToSelf<T extends { id: string }>(coaches: r
 
 type Loaded = { coaches: PublicCoach[] } | { error: true };
 
-export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly string[]; children?: ReactNode }) {
+export function FeaturedCoachView({ coachIDs, children, initialCoaches }: { initialCoaches?: PublicCoach[]; coachIDs: readonly string[]; children?: ReactNode }) {
   const { profile, session, token, loading: authLoading } = useAuth();
   // 申込み・並びの国（country＝申告居住国）と、価格の表示通貨の国（priceCountry）。
   // 未ログインの英語表示は米国の見積もり（ドル）を見せる。表示だけで、申込み・請求の国は country のまま。
   const { residence, country, priceCountry } = usePriceCountries(token);
   // 取得した結果（並びはまだ決めない）と、確定した結果を分けて持つ（本体 #1183）。
-  const [fetched, setFetched] = useState<Loaded>();
+  const [fetched, setFetched] = useState<Loaded | undefined>(initialCoaches ? { coaches: initialCoaches } : undefined);
   const [determined, setDetermined] = useState<{ source: Loaded; result: Loaded }>();
 
   // A15: 米国居住では日次スナップショット順を API から取り直す。
@@ -89,6 +89,7 @@ export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly s
   const idsKey = coachIDs.join(",");
   useEffect(() => {
     let cancelled = false;
+    if (initialCoaches) return;
     loadFeaturedCoachDetails(idsKey.split(","))
       .then((coaches) => {
         // 公開されていない（404）コーチを外したものが取得結果。並びの確定は下の effect で行う。
@@ -98,7 +99,7 @@ export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly s
         if (!cancelled) setFetched({ error: true });
       });
     return () => { cancelled = true; };
-  }, [idsKey]);
+  }, [idsKey, initialCoaches]);
 
   // 並びの確定（本体 #1183）：取得完了と認証の確定（loading が false）の両方が揃ったときに1回だけ決める。
   // 認証が確定する前に交代だけの並びを一瞬でも出すと、本人の画面が切り替わる事故になるため、揃うまでは確定しない。
@@ -129,7 +130,7 @@ export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly s
   }, [fetched, determined, authLoading, profile, session, country, usOrder, usOrderFailed]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  const result = determined && determined.source === fetched ? determined.result : undefined;
+  const result = determined && determined.source === fetched ? determined.result : initialCoaches ? fetched : undefined;
 
   // 本体 #1601：紹介バナーは、クーポンを使える申込みが実際に存在するときだけ出す。
   // 受付中（on_duty）で、標準・プレミアムのどちらかの価格が設定されたコーチが1人以上いる場合に限る。
@@ -159,7 +160,7 @@ export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly s
         <CoachSelfButton large />
       </div>
       <LegalResidenceContext.Provider value={residence.country}>
-        <FeaturedContent result={result} country={country} priceCountry={priceCountry}>{children}</FeaturedContent>
+        <FeaturedContent key={"error" in result ? "error" : result.coaches.map(c => c.id).join(",")} result={result} country={country} priceCountry={priceCountry}>{children}</FeaturedContent>
       </LegalResidenceContext.Provider>
     </div>
   );
@@ -526,7 +527,7 @@ function CoachProfile({ coach, headingID, active }: { coach: PublicCoach; headin
         <div data-testid="featured-profile-side" className="min-w-0 flex-1 space-y-1.5 break-words">
           {/* 名前の読み（本体 #1386、設定は運営のみ #1888）。日本語表示で読みが設定されたコーチだけ。読みの中心は国旗を除いた名前の中心（本体 #1404）。長い名前（13文字以上）は1行に収まるよう文字を小さくする（本体 #1588）。 */}
           <CoachNameWithKana as="h2" nameProps={{ id: headingID }} nameClassName={`${(name || L("名前なし")).length >= 13 ? "text-xl" : "text-2xl"} font-bold`} flag={flag} name={name || L("名前なし")} kana={kana} gapClassName="gap-y-1.5" />
-          {coach.events.length ? <ul className="flex flex-wrap gap-1.5" aria-label={L("担当種目")}>
+          {coach.events?.length ? <ul className="flex flex-wrap gap-1.5" aria-label={L("担当種目")}>
             {/* 種目が多いとき（4個以上）はチップの文字と余白を小さくして行数を抑える（本体 #1589）。 */}
             {coach.events.map((event) => <li key={event} className={`rounded-full border border-blue-400/40 bg-blue-500/15 py-0.5 font-semibold text-blue-200 ${coach.events.length >= 4 ? "px-2 text-[11px]" : "px-2.5 text-xs"}`}>{coachEventLabels[event]}</li>)}
           </ul> : null}

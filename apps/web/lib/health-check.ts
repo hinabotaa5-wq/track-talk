@@ -19,6 +19,7 @@ export async function checkHealthText(
 }
 
 const fieldLabels: Record<string, string> = {
+  note: "この動画について見てほしいこと",
   question: "相談内容",
   subject_description: "動画の中でどの選手か",
   focus_note: "意識していること",
@@ -31,6 +32,8 @@ const fieldLabels: Record<string, string> = {
 };
 
 export function healthFieldLabel(field: string): string {
+  const current = field.match(/^videos\.(\d+)\.(.+)$/);
+  if (current) return L("動画{n}の{label}", { n: Number(current[1]) + 1, label: L(fieldLabels[current[2]] ?? "この動画について見てほしいこと") });
   const group = field.match(/^groups\.(\d+)\.(.+)$/);
   if (group) {
     const rest = group[2];

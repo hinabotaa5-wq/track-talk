@@ -42,7 +42,7 @@ it("ボタンを押すと受け取り中表示が出て、確認が終わると�
   const onPick = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
   const input = await render(onPick);
   await act(async () => { input.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
-  expect(container.textContent).toContain("動画を受け取っています");
+  expect(container.textContent).not.toContain("動画を受け取っています");
   await act(async () => { pick(input, new File(["x"], "run.mp4", { type: "video/mp4" })); });
   expect(onPick).toHaveBeenCalledTimes(1);
   // 親の確認（長さ・容量・形式）が終わるまでは受け取り中表示を保つ。

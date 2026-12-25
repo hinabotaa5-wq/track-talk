@@ -132,6 +132,7 @@ export function reviewConfirmRows({ priceCurrency, method, priceYen, couponYen =
     rows.push({ label: L("クーポンの戻り"), value: couponCancel });
     }
   } else {
+    rows.push({ label: L("価格"), value: L("{v0}（税込）", { v0: displayPrice(priceYen) }) });
     rows.push({ label: L("総額"), value: L("{v0}（税込）", { v0: displayPrice(priceYen) }) });
   }
   rows.push({ label: L("お支払い方法"), value: reviewPayMethodLabels[method] });

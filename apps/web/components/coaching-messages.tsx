@@ -127,7 +127,7 @@ function MessageItem({ message, contract, access }: { message: CoachingMessage; 
     : athleteText(message.body, message.body_en, message.body_ja, { mine: message.mine, state: message.body_translation_state, altState: message.body_translation_state });
   const menu = message.menu ? coachMenu(message.menu, message.menu_ja, message.menu_en, { mine: message.mine || !fromCoach, state: message.menu_translation_state }) : null;
   return (
-    <li id={`message-${message.id}`} className={`flex ${message.mine ? "justify-end" : "justify-start"}`}>
+    <li id={`message-${message.id}`} className={`scroll-mt-20 flex ${message.mine ? "justify-end" : "justify-start"}`}>
       <div
         className={`max-w-[85%] space-y-2 rounded-3xl p-3 text-sm ${
           message.mine ? "bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white" : "bg-neutral-800 text-slate-100"

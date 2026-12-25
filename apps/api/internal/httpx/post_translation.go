@@ -41,7 +41,7 @@ type postTranslationContent struct {
 }
 
 func postSourceHash(title, body string) string {
-	sum := sha256.Sum256([]byte(title + "\x00" + body))
+	sum := sha256.Sum256([]byte(withholdingVersion(title, body) + title + "\x00" + body))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -112,17 +112,23 @@ func (s *Server) ensurePostTranslation(ctx context.Context, id uuid.UUID, kind, 
 	// 文単位withholding（#1955）: 検知文はプロンプトに入れない。
 	titleF := splitWithheldField(title)
 	bodyF := splitWithheldField(body)
-	prompt := postTranslationPrompt(titleF.send, bodyF.send)
-	raw, err := s.ai.GenerateJSON(callCtx, prompt, postTranslationSchema)
-	if err != nil {
-		return false, false, err
+	var content postTranslationContent
+	for i := 0; i < max(len(titleF.inputs), len(bodyF.inputs)); i++ {
+		prompt := postTranslationPrompt(titleF.input(i), bodyF.input(i))
+		raw, err := s.ai.GenerateJSON(callCtx, prompt, postTranslationSchema)
+		if err != nil {
+			return false, false, err
+		}
+		part, err := parsePostTranslation(raw)
+		if err != nil {
+			return false, false, err
+		}
+		titleF.outputs = append(titleF.outputs, part.Title)
+		bodyF.outputs = append(bodyF.outputs, part.Body)
 	}
-	content, err := parsePostTranslation(raw)
-	if err != nil {
-		return false, false, err
-	}
-	content.Title = titleF.splice(content.Title)
-	content.Body = bodyF.splice(content.Body)
+	content.Title = titleF.result()
+	content.Body = bodyF.result()
+
 	_, err = s.q.UpsertPostTranslation(ctx, db.UpsertPostTranslationParams{PostID: id, SourceHash: hash, TitleEn: content.Title, BodyEn: content.Body})
 	return err == nil, false, err
 }

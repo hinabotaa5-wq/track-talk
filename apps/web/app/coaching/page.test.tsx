@@ -331,3 +331,15 @@ it("本番点検 2026-12-24 #8：特集の取得に失敗しても、サーバ�
   // preview があるときは preview（FAQ 込み）を出し、FAQ を二重に出さない。
   expect(container.querySelector('[data-testid="faq-only"]')).toBeNull();
 });
+
+it("サーバーの詳細があれば認証待ちでも一覧を取り直さずスライドを表示する", async () => {
+  flags.coaching = true;
+  auth.loading = true;
+  const Body = (await import("./featured-body")).default;
+  const detail = await apiFetch("/v1/coaches/c-featured");
+  apiFetch.mockClear();
+  await act(async () => root.render(<Body initialCoaches={[detail]} preview={<span>fallback</span>} />));
+  expect(container.querySelector(".featured-live [data-testid=featured-profile-header]")).not.toBeNull();
+  expect(container.querySelector(".featured-static")?.textContent).toBe("fallback");
+  expect(apiFetch.mock.calls.some(([path]) => path.includes("featured-coaches") || path.startsWith("/v1/coaches/"))).toBe(false);
+});

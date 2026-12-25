@@ -1,3 +1,4 @@
+import { reviewPlainText } from "@/lib/review-plain-text";
 import { CoachingVideo } from "@/components/coaching-video";
 import { L, videoCountLabel } from "@/lib/i18n";
 import { athleteText, coachText, originalTextClass, type DisplayedText } from "@/lib/coaching-display";
@@ -31,8 +32,8 @@ export function PremiumBadge() {
 function Shown({ shown, className }: { shown: DisplayedText; className: string }) {
   return (
     <>
-      <p className={className}>{shown.text}</p>
-      {shown.original !== null ? <p lang={shown.originalLang} className={originalTextClass}>{shown.original}</p> : null}
+      <p className={className}>{reviewPlainText(shown.text)}</p>
+      {shown.original !== null ? <p lang={shown.originalLang} className={originalTextClass}>{reviewPlainText(shown.original)}</p> : null}
     </>
   );
 }
@@ -59,10 +60,10 @@ export function PremiumVideoGroups({ groups, purgedNote, viewer = "requester", f
         return (
         <section key={group.position} data-testid={`premium-group-${group.position}`} aria-label={group.title} className="space-y-2">
           <h3 className="break-words text-sm font-bold text-blue-300">
-            {title.text}
+            {reviewPlainText(title.text)}
             {videoFormat ? null : <span className="ml-1 text-xs font-normal text-slate-300">{videoCountLabel(group.videos.length)}</span>}
           </h3>
-          {title.original !== null ? <p lang={title.originalLang} className={originalTextClass}>{title.original}</p> : null}
+          {title.original !== null ? <p lang={title.originalLang} className={originalTextClass}>{reviewPlainText(title.original)}</p> : null}
           <TranslationNotices states={states} />
           {focus ? (
             <div className="space-y-0.5">
@@ -100,8 +101,8 @@ export function PremiumVideoGroups({ groups, purgedNote, viewer = "requester", f
                         <div key={row.label} className="space-y-0.5">
                           <dt className="text-xs font-semibold text-slate-300">{row.label}</dt>
                           <dd className="whitespace-pre-wrap break-words text-sm">
-                            {row.shown ? row.shown.text : row.value}
-                            {row.shown?.original != null ? <span lang={row.shown.originalLang} className={`block ${originalTextClass}`}>{row.shown.original}</span> : null}
+                            {reviewPlainText(row.shown ? row.shown.text : row.value)}
+                            {row.shown?.original != null ? <span lang={row.shown.originalLang} className={`block ${originalTextClass}`}>{reviewPlainText(row.shown.original)}</span> : null}
                           </dd>
                         </div>
                       ))}
@@ -152,7 +153,7 @@ function PremiumAnswerGroupContext({ group, purgedNote, viewer, format }: { grou
           ];
           return (
             <li key={video.position} className="space-y-2">
-              <p className="break-words text-xs font-semibold text-slate-300">{L("{slot}の動画{n}", { slot: title.text, n: i + 1 })}</p>
+              {videoFormat ? null : <p className="break-words text-xs font-semibold text-slate-300">{L("{slot}の動画{n}", { slot: title.text, n: i + 1 })}</p>}
               {video.video_url ? (
                 <CoachingVideo
                   src={video.video_url}
@@ -171,8 +172,8 @@ function PremiumAnswerGroupContext({ group, purgedNote, viewer, format }: { grou
                     <div key={row.label} className="space-y-0.5">
                       <dt className="text-xs font-semibold text-slate-300">{row.label}</dt>
                       <dd className="whitespace-pre-wrap break-words text-sm">
-                        {row.shown ? row.shown.text : row.value}
-                        {row.shown?.original != null ? <span lang={row.shown.originalLang} className={`block ${originalTextClass}`}>{row.shown.original}</span> : null}
+                        {reviewPlainText(row.shown ? row.shown.text : row.value)}
+                        {row.shown?.original != null ? <span lang={row.shown.originalLang} className={`block ${originalTextClass}`}>{reviewPlainText(row.shown.original)}</span> : null}
                       </dd>
                     </div>
                   ))}
@@ -201,8 +202,8 @@ export function PremiumSummarySections({ sections, viewer = "requester", groups,
         const group = groups?.find((item) => item.position === section.group_position);
         return (
           <section key={section.group_position} data-testid={`premium-section-${section.group_position}`} className="space-y-2 text-sm break-words">
-            <h3 className="text-xs font-semibold text-blue-300">{title.text}</h3>
-            {title.original !== null ? <p lang={title.originalLang} className={originalTextClass}>{title.original}</p> : null}
+            <h3 className="text-xs font-semibold text-blue-300">{reviewPlainText(title.text)}</h3>
+            {title.original !== null ? <p lang={title.originalLang} className={originalTextClass}>{reviewPlainText(title.original)}</p> : null}
             {group ? <PremiumAnswerGroupContext group={group} purgedNote={purgedNote} viewer={viewer} format={format} /> : null}
             <Shown shown={body} className="whitespace-pre-wrap text-slate-100" />
             {/* 注釈写真（本体 #2052）。動画単位では動画ごと、旧依頼ではグループごと。 */}

@@ -89,7 +89,7 @@ export function CoachingFaq({ english = false }: { english?: boolean } = {}) {
   return (
     // data-coaching-faq は、本体の読み込み中にこの節を隠すための印（globals.css）。
     <section aria-labelledby="coaching-faq" data-coaching-faq="" className="mx-auto max-w-md space-y-6 pb-32">
-      <h2 id="coaching-faq" className="text-xl font-bold">{english ? "Frequently asked questions" : <CoachingFaqText text="よくある質問" />}</h2>
+      <h2 id="coaching-faq" className="scroll-mt-20 text-xl font-bold">{english ? "Frequently asked questions" : <CoachingFaqText text="よくある質問" />}</h2>
       {(english ? coachingFaqItemsEn : coachingFaqItems).map(({ question, answer }) => (
         <details key={question} className="group border-b border-white/10 pb-4">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">

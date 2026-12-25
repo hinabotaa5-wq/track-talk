@@ -19,8 +19,8 @@ func TestSplitWithheldSentences(t *testing.T) {
 	if strings.Contains(send, "膝") || strings.Contains(send, "痛い") {
 		t.Fatalf("detected sentence leaked into translator input: %q", send)
 	}
-	out := SpliceWithheld(segments, "Please check my start. Acceleration too.")
-	if !strings.Contains(out, "膝が痛いです。") {
+	out := SpliceWithheld(TranslationRuns(segments), []string{"Please check my start.", "Acceleration too."})
+	if out != "Please check my start.\n膝が痛いです。\nAcceleration too." {
 		t.Fatalf("withheld sentence not kept in original: %q", out)
 	}
 }
@@ -46,5 +46,25 @@ func TestAllWithheld(t *testing.T) {
 	}
 	if AllWithheld(SplitWithheldSentences("姿勢を見てください")) {
 		t.Fatal("no-period clean text must not be all-withheld")
+	}
+}
+
+func TestTranslationRunBoundaries(t *testing.T) {
+	const hidden = "膝が痛いです。"
+	const safe = "姿勢を見てください。"
+	for _, tc := range []struct {
+		src, want string
+		outputs   []string
+	}{
+		{hidden, hidden, nil},
+		{safe, "A", []string{"A"}},
+		{hidden + safe, hidden + "\nA", []string{"A"}},
+		{safe + hidden, "A\n" + hidden, []string{"A"}},
+		{safe + safe + hidden + safe, "AB\n" + hidden + "\nC", []string{"AB", "C"}},
+	} {
+		runs := TranslationRuns(SplitWithheldSentences(tc.src))
+		if got := SpliceWithheld(runs, tc.outputs); got != tc.want {
+			t.Errorf("source %q: got %q, want %q", tc.src, got, tc.want)
+		}
 	}
 }

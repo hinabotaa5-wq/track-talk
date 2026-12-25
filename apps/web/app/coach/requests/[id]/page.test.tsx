@@ -101,7 +101,7 @@ function submitButton(text: string): HTMLButtonElement {
 
 function responseForm(): HTMLFormElement {
   const form = [...container.querySelectorAll("form")].find((f) =>
-    [...f.querySelectorAll("button")].some((b) => b.textContent === "返答を送る"),
+    [...f.querySelectorAll("button")].some((b) => b.textContent === "返答を送る" || b.textContent === "Send response"),
   );
   if (!form) throw new Error("response form not found");
   return form as HTMLFormElement;
@@ -114,8 +114,8 @@ async function fillTextarea(textarea: HTMLTextAreaElement, value: string) {
   });
 }
 
-// 返答の完了表示は1回目の送信ボタンの下に出て、3秒では消えない。
-it("返答を送ると送信ボタンの下に完了表示が出て消えず、返答も残る", async () => {
+// 返答の完了表示は1回目のページ先頭に出て、3秒では消えない。
+it("返答を送るとページ先頭に完了表示が出て消えず、返答も残る", async () => {
   apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (!options?.method && path.includes("/consultations")) return emptyRoom;
     if (options?.method === "POST") return responded;
@@ -123,14 +123,15 @@ it("返答を送ると送信ボタンの下に完了表示が出て消えず、�
   });
   await renderPage();
   expect(document.querySelector('[role="status"]')).toBeNull();
+  await fillStandard("練習しましょう");
   await act(async () => submitButton("返答を送る").click());
   const banner = document.querySelector('[role="status"]')!;
   expect(banner.textContent).toContain("返答を送りました");
-  // 中央オーバーレイではなく本文内（送信ボタンの下）に出る。
+  // 中央オーバーレイではなく本文内（ページ先頭）に出る。
   expect(container.contains(banner)).toBe(true);
   expect(banner.parentElement?.parentElement).not.toBe(document.body);
   const sendButton = submitButton("返答を送る");
-  expect(sendButton.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(sendButton.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   expect(scroll).toHaveBeenCalled();
   // 3秒を過ぎても消えない。
   await act(async () => vi.advanceTimersByTime(6000));
@@ -146,6 +147,7 @@ it("返答の送信に失敗したらバナーは出ない", async () => {
     return base;
   });
   await renderPage();
+  await fillStandard("練習しましょう");
   await act(async () => submitButton("返答を送る").click());
   expect(document.querySelector('[role="status"]')).toBeNull();
   expect(container.textContent).toContain("送信に失敗しました");
@@ -268,7 +270,8 @@ it("W2: コーチなら明日から何をするかが空だと送信できず、
   await fillTextarea(areas[1], "接地を直す");
   await fillTextarea(areas[2], "もも上げ");
   // コーチなら明日から何をするか（hitokoto）は空のまま送る。
-  await act(async () => submitButton("返答を送る").click());
+  expect(submitButton("返答を送る").disabled).toBe(true);
+  await act(async () => submitButton("返答を送る").form!.requestSubmit());
   expect(JSON.parse(sentBody).hitokoto).toBe("");
   expect(document.querySelector('[role="status"]')).toBeNull();
   // 指摘は「コーチなら明日から何をするか」の欄（同じ label の中）に出る。
@@ -379,7 +382,7 @@ async function expectBannerExpires(remainingText: string) {
   expect(container.textContent).toContain(remainingText);
 }
 
-it("英語の Response sent も送信ボタンの下に出て消えない", async () => {
+it("英語の Response sent もページ先頭に出て消えない", async () => {
   localeState.value = "en";
   apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (!options?.method && path.includes("/consultations")) return emptyRoom;
@@ -387,11 +390,12 @@ it("英語の Response sent も送信ボタンの下に出て消えない", asyn
     return base;
   });
   await renderPage();
+  await fillStandard("練習しましょう");
   await act(async () => submitButton("Send response").click());
   const banner = document.querySelector('[role="status"]')!;
   expect(banner.textContent).toContain("Response sent");
   expect(container.contains(banner)).toBe(true);
-  expect(submitButton("Send response").compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(submitButton("Send response").compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   expect(scroll).toHaveBeenCalled();
   await act(async () => vi.advanceTimersByTime(6000));
   expect(document.querySelector('[role="status"]')?.textContent).toContain("Response sent");
@@ -920,7 +924,8 @@ it("#2093: 日本語表示のスタンダードは文字数だけの案内・カ
   expect(form.textContent).toContain("回答は全体で330文字以上、目安は470文字です");
   expect(form.textContent).toContain("0/1000");
   expect(form.textContent).not.toContain("words");
-  await act(async () => submitButton("返答を送る").click());
+  expect(submitButton("返答を送る").disabled).toBe(true);
+  await act(async () => submitButton("返答を送る").form!.requestSubmit());
   expect(form.textContent).toContain("良い点は50文字以上で入力してください");
   expect(form.textContent).toContain("回答全体で330文字以上で入力してください");
   expect(form.textContent).not.toContain("words");
@@ -974,13 +979,15 @@ it("#2093: プレミアムのまとめは空欄不可で、100文字未満は送
   const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
   await fillTextarea(areas[0], "あ".repeat(199));
   await fillTextarea(areas[1], "い".repeat(200));
-  await act(async () => submitButton("回答を送る").click());
+  expect(submitButton("回答を送る").disabled).toBe(true);
+  await act(async () => submitButton("回答を送る").form!.requestSubmit());
   expect(form.textContent).toContain("このグループは200文字以上で入力してください");
   expect(form.textContent).toContain("まとめは100文字以上で入力してください");
   expect(sent).toEqual([]);
   await fillTextarea(areas[0], "あ".repeat(200));
   await fillTextarea(areas[2], "ま".repeat(99));
-  await act(async () => submitButton("回答を送る").click());
+  expect(submitButton("回答を送る").disabled).toBe(true);
+  await act(async () => submitButton("回答を送る").form!.requestSubmit());
   expect(form.textContent).toContain("まとめは100文字以上で入力してください");
   expect(sent).toEqual([]);
   await fillTextarea(areas[2], "ま".repeat(100));
@@ -1084,7 +1091,8 @@ it("#2287: 日本語表示で英語本文は単語数表示になる", async () 
   expect(form.textContent).toContain("回答は全体で170 words以上");
   expect(form.textContent).toContain("下限クリア（30/30 words）");
   expect(form.textContent).toContain("合計30/170 words");
-  await act(async () => submitButton("返答を送る").click());
+  expect(submitButton("返答を送る").disabled).toBe(true);
+  await act(async () => submitButton("返答を送る").form!.requestSubmit());
   expect(form.textContent).toContain("ドリルは30 words以上で入力してください");
   expect(form.textContent).toContain("回答全体で170 words以上で入力してください");
 });
@@ -1102,7 +1110,8 @@ it("#2287: スタンダードの上限超過をその場で警告し、直すと
   const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
   await fillTextarea(areas[0], "あ".repeat(1001));
   expect(form.textContent).toContain("1文字オーバー");
-  await act(async () => submitButton("返答を送る").click());
+  expect(submitButton("返答を送る").disabled).toBe(true);
+  await act(async () => submitButton("返答を送る").form!.requestSubmit());
   expect(form.textContent).toContain("良い点は1000文字以内で入力してください");
   expect(posts).toEqual([]);
   await fillTextarea(areas[0], "あ".repeat(100));
@@ -1122,7 +1131,8 @@ it("#2287: プレミアムの合計表示と上限超過警告、直すと赤字
   await renderPage();
   const form = container.querySelector('[data-testid="premium-response-form"]') as HTMLFormElement;
   const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
-  await act(async () => submitButton("回答を送る").click());
+  expect(submitButton("回答を送る").disabled).toBe(true);
+  await act(async () => form.requestSubmit());
   expect(form.textContent).toContain("このグループは200文字以上で入力してください");
   expect(form.textContent).toContain("まとめは100文字以上で入力してください");
   await fillTextarea(areas[0], "あ".repeat(200));
@@ -1133,7 +1143,8 @@ it("#2287: プレミアムの合計表示と上限超過警告、直すと赤字
   expect(form.textContent).toContain("合計500/500字");
   await fillTextarea(areas[0], "あ".repeat(2001));
   expect(form.textContent).toContain("1文字オーバー");
-  await act(async () => submitButton("回答を送る").click());
+  expect(submitButton("回答を送る").disabled).toBe(true);
+  await act(async () => submitButton("回答を送る").form!.requestSubmit());
   expect(form.textContent).toContain("「レース全体」は2000文字以内で入力してください");
   expect(sent).toEqual([]);
   await fillTextarea(areas[0], "あ".repeat(200));
@@ -1154,7 +1165,8 @@ it("#2392: プレミアム動画単位の下限エラーを直すと再送信な
   const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
   await fillTextarea(areas[0], "あ".repeat(99));
   await fillTextarea(areas[1], "い".repeat(100));
-  await act(async () => submitButton("回答を送る").click());
+  expect(submitButton("回答を送る").disabled).toBe(true);
+  await act(async () => submitButton("回答を送る").form!.requestSubmit());
   expect(form.textContent).toContain("この動画は100文字以上で入力してください");
   expect(sent).toEqual([]);
   await fillTextarea(areas[0], "あ".repeat(100));
@@ -1339,7 +1351,8 @@ it("#2092 文字数不足で送信すると該当欄へスクロールする", a
   await renderPage();
   const areas = [...responseForm().querySelectorAll("textarea")] as HTMLTextAreaElement[];
   await fillTextarea(areas[0], "あ".repeat(80));
-  await act(async () => submitButton("返答を送る").click());
+  expect(submitButton("返答を送る").disabled).toBe(true);
+  await act(async () => submitButton("返答を送る").form!.requestSubmit());
   expect(scroll).toHaveBeenCalled();
   expect(document.activeElement).toBe(areas[1]);
   expect(responseForm().textContent).toContain("改善点は100文字以上");
@@ -1352,7 +1365,8 @@ it("#2092 プレミアムの文字数不足でも該当欄へスクロールす�
   const form = container.querySelector('[data-testid="premium-response-form"]')!;
   const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
   await fillTextarea(areas[0], "あ".repeat(300));
-  await act(async () => submitButton("回答を送る").click());
+  expect(submitButton("回答を送る").disabled).toBe(true);
+  await act(async () => submitButton("回答を送る").form!.requestSubmit());
   expect(scroll).toHaveBeenCalled();
   expect(document.activeElement).toBe(areas[1]);
 });
@@ -1383,6 +1397,7 @@ it("#2286 回答後も期限・状態・PB・目標が残る", async () => {
     return withInfo;
   });
   await renderPage();
+  await fillStandard("練習しましょう");
   await act(async () => submitButton("返答を送る").click());
   expect(container.textContent).toContain("状態: 回答済み");
   expect(container.textContent).toContain("返却期限:");
@@ -1483,12 +1498,15 @@ for (const locale of ["ja", "en"] as const) {
   });
 }
 
-it("#2329 改善点に挿入し、最後に選んだ欄には空行を挟んで追記して下書き・合計を更新", async () => {
+it("#2329 最初の空欄に挿入し、最後に選んだ欄には空行を挟んで追記して下書き・合計を更新", async () => {
   const { fields, insert, form } = await medicalForm({ ...base, answer_min_length_version: 1 });
   const [care, urgent] = approved.ja.templates;
   await insert();
-  expect(fields[1].value).toBe(care);
-  expect(document.activeElement).toBe(fields[1]);
+  expect(fields[0].value).toBe(care);
+  expect(document.activeElement).toBe(fields[0]);
+  await insert();
+  expect(fields[0].value).toBe(care);
+  expect(form.textContent).toContain("既に入っています");
   fields[2].focus();
   await fillTextarea(fields[2], "接地");
   await insert(1);
@@ -1568,6 +1586,8 @@ it("#2329 追加欄は300字の上限を使い、上限ちょうどなら挿入�
   expect(extra.value).toHaveLength(300);
   await insert();
   expect(extra.value).toHaveLength(300);
+  expect(form.textContent).toContain("既に入っています");
+  await insert(1);
   expect(form.textContent).toContain("文字数上限");
 });
 

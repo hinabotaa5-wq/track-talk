@@ -6,7 +6,7 @@ import { coachDisplayText } from "@/lib/coach-display";
 import { VideoRetentionPurchaseNotice } from "@/components/video-retention";
 import { TranslationConsent } from "@/components/translation-consent";
 import { isTranslationConsentFieldError, translationConsentBody, translationConsentNeeded } from "@/lib/translation-consent";
-import { ReferralInput, checkReferralInput, useReferralCheck, referralWarningOf, type ReferralWarning } from "@/components/coaching-referral";
+import { ReferralInput, ReferralResult, checkReferralInput, useReferralCheck, referralWarningOf, type ReferralWarning } from "@/components/coaching-referral";
 import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { detectBrowserLocale, L } from "@/lib/i18n";
 import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidence, usOrderingClosed } from "@/components/us-legal-consent";
@@ -56,7 +56,8 @@ import { coachOfferExtrasHidden, offerTitles } from "@/lib/coach-offer";
 import { reviewAthleteInfoKeys, reviewAthleteInfoLabel, reviewAthleteInfoMultilineKeys, reviewConfirmRows, type ReviewAthleteInfo, type ReviewAthleteInfoKey } from "@/lib/purchase-confirm";
 import type { CoachEvent, CoachingMe, ReviewCoachOption, ReviewEstimate, ReviewPayMethod, ReviewRequest } from "@/lib/types";
 import { looksLikeContact } from "@/lib/solicitation";
-import { checkHealthText, healthDetectionText, type HealthDetection } from "@/lib/health-check";
+import { HealthWarning } from "./health-warning";
+import { checkHealthText, type HealthDetection } from "@/lib/health-check";
 import { maxSubjectDescriptionChars, subjectDescriptionError, subjectDescriptionErrorText, subjectDescriptionLabel, subjectDescriptionPlaceholder, subjectDescriptionSoloText } from "@/lib/subject-description";
 import { useActionLock } from "@/lib/use-action-lock";
 import Link from "next/link";
@@ -168,6 +169,7 @@ function StandardRequestPage() {
   const [usConsent, setUsConsent] = useState(false);
   const [usHealthConsent, setUsHealthConsent] = useState(false);
   const usConsentReady = residenceCountry !== "US" || (usConsent && usHealthConsent);
+  const [completedFile, setCompletedFile] = useState<File | null>(null);
   const [upload, setUpload] = useState<CloudinaryUploadProgress | null>(null);
   const [estimate, setEstimate] = useState<ReviewEstimate | null>(null);
   const [couponAccount, setCouponAccount] = useState<CouponAccount | null>(null);
@@ -270,6 +272,7 @@ function StandardRequestPage() {
         }, controller.signal);
         if (payload.public_id !== signed.public_id) throw new Error(L("アップロードに失敗しました"));
         job.status = "ready";
+        if (preparedVideoUpload.current === job) setCompletedFile(video);
         if (preparedVideoUpload.current === job) setUpload(null);
         return payload;
       }).catch((err: unknown) => {
@@ -622,7 +625,11 @@ function StandardRequestPage() {
       try { sessionStorage.removeItem("coaching-new-draft"); } catch { /* 消せなくても遷移する */ }
       router.push(`/coaching/requests/${created.id}`);
     } catch (err) {
-      if (err instanceof ApiRequestError && err.detections?.length) setHealthDetections(err.detections);
+      if (err instanceof ApiRequestError && err.detections?.length) {
+        setHealthDetections(err.detections);
+        setConfirming(false);
+        requestAnimationFrame(() => scrollToFirstProblem([formRef.current?.querySelector("[data-health-field]")]));
+      }
       setError(apiErrorText(err, err instanceof Error ? err.message : L("送信に失敗しました")));
       if (isTranslationConsentFieldError(err) && coach) setTranslationForcedFor(coach.id);
       if (err instanceof ApiRequestError && err.code === "coupon_unavailable") {
@@ -646,7 +653,7 @@ function StandardRequestPage() {
   }
 
   return (
-    <div className="mx-auto max-w-md space-y-6">
+    <div data-application="" className="mx-auto max-w-md space-y-6">
       <div className="space-y-2">
         {!reviewOpen || !estimate || estimate.payments ? null : (
           <p className="inline-flex rounded-full border border-blue-400/40 bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-300">{L("デモ版")}</p>
@@ -672,8 +679,8 @@ function StandardRequestPage() {
             pendingLabel={cashPayment ? L("お支払い画面へ移動しています") : undefined}
             topContent={file ? <SelectedVideoPreview file={file} /> : null}
           >
-            {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning || referralWarningOf(referralStatus)} checking={referralStatus === "checking"} applied={referralStatus === "ok"} disabled={pending}
-              onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
+
+            {referralEligible && <ReferralResult warning={referralWarning || referralWarningOf(referralStatus)} checking={referralStatus === "checking"} applied={referralStatus === "ok"} />}
             <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
             {residenceCountry === "US" && coach ? (
               <UsTaxQuoteForm
@@ -703,7 +710,12 @@ function StandardRequestPage() {
           {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
         </div>
       ) : (
-        <form ref={formRef} noValidate onSubmit={onSubmit} className="space-y-5">
+        <form onChangeCapture={e => {
+          const el = e.target;
+          if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+          const field = el.dataset.healthKey ?? el.name;
+          if (field) setHealthDetections(old => old.filter(d => d.field !== field));
+        }} ref={formRef} noValidate onSubmit={onSubmit} className="space-y-5">
           {coach ? <p className="text-sm font-semibold text-slate-100">{L("担当：{name}", { name: coachDisplayText(coach.name, coach.name_en) ?? L("名前なし") })}</p> : null}
           {/* プランと金額も入力を始める前に分かるようにする（本体 #2282。コーチ名は #2274）。 */}
           <p data-testid="standard-plan-price" className="text-sm text-slate-300">
@@ -726,7 +738,7 @@ function StandardRequestPage() {
 
           <div className="text-sm">
             <FormProblems plan="standard" problemsNow={attempted ? formProblems() : []} jumpToProblem={jumpToProblem} />
-            <VideoFileInput
+            <VideoFileInput onOpen={() => setVideoError("")}
               label={L("動画（{maxReviewSeconds}秒まで）", { maxReviewSeconds })}
               error={videoError || null}
               disabled={pending}
@@ -734,6 +746,7 @@ function StandardRequestPage() {
             />
           </div>
           {file ? <SelectedVideoPreview file={file} /> : null}
+          {file && completedFile === file && !upload && <VideoUploadState status="complete" percent={100} />}
           {upload ? (
             <VideoUploadState status={upload.total > 0 && upload.loaded >= upload.total ? "processing" : "uploading"} percent={upload.percent} testId="standard-video-upload-status" />
           ) : null}
@@ -755,7 +768,8 @@ function StandardRequestPage() {
               aria-describedby={subjectError ? "review-subject-description-error" : undefined}
               disabled={pending}
             />
-            <button type="button" onClick={() => { setSubjectDescription(subjectDescriptionSoloText()); }} className={chip(subjectDescription === subjectDescriptionSoloText())} disabled={pending}>
+            <HealthWarning detections={healthDetections} field={"subject_description"} />
+            <button type="button" onClick={() => { setSubjectDescription(subjectDescriptionSoloText()); setHealthDetections(old => old.filter(d => d.field !== "subject_description")); }} className={chip(subjectDescription === subjectDescriptionSoloText())} disabled={pending}>
               {subjectDescriptionSoloText()}
             </button>
             {subjectError ? (
@@ -784,6 +798,7 @@ function StandardRequestPage() {
                   </>
                 ) : (
                   <Input
+                    inputMode={key === "wind_speed" ? "text" : undefined}
                     name={key}
                     value={athleteInfo[key] ?? ""}
                     onChange={(e) => { setAthleteInfo({ ...athleteInfo, [key]: e.target.value }); }}
@@ -793,6 +808,7 @@ function StandardRequestPage() {
                     disabled={pending}
                   />
                 )}
+                <HealthWarning detections={healthDetections} field={key} />
                 {contactKeys.includes(key) ? (
                   <span role="alert" className="block text-sm text-red-400">{L("外部の連絡先（URL・メール・SNS IDなど）は送れません。")}</span>
                 ) : null}
@@ -834,9 +850,11 @@ function StandardRequestPage() {
             <p data-testid="review-info-request-notice" className="text-xs text-slate-300">{L("動画や相談内容だけでは分からない点がある場合、コーチから内容確認の質問が届くことがあります。届いたら24時間以内に答えると、その内容で添削が進みます。期限を過ぎると依頼は終了します。")}</p>
           </div>
 
-          {healthDetections.map((d) => <p key={d.field} data-health-field={d.field} role="alert" className="text-sm text-red-400">{healthDetectionText(d)}</p>)}
+          <HealthWarning detections={healthDetections} field={"question"} />
           <FormError message={error} />
-          {usPricePreview ? (
+              {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning || referralWarningOf(referralStatus)} checking={referralStatus === "checking"} applied={referralStatus === "ok"} disabled={pending}
+              onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
+        {usPricePreview ? (
             <p className="text-sm text-slate-300">
               {L("参考価格 {price}", { price: usPricePreview })}
               {rateNotice ? <span className="block text-xs">{rateNotice}</span> : null}
