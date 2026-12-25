@@ -409,6 +409,68 @@ func TestReviewOperatorNoticeAfter1HourEvery30Minutes(t *testing.T) {
 	}
 }
 
+// 米国（USD）の依頼は review_payments を持たない（Webhook で支払い完了後に作る）。
+// 注文の支払い完了（commerce_orders.paid_at）で1通送り、金額はドル建ての内訳で出す。
+// 支払い前の注文（paid_at なし）は送らない。
+func TestReviewOperatorNoticeUSDPaidOrder(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 30, 0, 0, time.UTC)
+	h := setupConfig(t, func(cfg *config.Config) {
+		cfg.CoachingTickSecret = "tick-secret"
+		cfg.Clock = func() time.Time { return now }
+	})
+	before := operatorMailCount()
+	created := time.Now().Add(-61 * time.Minute)
+	due := time.Now().Add(47 * time.Hour)
+	seedUSD := func(id uuid.UUID, paid bool) {
+		actionSeed(t, `INSERT INTO review_requests
+			(id, requester_id, tier, event, focus, question, due_at, status, created_at,
+			 plan, base_price_yen, coupon_discount_yen, requested_coach_name)
+			VALUES ($4, $1, 'coach', '100m', '{}', '相談文-入れてはいけない', $2, 'queued', $3,
+			 'standard', 8000, 0, '米国コーチ')`, uuid.New(), due, created, id)
+		paidAt := any(nil)
+		if paid {
+			paidAt = created
+		}
+		actionSeed(t, `INSERT INTO commerce_orders (order_id, user_id, coach_id, product, state, is_test, paid_at)
+			VALUES ($1, gen_random_uuid(), gen_random_uuid(), 'standard', 'in_progress', false, $2)`, id.String(), paidAt)
+		actionSeed(t, `INSERT INTO commerce_us_checkouts(order_id,request_digest,application,video_public_ids,billing_state,billing_zip,declared_state,price_cents,coupon_cents,tax_cents,total_cents,rate_bps,coupon_id,language,reserved_until,stripe_expires_at)
+			VALUES ($1,repeat('a',32)::bytea,'{}',ARRAY['fixture'],'NY','10001','NY',5000,0,444,5444,888,NULL,'en',now(),now())`, id.String())
+	}
+	seedUSD(uuid.New(), true)
+	seedUSD(uuid.New(), false)
+
+	tickOperatorNotice(t, h)
+	if got := operatorMailCount() - before; got != 1 {
+		t.Fatalf("mails = %d, want 1 (paid USD order only)", got)
+	}
+	tickOperatorNotice(t, h)
+	if got := operatorMailCount() - before; got != 1 {
+		t.Fatalf("mails after second tick = %d, want 1", got)
+	}
+	testOutboxMu.Lock()
+	var last sentMail
+	for i := len(testOutbox) - 1; i >= 0; i-- {
+		if m := testOutbox[i]; len(m.To) == 1 && m.To[0] == operatorNoticeTo {
+			last = m
+			break
+		}
+	}
+	testOutboxMu.Unlock()
+	if last.Subject != "支払いが完了しました" {
+		t.Fatalf("subject %q", last.Subject)
+	}
+	for _, want := range []string{"スタンダード（米国・USD）", "米国コーチ", "$54.44", "価格 $50.00", "税 $4.44", "状態：支払い完了"} {
+		if !strings.Contains(last.Text, want) {
+			t.Fatalf("mail missing %q: %q", want, last.Text)
+		}
+	}
+	for _, bad := range []string{"¥8,000", "相談文-入れてはいけない", "テスト注文"} {
+		if strings.Contains(last.Text, bad) {
+			t.Fatalf("mail contains %q: %q", bad, last.Text)
+		}
+	}
+}
+
 // 招待受諾時の希望価格はコーチ応募メールに載り、価格申請メールは別に送られない。
 func TestCoachInviteDesiredPricesInApplicationNotice(t *testing.T) {
 	var deleted []string

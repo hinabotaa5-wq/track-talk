@@ -21,6 +21,7 @@ WITH price AS (
       AND updated_at <= now() - interval '72 hours'
     RETURNING 'coach_price_application'::text AS kind, id::text AS ref
 ), review AS (
+    -- 支払い完了の通知だけが対象。未払いの申込は打ち切り（ERROR ログ）の対象にもしない。
     UPDATE review_requests r
     SET operator_notice_sent_at = now()
     WHERE r.operator_notice_sent_at IS NULL
@@ -194,7 +195,7 @@ type ClaimDueCoachPriceOperatorNoticesRow struct {
 	BaseAmountMinor *int64     `json:"base_amount_minor"`
 }
 
-// 運営者通知メール（価格申請は10分後、申し込みは1時間後）の claim。
+// 運営者通知メール（価格申請は10分後、支払い完了は申込から1時間後）の claim。
 // 送信済みの印を先に付けてから送ることで、tick が重なっても二重に送らない。
 // コーチ画面からの価格申請（source='price'）で、最後の申請から10分たち、
 // まだ承認待ちのもの。招待・応募時の希望価格（source='coach_apply'）は
@@ -284,13 +285,22 @@ SET operator_notice_sent_at = now()
 WHERE r.operator_notice_sent_at IS NULL
   AND r.created_at <= now() - interval '1 hour'
   AND r.created_at > now() - interval '72 hours'
-  AND EXISTS (
+  AND (EXISTS (
       SELECT 1 FROM review_payments pay
       WHERE pay.request_id = r.id
         AND pay.status IN ('authorized', 'captured', 'partially_refunded'))
+    OR EXISTS (
+      SELECT 1 FROM commerce_orders o
+      WHERE o.order_id = r.id::text AND o.paid_at IS NOT NULL))
 RETURNING r.id, r.plan, r.status, r.base_price_yen, r.coupon_discount_yen,
           r.requested_coach_name, r.coach_id, r.requested_coach_id, r.created_at,
-          r.operator_notice_sent_at AS claimed_at
+          r.operator_notice_sent_at AS claimed_at,
+          COALESCE((SELECT c.price_cents FROM commerce_us_checkouts c WHERE c.order_id = r.id::text), 0)::bigint AS usd_price_cents,
+          COALESCE((SELECT c.coupon_cents FROM commerce_us_checkouts c WHERE c.order_id = r.id::text), 0)::bigint AS usd_coupon_cents,
+          COALESCE((SELECT c.tax_cents FROM commerce_us_checkouts c WHERE c.order_id = r.id::text), 0)::bigint AS usd_tax_cents,
+          COALESCE((SELECT c.total_cents FROM commerce_us_checkouts c WHERE c.order_id = r.id::text), 0)::bigint AS usd_total_cents,
+          EXISTS (SELECT 1 FROM commerce_us_checkouts c WHERE c.order_id = r.id::text) AS is_usd,
+          COALESCE((SELECT o.is_test FROM commerce_orders o WHERE o.order_id = r.id::text), false)::boolean AS usd_is_test
 `
 
 type ClaimDueReviewOperatorNoticesRow struct {
@@ -304,12 +314,21 @@ type ClaimDueReviewOperatorNoticesRow struct {
 	RequestedCoachID   *uuid.UUID `json:"requested_coach_id"`
 	CreatedAt          time.Time  `json:"created_at"`
 	ClaimedAt          *time.Time `json:"claimed_at"`
+	UsdPriceCents      int64      `json:"usd_price_cents"`
+	UsdCouponCents     int64      `json:"usd_coupon_cents"`
+	UsdTaxCents        int64      `json:"usd_tax_cents"`
+	UsdTotalCents      int64      `json:"usd_total_cents"`
+	IsUsd              bool       `json:"is_usd"`
+	UsdIsTest          bool       `json:"usd_is_test"`
 }
 
 // 申込から1時間たち、支払いが完了しているもの（運営者決定 2026-12-22）。
 // 未払いのまま消える申込は通知しない。支払い完了は review_payments の
 // authorized（カード仮押さえ）・captured・partially_refunded で判定する。
 // pending・canceled・refunded・refund_pending は支払い完了として数えない。
+// 米国（USD）の依頼は Webhook で支払い完了後に作られ、review_payments の行を
+// 持たない（依頼 ID＝注文 ID）。commerce_orders.paid_at があれば支払い完了とし、
+// 金額はセント建ての内訳（commerce_us_checkouts）から返す。
 // 判定は tick 側で30分ごとに行う。
 func (q *Queries) ClaimDueReviewOperatorNotices(ctx context.Context) ([]ClaimDueReviewOperatorNoticesRow, error) {
 	rows, err := q.db.Query(ctx, claimDueReviewOperatorNotices)
@@ -331,6 +350,12 @@ func (q *Queries) ClaimDueReviewOperatorNotices(ctx context.Context) ([]ClaimDue
 			&i.RequestedCoachID,
 			&i.CreatedAt,
 			&i.ClaimedAt,
+			&i.UsdPriceCents,
+			&i.UsdCouponCents,
+			&i.UsdTaxCents,
+			&i.UsdTotalCents,
+			&i.IsUsd,
+			&i.UsdIsTest,
 		); err != nil {
 			return nil, err
 		}
@@ -372,7 +397,7 @@ type ReleaseCoachPriceOperatorNoticeParams struct {
 
 // 本体 #1992：送信に失敗したら印を戻して次の tick で送り直す。
 // 印を付けた値と一致するときだけ戻し、その間に別の処理が付け直した印は消さない。
-// 価格申請・申し込みは NULL に戻す（既存の期限 claim がそのまま拾う）。
+// 価格申請・支払い完了は NULL に戻す（既存の期限 claim がそのまま拾う）。
 // チャージバック・口座登録完了は「送信失敗・再送待ち」の印（epoch = 1970-01-01）に戻す。
 // NULL に戻すと、送信を試みていない行（口座の状態を直接書き換えた行など）まで
 // 再送の段が拾ってしまうため、失敗した行だけを区別する（migration は足さない）。
