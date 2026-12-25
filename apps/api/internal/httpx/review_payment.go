@@ -565,7 +565,16 @@ func (s *Server) releaseReviewPayment(ctx context.Context, pay db.ReviewPayment)
 			}
 		} else {
 			var refund stripe.Refund
-			refund, err = s.stripe.CreateRefund(ctx, *pay.PaymentIntentID, int(pay.AmountYen), "refund-"+pay.ID.String())
+			key, failedBefore, kerr := s.reviewRefundKey(ctx, pay)
+			if kerr != nil {
+				return fmt.Errorf("%w: %w", errStripe, kerr)
+			}
+			if failedBefore >= reviewRefundMaxAttempts {
+				// 上限まで失敗した返金は作り直さず、運営の手作業に回す（差分監査 M-2）。
+				s.alertReviewRefundFailed(ctx, pay, failedBefore)
+				return fmt.Errorf("%w: review refund failed %d times; manual action needed", errStripe, failedBefore)
+			}
+			refund, err = s.stripe.CreateRefund(ctx, *pay.PaymentIntentID, int(pay.AmountYen), key)
 			if refund.ID != "" && refund.Amount == int(pay.AmountYen) {
 				switch refund.Status {
 				case "succeeded":
@@ -581,6 +590,9 @@ func (s *Server) releaseReviewPayment(ctx context.Context, pay db.ReviewPayment)
 				// 失敗分は TouchReviewPayment で後ろに回る）に乗せる（本体 #2496）。
 				err = fmt.Errorf("review refund not completed: status %q failure_reason %q amount %d",
 					refund.Status, refund.FailureReason, refund.Amount)
+				if refund.Status == "failed" || refund.Status == "canceled" {
+					s.alertReviewRefundFailed(ctx, pay, failedBefore+1)
+				}
 			}
 		}
 		if err != nil {
@@ -609,6 +621,48 @@ func (s *Server) releaseReviewPayment(ctx context.Context, pay db.ReviewPayment)
 		s.deliverRefundCompletionNotice(ctx, pay.ID)
 	}
 	return err
+}
+
+// reviewRefundMaxAttempts は、添削の全額返金を作り直す回数の上限（差分監査 M-2）。
+// 返金が failed / canceled で終わるのはカードの解約などで、すぐ作り直しても同じ結果になりやすいので、
+// 上限に達したら作り直さずに運営へ知らせる。
+const reviewRefundMaxAttempts = 3
+
+// reviewRefundKey は、添削の全額返金に使う冪等キーと、それまでに failed / canceled で終わった返金の数を返す。
+// 1回目は従来どおり refund-<支払いID>。前の返金が失敗で終わっていたら、失敗の数を付けた別のキーにする
+// （同じキーでは Stripe がキーの有効期間の24時間、同じ失敗の返金を返し続けて作り直せないため。差分監査 M-2）。
+// キーは Stripe 側の返金の状態だけで決まるので、成功した応答を受け取り損ねた再送でも同じキーになり、二重に返金しない。
+func (s *Server) reviewRefundKey(ctx context.Context, pay db.ReviewPayment) (string, int, error) {
+	key := "refund-" + pay.ID.String()
+	refunds, err := s.stripe.ListPaymentIntentRefunds(ctx, *pay.PaymentIntentID)
+	if err != nil {
+		return "", 0, err
+	}
+	failed := 0
+	for _, r := range refunds {
+		if r.Status == "failed" || r.Status == "canceled" {
+			failed++
+		}
+	}
+	if failed == 0 {
+		return key, 0, nil
+	}
+	return fmt.Sprintf("%s-retry-%d", key, failed), failed, nil
+}
+
+// alertReviewRefundFailed は、添削の返金が失敗で終わったことを運営へ1回だけ知らせる（差分監査 M-2）。
+// 本文は支払いを特定できる ID だけにし、個人の情報は入れない。
+func (s *Server) alertReviewRefundFailed(ctx context.Context, pay db.ReviewPayment, failed int) {
+	intent := ""
+	if pay.PaymentIntentID != nil {
+		intent = *pay.PaymentIntentID
+	}
+	s.alertOps(ctx, "添削の返金が失敗しています",
+		fmt.Sprintf("添削の全額返金が Stripe で失敗（failed / canceled）しました（これまで %d 回）。"+
+			"%d 回までは定期処理が作り直し、それでも失敗したら作り直しを止めます。Stripe のダッシュボードで原因を確認し、"+
+			"必要なら手動で返金してください。\n\npayment: %s\npayment_intent: %s\nダッシュボード: https://dashboard.stripe.com/payments/%s",
+			failed, reviewRefundMaxAttempts, pay.ID, intent, intent),
+		"review-refund-failed-"+pay.ID.String())
 }
 
 // captureReviewPayment は、返却された依頼の仮押さえを確定する。

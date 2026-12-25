@@ -45,6 +45,10 @@ type fakeStripe struct {
 	// Dashboard で作られた想定の返金 ID（refundID の範囲外で返す、fake ごとに固定）。
 	dashboardRefundID  string
 	refundResultStatus string
+	// true なら、実際の Stripe と同じく返金の状態を作った時点の値で固定し、冪等キーの再送と一覧でもその状態を返す
+	// （差分監査 M-2 の確かめ。既定の false は従来どおり、そのときの refundResultStatus を返す）。
+	refundKeepStatus bool
+	refundStatuses   map[string]string
 	// 仮押さえの確定・取り消しを受けた PaymentIntent。
 	captured []string
 	canceled []string
@@ -380,6 +384,10 @@ func setupStripeConfigWithProviders(t *testing.T, mutate func(*config.Config), r
 			refunds := []map[string]any{}
 			for i, form := range f.refunds {
 				if form.Get("payment_intent") == r.URL.Query().Get("payment_intent") {
+					refundStatus := refundStatus
+					if f.refundKeepStatus {
+						refundStatus = f.refundStatuses[f.refundIDs[i]]
+					}
 					if refundStatus == "failed" || refundStatus == "canceled" {
 						if f.failedRefunds == nil {
 							f.failedRefunds = map[int]bool{}
@@ -402,7 +410,11 @@ func setupStripeConfigWithProviders(t *testing.T, mutate func(*config.Config), r
 						_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"type": "idempotency_error", "message": "Keys for idempotent requests can only be used with the same parameters"}})
 						return
 					}
-					_ = json.NewEncoder(w).Encode(map[string]any{"id": f.refundKeyIDs[key], "status": refundStatus, "amount": json.Number(r.PostForm.Get("amount"))})
+					replayStatus := refundStatus
+					if f.refundKeepStatus {
+						replayStatus = f.refundStatuses[f.refundKeyIDs[key]]
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{"id": f.refundKeyIDs[key], "status": replayStatus, "amount": json.Number(r.PostForm.Get("amount"))})
 					return
 				}
 				f.refundKeys[key] = r.PostForm
@@ -426,6 +438,10 @@ func setupStripeConfigWithProviders(t *testing.T, mutate func(*config.Config), r
 			f.refunds = append(f.refunds, r.PostForm)
 			refundID := "re_" + uuid.NewString()
 			f.refundIDs = append(f.refundIDs, refundID)
+			if f.refundStatuses == nil {
+				f.refundStatuses = map[string]string{}
+			}
+			f.refundStatuses[refundID] = refundStatus
 			if key := r.Header.Get("Idempotency-Key"); key != "" {
 				if f.refundKeyIDs == nil {
 					f.refundKeyIDs = map[string]string{}
