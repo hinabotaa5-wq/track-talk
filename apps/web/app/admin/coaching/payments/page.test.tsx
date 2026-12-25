@@ -31,7 +31,7 @@ it("返金理由が必要で、確認後に支払い単位の全額返金を送�
  await act(async () => root.render(<Page />));
  const button = Array.from(container.querySelectorAll("button")).find(b => b.textContent === "全額返金する")!;
  expect(button.disabled).toBe(true);
- const input = container.querySelector('input[maxlength="1000"]')!;
+ const input = container.querySelector('input[data-char-limit="1000"]')!;
  await act(async () => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "提供内容を確認して返金");
   input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -57,7 +57,7 @@ it("一部返金の支払いは「一部返金」と返金済みの累計を表�
  await act(async () => root.render(<Page />));
  expect(container.textContent).toContain("追加質問 · 500円 · 一部返金 · 返金済み 200円");
  const button = Array.from(container.querySelectorAll("button")).find(b => b.textContent === "残額を返金する")!;
- const input = container.querySelector('input[maxlength="1000"]')!;
+ const input = container.querySelector('input[data-char-limit="1000"]')!;
  await act(async () => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "残りも返金");
   input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -74,7 +74,7 @@ it("権限エラーの場合は監査記録や返金ボタンを表示しない"
  mocks.api.mockRejectedValue(new Error("forbidden"));
  await act(async () => root.render(<Page />));
  expect(container.querySelector('[role="alert"]')).not.toBeNull();
- expect(container.querySelector('input[maxlength="1000"]')).toBeNull();
+ expect(container.querySelector('input[data-char-limit="1000"]')).toBeNull();
  expect(container.textContent).not.toContain("admin-id");
 });
 
@@ -125,7 +125,7 @@ it("見出しは text-2xl、絞り込みは Input、支払い・監査の行は 
   expect(input.className).toContain("px-3");
   expect(input.className).not.toContain("bg-transparent");
  }
- const reason = container.querySelector('input[maxlength="1000"]')!;
+ const reason = container.querySelector('input[data-char-limit="1000"]')!;
  expect(reason.className).toContain("rounded-md");
  const items = Array.from(container.querySelectorAll("li"));
  const paymentRow = items.find(li => li.textContent?.includes("payment-1"))!;

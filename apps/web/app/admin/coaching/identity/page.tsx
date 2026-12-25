@@ -1,5 +1,6 @@
 "use client";
 
+import { validateLength } from "@/lib/validate-length";
 import { useAuth } from "@/components/auth-provider";
 import { CoachingGate } from "@/components/coaching-gate";
 import { IdentitySession, identityFetch } from "@/components/identity-session";
@@ -70,11 +71,11 @@ function IdentityAdmin({ token }: { token: string }) {
 
   return <div className="space-y-4">
     <p className="text-sm text-slate-300">開示請求・紛争の対応のときだけ見てください。見た日時・目的・閲覧者が記録されます。</p>
-    <form method="post" onSubmit={onView} className="space-y-2">
+    <form onSubmitCapture={validateLength} method="post" onSubmit={onView} className="space-y-2">
       <label className="block text-sm">コーチのID<Input value={coachID} disabled={pending} onChange={(e) => {
         setCoachID(e.target.value); setViewed(null); setMessage("");
       }} required /></label>
-      <label className="block text-sm">見る目的<Input value={purpose} onChange={(e) => setPurpose(e.target.value)} maxLength={200} required /></label>
+      <label className="block text-sm">見る目的<Input value={purpose} onChange={(e) => setPurpose(e.target.value)} charLimit={200} required /></label>
       <Button type="submit" disabled={pending || !coachID.trim() || !purpose.trim()}>記録して見る</Button>
     </form>
     {coachID.trim() && <div className="flex flex-wrap gap-2">

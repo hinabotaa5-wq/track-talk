@@ -36,7 +36,7 @@ it("lost の異議にコーチ起因の判定を記録する", async () => {
  expect(container.textContent).toContain("差引き額 490円");
  expect(button("判定を記録する").disabled).toBe(true);
  await act(async () => (container.querySelector('input[name="responsible-dp_lost"]') as HTMLInputElement).click());
- await act(async () => type(container.querySelectorAll('input[maxlength="1000"]')[0], "回答が届いていない"));
+ await act(async () => type(container.querySelectorAll('input[data-char-limit="1000"]')[0], "回答が届いていない"));
  expect(button("判定を記録する").disabled).toBe(false);
  mocks.api.mockResolvedValueOnce({ determination: {} }).mockResolvedValueOnce(data);
  await act(async () => button("判定を記録する").click());
@@ -46,12 +46,12 @@ it("lost の異議にコーチ起因の判定を記録する", async () => {
 it("異議に維持で回答し、判定を取り消せる", async () => {
  mocks.api.mockResolvedValue(data); mocks.confirm.mockResolvedValue(true);
  await act(async () => root.render(<AdminChargebackDeterminations token="admin" />));
- const inputs = container.querySelectorAll('input[maxlength="1000"]');
+ const inputs = container.querySelectorAll('input[data-char-limit="1000"]');
  await act(async () => type(inputs[1], "提出記録を確認しました"));
  mocks.api.mockResolvedValueOnce({}).mockResolvedValueOnce(data);
  await act(async () => button("判定を維持して差引きを再開").click());
  expect(mocks.api).toHaveBeenCalledWith("/v1/admin/coaching/fraud/disputes/dp_obj/determination/resolve-objection", expect.objectContaining({ body: JSON.stringify({ reason: "提出記録を確認しました" }) }));
- await act(async () => type(container.querySelectorAll('input[maxlength="1000"]')[2], "誤判定"));
+ await act(async () => type(container.querySelectorAll('input[data-char-limit="1000"]')[2], "誤判定"));
  mocks.api.mockResolvedValueOnce({}).mockResolvedValueOnce(data);
  await act(async () => button("判定を取り消す").click());
  expect(mocks.api).toHaveBeenCalledWith("/v1/admin/coaching/fraud/disputes/dp_obj/determination/reverse", expect.objectContaining({ body: JSON.stringify({ reason: "誤判定" }) }));

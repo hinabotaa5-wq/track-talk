@@ -1,5 +1,7 @@
 "use client";
 
+import { validateLength } from "@/lib/validate-length";
+import { Textarea } from "@/components/ui/textarea";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth-provider";
@@ -37,10 +39,10 @@ function FeedbackForm({ request, token, onSubmitted }: { request: ReviewRequest;
   return (
     <section className="space-y-2">
       <h2 className="text-sm font-semibold">{L("この添削はどうでしたか（任意）")}</h2>
-      <textarea
+      <Textarea
         aria-label={L("この添削はどうでしたか（任意）")}
         value={body}
-        maxLength={feedbackMaxLength}
+        charLimit={feedbackMaxLength}
         rows={4}
         disabled={pending}
         onChange={(e) => setBody(e.target.value)}
@@ -48,7 +50,7 @@ function FeedbackForm({ request, token, onSubmitted }: { request: ReviewRequest;
       />
       <p className="text-xs text-slate-300">{L("フィードバックとして今後の参考にさせていただきます。")}</p>
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
-      <Button type="button" disabled={pending || !trimmed} onClick={() => void submit()}>{L("感想を送る")}</Button>
+      <Button type="button" disabled={pending || !trimmed} onClickCapture={validateLength} onClick={() => void submit()}>{L("感想を送る")}</Button>
     </section>
   );
 }

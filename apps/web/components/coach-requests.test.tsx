@@ -126,3 +126,23 @@ it("読み込みに失敗したらエラーと再試行を出し、再試行で�
   expect(apiFetch).toHaveBeenCalledTimes(2);
   expect(container.querySelector("a")?.textContent).toBe("依頼を開く");
 });
+
+// #2487：ドルの依頼は円価格×70%を出さず、ドル建ての報酬記録の額を出す。記録が無ければ見込み額を出さない。
+it("米国の依頼の報酬はドル建ての記録の額で出し、記録が無ければ円の見込み額を出さない（本体 #2487）", async () => {
+  setActiveLocale("ja");
+  const usd = (reward: { currency: "USD"; amount_minor: number } | null): CoachRequests => ({
+    offers: [],
+    reviewing: [{ ...purged.reviewing[0], id: "u1", coach_reward_yen: null, usd_order: true, coach_reward: reward }],
+  });
+  apiFetch.mockResolvedValue(usd({ currency: "USD", amount_minor: 5600 }));
+  await act(async () => root.render(<CoachRequestsSection token="t" locale="ja" />));
+  expect(container.textContent).toContain("この依頼の報酬: $56.00");
+  expect(container.textContent).not.toContain("円");
+
+  act(() => root.unmount());
+  root = createRoot(container);
+  apiFetch.mockResolvedValue(usd(null));
+  await act(async () => root.render(<CoachRequestsSection token="t" locale="ja" />));
+  expect(container.textContent).toContain("この依頼の報酬: ドル建てで別途確定します");
+  expect(container.textContent).not.toContain("円");
+});

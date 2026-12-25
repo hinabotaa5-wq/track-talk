@@ -54,7 +54,7 @@ export function PurchaseConfirm({ rows, confirmLabel, onConfirm, onBack, pending
   const totalRow = rows.find((row) => row.label === L("お支払い額")) ?? rows.find((row) => row.label === L("総額"));
 
   return (
-    <section ref={sectionRef} aria-labelledby="purchase-confirm-heading" className="space-y-3 rounded-xl border border-blue-400/40 bg-blue-500/10 p-4 text-sm">
+    <section ref={sectionRef} aria-labelledby="purchase-confirm-heading" className="mb-[calc(6rem+env(safe-area-inset-bottom))] space-y-3 rounded-xl border border-blue-400/40 bg-blue-500/10 p-4 text-sm">
       <h2 id="purchase-confirm-heading" className="font-bold">{L("お申込み内容の確認")}</h2>
       {topContent}
       <dl className="space-y-2">

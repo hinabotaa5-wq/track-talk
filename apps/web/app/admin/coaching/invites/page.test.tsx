@@ -236,7 +236,7 @@ it("渡す相手を入力して発行すると intended_for を送る", async ()
   await render();
   await fillRequired(true);
   const intended = container.querySelector<HTMLInputElement>('[data-testid="invite-intended-for"]')!;
-  expect(intended.maxLength).toBe(200);
+  expect(intended.dataset.charLimit).toBe("200");
   await type(intended, "山田さん（Instagram DM）");
   await submit();
   await act(async () => { await Promise.resolve(); });

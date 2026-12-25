@@ -1,5 +1,6 @@
 "use client";
 
+import { reviewPlainText } from "@/lib/review-plain-text";
 import { CoachingVideo } from "@/components/coaching-video";
 import { AnnotationPhotoPicker } from "@/components/annotation-photos";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -38,7 +39,8 @@ import {
 } from "@/lib/answer-min-length";
 import { athleteText, originalTextClass, type DisplayedText } from "@/lib/coaching-display";
 import { TranslationNotices } from "@/components/translation-notice";
-import { formatDateTime, formatLocalDateTime, formatTimeLeft, formatYen } from "@/lib/format";
+import { formatDateTime, formatLocalDateTime, formatTimeLeft } from "@/lib/format";
+import { CoachRewardLine } from "@/components/coach-reward-line";
 import { supportEmail } from "@/lib/operator";
 import { t, type Locale, L, translateStoredText } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
@@ -140,7 +142,7 @@ function Field({
   // 記入漏れ時にスクロールする先の目印（本体 #2092）。
   fieldKey?: string;
 }) {
-  const over = value.length > maxChars;
+  const over = [...value.trim()].length > maxChars;
   const helpId = useId();
   return (
     <label className="block space-y-1 text-sm">
@@ -282,7 +284,7 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
     );
     setErrors((prev) => {
       let next = prev;
-      if ((!minLengthApplies || nextState.remaining[i] === 0) && value.length <= maxStandardResponseChars) {
+      if ((!minLengthApplies || nextState.remaining[i] === 0) && [...value.trim()].length <= maxStandardResponseChars) {
         next = clearLengthError(next, standardKeys[i]);
       }
       if (!minLengthApplies || nextState.totalRemaining === 0) {
@@ -293,7 +295,7 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
   };
   const updateOffer = (i: number, value: string) => {
     setOfferBodies((prev) => prev.map((b, j) => (j === i ? value : b)));
-    if (value.length <= maxResponseChars) {
+    if ([...value.trim()].length <= maxResponseChars) {
       setErrors((prev) => clearLengthError(prev, `offer_items.${i}`, [`${offerItems[i]}は300文字以内で入力してください`])); // i18n-data: APIのエラー文との照合用
     }
   };
@@ -327,11 +329,11 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
       ];
       const next: Record<string, string> = {};
       standardValues.forEach((value, i) => {
-        if (value.length > maxStandardResponseChars) next[standardKeys[i]] = overMessages[i];
+        if ([...value.trim()].length > maxStandardResponseChars) next[standardKeys[i]] = overMessages[i];
         else if (minLengthApplies && minState.remaining[i] > 0) next[standardKeys[i]] = messages[i];
       });
       offerBodies.forEach((value, i) => {
-        if (value.length > maxResponseChars) next[`offer_items.${i}`] = L("この項目は300文字以内で入力してください");
+        if ([...value.trim()].length > maxResponseChars) next[`offer_items.${i}`] = L("この項目は300文字以内で入力してください");
       });
       if (minLengthApplies && minState.totalRemaining > 0) {
         next.response_total = minState.japanese
@@ -441,7 +443,8 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
         disabled={pending}
       />
       {errors.form ? <p className="text-sm text-red-400">{errors.form}</p> : null}
-      <Button type="submit" className="w-full" disabled={pending}>
+      <Button type="submit" className="w-full" disabled={pending || standardValues.some((v,i) => !v.trim() || [...v.trim()].length > maxStandardResponseChars || (minLengthApplies && minState.remaining[i] > 0))
+        || (minLengthApplies && minState.totalRemaining > 0) || offerBodies.some(v => [...v.trim()].length > maxResponseChars)}>
         {pending ? t(locale, "common.sending") : t(locale, "coach.detail.sendResponse")}
       </Button>
     </form>
@@ -508,7 +511,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
   // 入力のたびに再判定し、直った欄の長さ起因の赤字エラーを消す（本体 #2287）。
   const updateSection = (group: (typeof groups)[number], value: string) => {
     setSections((prev) => ({ ...prev, [group.position]: value }));
-    if ((!minLengthApplies || sectionState(value).ok) && value.length <= maxPremiumSectionChars) {
+    if ((!minLengthApplies || sectionState(value).ok) && [...value.trim()].length <= maxPremiumSectionChars) {
       setErrors((prev) =>
         clearLengthError(prev, `sections.${group.position}`, [
           sectionOverText(group.title),
@@ -521,7 +524,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
   const updateSummary = (value: string) => {
     setSummary(value);
     const state = answerMinState([{ key: "summary", value, minJP: premiumSummaryMinJP, minEN: premiumSummaryMinEN }], 0, 0, locale);
-    if (value.trim() !== "" && (!minLengthApplies || state.ok) && value.length <= maxPremiumSummaryChars) {
+    if (value.trim() !== "" && (!minLengthApplies || state.ok) && [...value.trim()].length <= maxPremiumSummaryChars) {
       setErrors((prev) => clearLengthError(prev, "summary"));
     }
   };
@@ -532,7 +535,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
     for (const group of groups) {
       const value = sections[group.position] ?? "";
       const state = sectionState(value);
-      if (value.length > maxPremiumSectionChars) {
+      if ([...value.trim()].length > maxPremiumSectionChars) {
         next[`sections.${group.position}`] = sectionOverText(group.title);
       } else if (minLengthApplies && !state.ok) {
         // 動画単位は動画ごと100文字／50 words、旧依頼はグループごと200文字／100 words（本体 #2285・#2287）。
@@ -546,7 +549,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       }
     }
     // まとめは旧依頼だけ必須で空欄不可（本体 #2093）。動画単位ではまとめ欄自体が無い（本体 #2285）。
-    if (!videoFormat && summary.length > maxPremiumSummaryChars) {
+    if (!videoFormat && [...summary.trim()].length > maxPremiumSummaryChars) {
       next.summary = L("まとめは2000文字以内で入力してください");
     } else if (!videoFormat && summary.trim() === "") {
       next.summary = minLengthApplies
@@ -632,7 +635,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       {guard.warning}
       {groups.map((group) => {
         const value = sections[group.position] ?? "";
-        const over = value.length > maxPremiumSectionChars;
+        const over = [...value.trim()].length > maxPremiumSectionChars;
         const state = sectionState(value);
         const error = errors[`sections.${group.position}`];
         const focus = group.focus_note
@@ -648,8 +651,8 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
               {focus ? (
                 <div className="space-y-0.5">
                   <p className="text-xs font-semibold text-slate-300">{videoFormat ? L("この動画について見てほしいこと") : L("意識していること・目的・見てほしいこと")}</p>
-                  <p className="whitespace-pre-wrap break-words text-sm">{focus.text}</p>
-                  {focus.original != null ? <p lang={focus.originalLang} className={originalTextClass}>{L("原文")}: {focus.original}</p> : null}
+                  <p className="whitespace-pre-wrap break-words text-sm">{reviewPlainText(focus.text)}</p>
+                  {focus.original != null ? <p lang={focus.originalLang} className={originalTextClass}>{L("原文")}: {reviewPlainText(focus.original)}</p> : null}
                   <TranslationNotices states={[focus.state]} />
                 </div>
               ) : null}
@@ -699,7 +702,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       {videoFormat ? null : (
       <label className="block space-y-1 text-sm">
         <span className="font-semibold">{L("まとめ")}</span>
-        <AutoGrowTextarea name="summary" data-answer-field="summary" rows={5} value={summary} onChange={(e) => updateSummary(e.target.value)} aria-invalid={Boolean(errors.summary) || summary.length > maxPremiumSummaryChars} />
+        <AutoGrowTextarea name="summary" data-answer-field="summary" rows={5} value={summary} onChange={(e) => updateSummary(e.target.value)} aria-invalid={Boolean(errors.summary) || [...summary.trim()].length > maxPremiumSummaryChars} />
         <AnswerLengthCounter
           value={summary}
           maxChars={maxPremiumSummaryChars}
@@ -712,7 +715,10 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       {errors.annotation_photo_ids ? <p className="text-sm text-red-400">{errors.annotation_photo_ids}</p> : null}
       {errors.sections ? <p className="text-sm text-red-400">{errors.sections}</p> : null}
       {errors.form ? <p className="text-sm text-red-400">{errors.form}</p> : null}
-      <Button type="submit" className="w-full" disabled={pending}>
+      <Button type="submit" className="w-full" disabled={pending || groups.some(group => {
+        const value = sections[group.position] ?? "";
+        return !value.trim() || [...value.trim()].length > maxPremiumSectionChars || (minLengthApplies && !sectionState(value).ok);
+      }) || (!videoFormat && (!summary.trim() || [...summary.trim()].length > maxPremiumSummaryChars || (minLengthApplies && !summaryState.ok)))}>
         {pending ? t(locale, "common.sending") : L("回答を送る")}
       </Button>
     </form>
@@ -785,8 +791,8 @@ function AthleteInfo({ request }: { request: CoachReviewRequest }) {
         <div key={row.label} className="space-y-0.5">
           <dt className="text-xs font-semibold text-slate-300">{row.label}</dt>
           <dd className="whitespace-pre-wrap break-words text-sm">
-            {row.shown ? row.shown.text : row.value}
-            {row.shown?.original != null ? <span lang={row.shown.originalLang} className={`block ${originalTextClass}`}>{L("原文")}: {row.shown.original}</span> : null}
+            {reviewPlainText(row.shown ? row.shown.text : row.value)}
+            {row.shown?.original != null ? <span lang={row.shown.originalLang} className={`block ${originalTextClass}`}>{L("原文")}: {reviewPlainText(row.shown.original)}</span> : null}
           </dd>
         </div>
       ))}
@@ -805,6 +811,7 @@ export default function CoachReviewRequestPage() {
   const [startError, setStartError] = useState("");
   const { pending: starting, acquire: acquireStart, release: releaseStart } = useActionLock();
   // 直前に送った種類。返答の完了表示は送信ボタンの下に消さずに出し、差し戻し・補足は画面中央のカードで3秒後に消す。
+  const [withdrawn, setWithdrawn] = useState(false);
   const [sent, setSent] = useState<"response" | "info" | "clarification" | null>(null);
   const answerRef = useRef<HTMLDivElement>(null);
   const sentBannerRef = useRef<HTMLDivElement>(null);
@@ -863,6 +870,10 @@ export default function CoachReviewRequestPage() {
 
   if (error) return <p className="text-sm text-red-400">{error}</p>;
   if (loading || !session || !request) return <PageLoading screen label={t(locale, "common.loading")} />;
+  if (withdrawn) return <div className="space-y-4">
+    <p role="status">{L("返却しました。選手に通知し、支払いは取り消し・返金されます。")}</p>
+    <button type="button" className="underline" onClick={() => router.push("/coach/reviewing")}>{L("一覧に戻る")}</button>
+  </div>;
   if (request.health_hold) return <p role="status" className="mx-auto max-w-md rounded-xl border p-4">{L("運営が内容を確認しています")}</p>;
 
   const response = request.response;
@@ -871,6 +882,12 @@ export default function CoachReviewRequestPage() {
 
   return (
     <div className="mx-auto max-w-md space-y-6">
+      {sent === "response" && response ? (
+        <div ref={sentBannerRef} className="scroll-mt-20">
+          <SentBanner inline text={t(locale, "coach.detail.responseSent")} />
+        </div>
+      ) : null}
+
       {request.health_masked ? <p role="status" className="rounded-xl border p-3 text-sm">{L("依頼の記入内容は運営により削除されました。")}</p> : null}
       <div className="space-y-1">
         <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold">
@@ -879,9 +896,7 @@ export default function CoachReviewRequestPage() {
         </h1>
         <p className="text-sm text-slate-300">{L("状態")}: {coachReviewStatusLabel(request)}</p>
         <DueLine request={request} locale={locale} />
-        {typeof request.coach_reward_yen === "number" ? (
-          <p className="text-sm text-slate-300">{L("この依頼の報酬")}: {formatYen(request.coach_reward_yen)}</p>
-        ) : null}
+        <CoachRewardLine request={request} className="text-sm text-slate-300" />
       </div>
 
       <section aria-label={L("選手の依頼")} className="space-y-3 rounded-2xl border border-white/20 glass bg-white/5 p-4">
@@ -907,8 +922,8 @@ export default function CoachReviewRequestPage() {
         ) : null}
         {isPremium(request) ? null : (<>
         <div className="space-y-1">
-          <p className="whitespace-pre-wrap break-words text-sm">{question ? question.text : reviewQuestionText(request)}</p>
-          {question?.original != null ? <p lang={question.originalLang} className={originalTextClass}>{L("原文")}: {question.original}</p> : null}
+          <p className="whitespace-pre-wrap break-words text-sm">{reviewPlainText(question ? question.text : reviewQuestionText(request))}</p>
+          {question?.original != null ? <p lang={question.originalLang} className={originalTextClass}>{L("原文")}: {reviewPlainText(question.original)}</p> : null}
           {question ? <TranslationNotices states={[question.state]} /> : null}
           <p className="text-xs text-slate-300"><time dateTime={request.created_at}>{formatDateTime(request.created_at)}</time></p>
         </div>
@@ -934,20 +949,12 @@ export default function CoachReviewRequestPage() {
           : <ResponseForm request={request} token={token} onSent={(r) => { setSent("response"); setRequest((prev) => (prev ? { ...prev, ...r } : r)); }} locale={locale} />
       ) : null}
 
-      {/* 返答の完了表示は1回目の送信ボタン（返答を送る）の下に出し、3秒では消さない。
-          送信後はフォームが消えるため、フォームがあった位置の直下に残す。 */}
-      {sent === "response" && response ? (
-        <div ref={sentBannerRef} className="scroll-mt-4">
-          <SentBanner inline text={t(locale, "coach.detail.responseSent")} />
-        </div>
-      ) : null}
-
       {request.status === "in_review" && !request.info_request && coachingMessagingEnabled ? (
         <CoachInfoRequestForm requestID={request.id} token={token} onSent={(r) => { setSent("info"); setRequest(r); }} />
       ) : null}
 
       {request.status === "in_review" || (request.status === "needs_info" && request.info_request?.from_status === "in_review") ? (
-        <CoachWithdrawForm requestID={request.id} token={token} onWithdrawn={() => { clearCoachAnswerDraft(request.id); router.push("/coach/reviewing"); }} />
+        <CoachWithdrawForm requestID={request.id} token={token} onWithdrawn={() => { clearCoachAnswerDraft(request.id); setWithdrawn(true); }} />
       ) : null}
 
       {response ? (

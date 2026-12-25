@@ -292,6 +292,8 @@ type coachingTickResult struct {
 	CommerceCouponReservationsReleased int `json:"commerce_coupon_reservations_released"`
 	CommerceCouponsExpired             int `json:"commerce_coupons_expired"`
 	CommerceCouponReminders            int `json:"commerce_coupon_reminders"`
+	// 異議に勝ったあとの紹介特典の復元を復元し直して、成功した件数（本体 #2489）。
+	ReferralRestoresRetried int `json:"referral_restores_retried"`
 	// 同意ログ識別子ハッシュの期限削除 (A24)。
 	AgeIdentifierHashesPurged int `json:"age_identifier_hashes_purged"`
 	// 特集掲載の JST 日次スナップショット (A15)。
@@ -370,6 +372,11 @@ func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, []str
 		}},
 		{"activate_referral_grants", func(ctx context.Context) error {
 			return s.activateReferralGrants(ctx, uuid.Nil)
+		}},
+		// 異議に勝ったあとの紹介特典の復元に失敗した分を復元し直す（本体 #2489）。
+		{"retry_referral_restores", func(ctx context.Context) (err error) {
+			out.ReferralRestoresRetried, err = s.retryReferralRestores(ctx)
+			return err
 		}},
 		// 承認済みの価格のうち、承認の時点で対応中だった依頼が終わったものを有効にする（本体 #1052）。
 		{"apply_due_coach_prices", func(ctx context.Context) (err error) {
@@ -688,6 +695,11 @@ func (s *Server) listCoachRequests(w http.ResponseWriter, r *http.Request) {
 		for _, rr := range completed {
 			completedOut = append(completedOut, s.coachRequestJSON(rr, false))
 		}
+	}
+	// ドルの依頼は円の報酬を外し、ドル建ての報酬記録の額を出す（本体 #2487）。
+	if err := s.attachCoachUSDReward(r.Context(), s.q, append(append([]map[string]any{}, reviewOut...), completedOut...)...); err != nil {
+		MapDBError(w, err)
+		return
 	}
 	out := map[string]any{"offers": []any{}, "reviewing": reviewOut, "completed": completedOut}
 	// 履歴ページ（scope=completed）だけに、今までに返却した件数を足す（本体 #1233）。

@@ -250,7 +250,7 @@ it("タイム欄（自己ベスト・目標タイム・この時のタイム）�
     expect(input.getAttribute("inputmode")).toBeNull();
     expect(input.type).toBe("text");
   }
-  expect(wind.getAttribute("inputmode")).toBeNull();
+  expect(wind.getAttribute("inputmode")).toBe("text");
   expect(wind.placeholder).toBe("例：-1.2、向かい風で強い");
   expect(pb.closest("label")?.querySelector("span")?.textContent).toBe("自己ベスト");
   expect(goal.closest("label")?.querySelector("span")?.textContent).toBe("目標タイム");
@@ -608,17 +608,17 @@ it.each([
   await render();
   await addGroup("トレーニング");
   await addVideo(groups()[0], "run.mp4");
+  await type(container.querySelector<HTMLInputElement>('[name="referral_code"]')!, "BAD-ID");
   await act(async () => button("申込み内容を確認する").click());
   const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!;
-  const referralInput = confirm.querySelector<HTMLInputElement>('input[type="text"]')!;
-  await type(referralInput, "BAD-ID");
+  expect(confirm.querySelector('[name="referral_code"]')).toBeNull();
   await act(async () => button("確定してお支払いへ").click());
   await flush();
   expect(requestCalls()).toBe(0);
-  expect(referralInput.value).toBe("");
+  expect(confirm.textContent).not.toContain("紹介コード割引（20%OFF）");
   expect(confirm.textContent).toContain(warning);
   expect(confirm.querySelector('[role="status"][aria-busy="true"]')).toBeNull();
-  expect(referralInput.disabled).toBe(false);
+
   expect([...confirm.querySelectorAll("button")].map((button) => button.disabled)).toEqual([false, false]);
 
   await act(async () => button("確定してお支払いへ").click());
@@ -640,9 +640,10 @@ it("有効な紹介コードで checkout_url があればロックを保持し�
     await render();
     await addGroup("トレーニング");
     await addVideo(groups()[0], "run.mp4");
-    await act(async () => button("申込み内容を確認する").click());
+    await type(container.querySelector<HTMLInputElement>('[name="referral_code"]')!, "GOOD-ID");
+  await act(async () => button("申込み内容を確認する").click());
     const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!;
-    await type(confirm.querySelector<HTMLInputElement>('input[type="text"]')!, "GOOD-ID");
+  expect(confirm.querySelector('[name="referral_code"]')).toBeNull();
     vi.stubGlobal("location", { ...window.location, assign });
     rememberPurchaseSource(new URLSearchParams("tt_src=dm"));
     await act(async () => button("確定してお支払いへ").click());
@@ -669,9 +670,10 @@ it("紹介コードチェックの通信失敗は catch でロックを解放し
   await render();
   await addGroup("トレーニング");
   await addVideo(groups()[0], "run.mp4");
+  await type(container.querySelector<HTMLInputElement>('[name="referral_code"]')!, "GOOD-ID");
   await act(async () => button("申込み内容を確認する").click());
   const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!;
-  await type(confirm.querySelector<HTMLInputElement>('input[type="text"]')!, "GOOD-ID");
+  expect(confirm.querySelector('[name="referral_code"]')).toBeNull();
   await act(async () => button("確定してお支払いへ").click());
   await flush();
   expect(requestCalls()).toBe(0);
@@ -1044,7 +1046,7 @@ it("T8: 動画追加直後は未入力で確定に進めず、動画ごとに指
   const [first] = subjectInputs();
   expect(first.value).toBe("");
   expect(first.getAttribute("aria-required")).toBe("true");
-  expect(first.maxLength).toBe(100);
+  expect(first.dataset.charLimit).toBe("100");
   // 例文の説明は出さず、記入欄のプレースホルダーだけに例を残す。
   expect(container.textContent).not.toContain("例：レース「3レーン、青いユニフォーム」／練習「画面の手前、黒いスパイク」");
   expect(first.getAttribute("placeholder")).toBe("例：3レーン、青いユニフォーム");
@@ -1197,9 +1199,10 @@ it.each([true, false])("米国プレミアムで紹介コードとクーポン�
     await addGroup("トレーニング");
     await addVideo(groups()[0], "run.mp4");
     if (coupon) await act(async () => button("米ドルクーポンを使う").click());
+    expect(!!container.querySelector('[name="referral_code"]')).toBe(!coupon);
     await act(async () => button("申込み内容を確認する").click());
     const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!;
-    expect(confirm.textContent?.includes("紹介コード")).toBe(!coupon);
+    expect(confirm.querySelector('[name="referral_code"]')).toBeNull();
     if (!coupon) return;
     expect(button("確定してお支払いへ").disabled).toBe(true);
     for (const [name, value] of Object.entries({ name: "Test User", line1: "100 Main St", city: "Charleston", zip: "25301" })) {
@@ -1392,7 +1395,7 @@ it("#2089: 選んだ動画を小さく再生できる表示にし、確認画面
   const formVideo = groups()[0].querySelector("video")!;
   expect(formVideo).not.toBeNull();
   expect(formVideo.controls).toBe(true);
-  expect(formVideo.getAttribute("src")).toBe("blob:preview");
+  expect(formVideo.getAttribute("src")).toBe("blob:preview#t=0.1");
   await act(async () => button("申込み内容を確認する").click());
   await flush();
   const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!;

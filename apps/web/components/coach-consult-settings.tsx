@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { FieldBlock } from "@/components/consult-fields";
@@ -78,7 +79,7 @@ export function CoachConsultSettings({ coach, token, onCoachChange }: { coach: C
         <p className="text-xs text-slate-300">{L("受付中にすると、コーチ一覧に出て相談を受け付けます。")}</p>
       </div>
       {s ? (
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <form onSubmitCapture={validateLength} className="space-y-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={s.accepting} onChange={(e) => setS({ ...s, accepting: e.target.checked })} />
             <span className="font-semibold">{L("受付中にする")}</span>
@@ -97,7 +98,7 @@ export function CoachConsultSettings({ coach, token, onCoachChange }: { coach: C
             </div>
           </FieldBlock>
           <FieldBlock label={L("相談で聞きたいこと・サポートできる内容（1000文字まで）")} error={fields.description}>
-            <Textarea aria-label={L("相談で聞きたいこと・サポートできる内容")} rows={4} maxLength={1000} value={s.description} onChange={(e) => setS({ ...s, description: e.target.value })} />
+            <Textarea aria-label={L("相談で聞きたいこと・サポートできる内容")} rows={4} charLimit={1000} value={s.description} onChange={(e) => setS({ ...s, description: e.target.value })} />
           </FieldBlock>
           <FieldBlock label={L("価格の目安（任意・円）。選手は相談の前に見られます。実際の価格は提案で決めます")} error={fields.price_min_yen}>
             <div className="flex items-center gap-2">

@@ -1,5 +1,7 @@
 "use client";
 
+import { validateLength } from "@/lib/validate-length";
+import { Textarea } from "@/components/ui/textarea";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "@/components/auth-provider";
@@ -104,7 +106,7 @@ function PrivacySettings({ token }: { token: string }) {
       <p className="mt-2 text-sm text-slate-300">
         {L("開示・訂正・削除の請求を受け付けます。注文・決済・返金・報酬などの取引記録は税務証拠として7年間保持し、削除の対象外です。")}
       </p>
-      <form onSubmit={submit} className="mt-4 space-y-3">
+      <form onSubmitCapture={validateLength} onSubmit={submit} className="mt-4 space-y-3">
         <label className="block text-sm text-slate-200">
           {L("請求の種類")}
           <select
@@ -119,10 +121,10 @@ function PrivacySettings({ token }: { token: string }) {
         </label>
         <label className="block text-sm text-slate-200">
           {L("詳しい内容（任意）")}
-          <textarea
+          <Textarea
             value={detail}
             onChange={(event) => setDetail(event.target.value)}
-            maxLength={2000}
+            charLimit={2000}
             className="mt-1 block w-full rounded-md border border-white/20 bg-slate-900 px-3 py-2"
             rows={4}
           />

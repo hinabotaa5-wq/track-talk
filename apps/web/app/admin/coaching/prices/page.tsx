@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { formatBasePrice } from "@/lib/base-price";
 import { L } from "@/lib/i18n";
 
@@ -157,13 +158,13 @@ export default function CoachPricesAdmin() {
                 <Textarea
                   aria-label={L("却下理由")}
                   rows={3}
-                  maxLength={rejectionReasonMax}
+                  charLimit={rejectionReasonMax}
                   placeholder={L("却下理由（必須・コーチに表示されます）")}
                   value={rejecting.reason}
                   onChange={(e) => setRejecting({ id: r.id, reason: e.target.value })}
                 />
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="danger" disabled={pending || rejecting.reason.trim() === ""} onClick={() => void reject(r.id, rejecting.reason)}>{L("却下を確定する")}</Button>
+                  <Button type="button" variant="danger" disabled={pending || rejecting.reason.trim() === ""} onClickCapture={validateLength} onClick={() => void reject(r.id, rejecting.reason)}>{L("却下を確定する")}</Button>
                   <Button type="button" variant="secondary" disabled={pending} onClick={() => setRejecting(null)}>{L("やめる")}</Button>
                 </div>
               </div>

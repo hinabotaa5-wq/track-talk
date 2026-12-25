@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -207,9 +208,9 @@ export function IdentitySession({ children }: { children: (token: string) => Rea
       </div>
     );
     return (
-      <form method="post" className="space-y-2" onSubmit={verify}>
+      <form onSubmitCapture={validateLength} method="post" className="space-y-2" onSubmit={verify}>
         {factor.setupKey && <p>{L("認証アプリに次の設定キーを登録してください。")}<code className="block break-all">{factor.setupKey}</code></p>}
-        <label className="block">{L("認証アプリのコード")}<Input autoComplete="one-time-code" inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value)} required /></label>
+        <label className="block">{L("認証アプリのコード")}<Input charLimit={8} autoComplete="one-time-code" inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value)} required /></label>
         <Button disabled={pending}>{L("認証する")}</Button>
         <Button type="button" variant="secondary" onClick={signOut}>{L("最初に戻る")}</Button>
         {error && <p role="alert">{error}</p>}
@@ -217,9 +218,9 @@ export function IdentitySession({ children }: { children: (token: string) => Rea
     );
   }
   return (
-    <form method="post" className="space-y-2" onSubmit={login}>
+    <form onSubmitCapture={validateLength} method="post" className="space-y-2" onSubmit={login}>
       <p>{L("運営から案内された身元情報専用アカウントでログインしてください。")}</p>
-      <label className="block">{L("メールアドレス")}<Input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
+      <label className="block">{L("メールアドレス")}<Input charLimit={254} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
       <label className="block">{L("パスワード")}<Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
       <Button disabled={pending}>{L("専用画面にログイン")}</Button>
       {error && <p role="alert">{error}</p>}

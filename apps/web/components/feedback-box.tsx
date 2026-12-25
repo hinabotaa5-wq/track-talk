@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { apiFetch, ApiRequestError } from "@/lib/api";
@@ -82,14 +83,14 @@ export function FeedbackBox() {
         className="w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-white/20 bg-surface p-3 shadow-xl"
       >
           <p className="text-balance text-sm font-semibold leading-snug text-slate-100">{L(prompt)}</p>
-          <form
+          <form onSubmitCapture={validateLength}
             className="mt-3 space-y-2"
             onSubmit={(event) => {
               event.preventDefault();
               void send();
             }}
           >
-            <Textarea
+            <Textarea charLimit={2000}
               rows={4}
               value={message}
               placeholder={L("なんでも書いてね")}

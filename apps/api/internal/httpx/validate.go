@@ -73,7 +73,7 @@ func YouTubeVideoID(v string) string {
 }
 
 func HTTPSURL(v string) string {
-	if len(v) == 0 || len(v) > 500 {
+	if len(v) == 0 || utf8.RuneCountInString(v) > 500 {
 		return "サムネイルのURLが不正です"
 	}
 	u, err := url.Parse(v)
@@ -152,7 +152,7 @@ func ContactEmail(v string) string {
 	if v == "" {
 		return "メールアドレスを入力してください"
 	}
-	if len(v) > 254 {
+	if utf8.RuneCountInString(v) > 254 {
 		return "254文字以内で入力してください"
 	}
 	a, err := mail.ParseAddress(v)

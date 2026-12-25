@@ -48,13 +48,15 @@ func (q *Queries) ReferralDiscountEligibility(ctx context.Context, buyer uuid.UU
 
 // IsFirstPurchase は初回購入か（JPY/USD合算）。履行前全額返金で終了した
 // 申込みだけなら初回に戻る。部分返金・履行後返金は初回を消費する。
+// JPY のカード払いは返却まで仮押さえ（captured_at が空）なので、仮押さえ中
+// （status='authorized'）の支払いも数える（#2485）。失効・取消しで canceled になれば外れ、初回に戻る。
 // USD の紹介コード注文は、まだ生きている checkout（GetOwnedUSDCheckout の expired と同じ定義の反対）だけを数える。
 // 支払い画面を作れずに確保期限を過ぎた checkout は閉じられないまま残るため（#2153）。
 func (q *Queries) IsFirstPurchase(ctx context.Context, buyer uuid.UUID) (bool, error) {
 	var exists bool
 	err := q.db.QueryRow(ctx, `SELECT
 		EXISTS(SELECT FROM review_payments p JOIN review_requests r ON r.id=p.request_id
-			WHERE p.payer_id=$1 AND p.captured_at IS NOT NULL
+			WHERE p.payer_id=$1 AND (p.captured_at IS NOT NULL OR p.status='authorized')
 			  AND NOT (p.status='refunded' AND r.returned_at IS NULL))
 		OR EXISTS(SELECT FROM review_requests r
 			WHERE r.requester_id=$1 AND r.coupon_discount_yen>=r.base_price_yen AND r.base_price_yen>0
@@ -407,4 +409,60 @@ func (q *Queries) UnpaidReviewRequestsWithReservedCoupon(ctx context.Context) ([
 func (q *Queries) DeleteUnpaidReviewRequest(ctx context.Context, id uuid.UUID) (bool, error) {
 	tag, err := q.db.Exec(ctx, `DELETE FROM review_requests r WHERE r.id = $1 AND `+unpaidReviewRequestCond, id)
 	return err == nil && tag.RowsAffected() > 0, err
+}
+
+// ReferralRestoreRetry は、異議に勝ったあとの紹介特典の復元に失敗した支払い（本体 #2489）。
+type ReferralRestoreRetry struct {
+	PaymentIntentID string
+	DisputeID       string
+	Attempts        int32
+	LastError       string
+	Alerted         bool
+}
+
+// RecordReferralRestoreFailure は復元の失敗を1回数える（行が無ければ作る）。数えたあとの回数を返す。
+func (q *Queries) RecordReferralRestoreFailure(ctx context.Context, intent, dispute, lastError string) (int32, error) {
+	var attempts int32
+	err := q.db.QueryRow(ctx, `INSERT INTO referral_restore_retries(payment_intent_id, dispute_id, attempts, last_error)
+		VALUES ($1,$2,1,left($3,500))
+		ON CONFLICT (payment_intent_id) DO UPDATE SET attempts = referral_restore_retries.attempts + 1,
+			dispute_id = CASE WHEN EXCLUDED.dispute_id <> '' THEN EXCLUDED.dispute_id ELSE referral_restore_retries.dispute_id END,
+			last_error = EXCLUDED.last_error, updated_at = now()
+		RETURNING attempts`, intent, dispute, lastError).Scan(&attempts)
+	return attempts, err
+}
+
+// ClearReferralRestoreRetry は復元に成功した支払いの行を消す（無ければ何もしない）。
+func (q *Queries) ClearReferralRestoreRetry(ctx context.Context, intent string) error {
+	_, err := q.db.Exec(ctx, `DELETE FROM referral_restore_retries WHERE payment_intent_id=$1`, intent)
+	return err
+}
+
+// ListDueReferralRestoreRetries は、いま復元し直す行。上限（maxAttempts）未満は毎回、
+// 上限に達した行は1時間に1回だけ拾う。古い順に limit 件。
+func (q *Queries) ListDueReferralRestoreRetries(ctx context.Context, maxAttempts int32, limit int32) ([]ReferralRestoreRetry, error) {
+	rows, err := q.db.Query(ctx, `SELECT payment_intent_id, dispute_id, attempts, last_error, alerted_at IS NOT NULL
+		FROM referral_restore_retries
+		WHERE attempts < $1 OR updated_at <= now() - interval '1 hour'
+		ORDER BY updated_at, payment_intent_id LIMIT $2`, maxAttempts, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ReferralRestoreRetry
+	for rows.Next() {
+		var r ReferralRestoreRetry
+		if err := rows.Scan(&r.PaymentIntentID, &r.DisputeID, &r.Attempts, &r.LastError, &r.Alerted); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// MarkReferralRestoreAlerted は運営へ知らせた印を付ける。初めて付けたときだけ true。
+func (q *Queries) MarkReferralRestoreAlerted(ctx context.Context, intent string) (bool, error) {
+	tag, err := q.db.Exec(ctx, `UPDATE referral_restore_retries SET alerted_at = now()
+		WHERE payment_intent_id=$1 AND alerted_at IS NULL`, intent)
+	return tag.RowsAffected() == 1, err
 }

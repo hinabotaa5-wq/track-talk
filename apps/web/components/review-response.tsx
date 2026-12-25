@@ -1,3 +1,4 @@
+import { reviewPlainText } from "@/lib/review-plain-text";
 import { AnnotationPhotoList } from "@/components/annotation-photos";
 import { CoachingVideo } from "@/components/coaching-video";
 import { L } from "@/lib/i18n";
@@ -113,9 +114,9 @@ export function ReviewResponseView({ response, viewer = "requester", coach, prem
       ) : null}
       {/* 追加項目（本体 #1086）。固定項目の後にタイトル付きで出す。 */}
       {offerItems.map((item, i) => (
-        <DocSection key={`${i}-${item.title.text}`} title={item.title.text} tone="text-sky-300">
+        <DocSection key={`${i}-${reviewPlainText(item.title.text)}`} title={reviewPlainText(item.title.text)} tone="text-sky-300">
           <ShownText shown={item.body} />
-          {item.title.original !== null ? <p lang={item.title.originalLang} className={originalTextClass}>{L("原文")}: {item.title.original}</p> : null}
+          {item.title.original !== null ? <p lang={item.title.originalLang} className={originalTextClass}>{L("原文")}: {reviewPlainText(item.title.original)}</p> : null}
         </DocSection>
       ))}
       {/* 注釈写真（本体 #2052）。コーチが動画のコマに描き込んだ写真。手書きの文字は翻訳しない。 */}
@@ -143,8 +144,8 @@ export function ReviewResponseView({ response, viewer = "requester", coach, prem
 function ShownText({ shown }: { shown: DisplayedText }) {
   return (
     <>
-      <p className="whitespace-pre-wrap text-slate-100">{shown.text}</p>
-      {shown.original !== null ? <p lang={shown.originalLang} className={originalTextClass}>{L("原文")}: {shown.original}</p> : null}
+      <p className="whitespace-pre-wrap text-slate-100">{reviewPlainText(shown.text)}</p>
+      {shown.original !== null ? <p lang={shown.originalLang} className={originalTextClass}>{L("原文")}: {reviewPlainText(shown.original)}</p> : null}
     </>
   );
 }

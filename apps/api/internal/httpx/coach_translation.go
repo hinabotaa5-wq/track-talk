@@ -52,7 +52,7 @@ type coachTranslationContent struct {
 // coachProfileSourceHash は原文5項目（name, hitokoto, achievements, best_record, name_kana の順）を NUL 区切りでつないだ sha256 hex。
 // カタカナ読み（name_kana）を含めるので、運営が読みを設定・変更すると再翻訳が走る。
 func coachProfileSourceHash(name, hitokoto, achievements, bestRecord, nameKana string) string {
-	sum := sha256.Sum256([]byte(name + "\x00" + hitokoto + "\x00" + achievements + "\x00" + bestRecord + "\x00" + nameKana))
+	sum := sha256.Sum256([]byte(withholdingVersion(hitokoto, achievements, bestRecord) + name + "\x00" + hitokoto + "\x00" + achievements + "\x00" + bestRecord + "\x00" + nameKana))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -241,28 +241,37 @@ func (s *Server) ensureCoachProfileTranslation(ctx context.Context, c db.ListPub
 	hitokotoF := splitWithheldField(c.Hitokoto)
 	achievementsF := splitWithheldField(c.Achievements)
 	bestRecordF := splitWithheldField(c.BestRecord)
-	sendRow := c
-	sendRow.Hitokoto = hitokotoF.send
-	sendRow.Achievements = achievementsF.send
-	sendRow.BestRecord = bestRecordF.send
-	prompt := coachTranslationPrompt(sendRow)
-	raw, err := s.ai.GenerateJSON(callCtx, prompt, coachTranslationSchema)
-	if err != nil {
-		return false, false, err
+	var content coachTranslationContent
+	for i := 0; i < max(1, len(hitokotoF.inputs), len(achievementsF.inputs), len(bestRecordF.inputs)); i++ {
+		sendRow := c
+		sendRow.Hitokoto = hitokotoF.input(i)
+		sendRow.Achievements = achievementsF.input(i)
+		sendRow.BestRecord = bestRecordF.input(i)
+		prompt := coachTranslationPrompt(sendRow)
+		raw, err := s.ai.GenerateJSON(callCtx, prompt, coachTranslationSchema)
+		if err != nil {
+			return false, false, err
+		}
+		part, err := parseCoachTranslation(raw)
+		if err != nil {
+			return false, false, err
+		}
+		part = clearEmptySourceTranslation(sendRow, part)
+		if err := validateCoachTranslation(sendRow, part); err != nil {
+			return false, false, err
+		}
+		part = dropContactLikeTranslation(part)
+		if i == 0 {
+			content = part
+		}
+		hitokotoF.outputs = append(hitokotoF.outputs, part.Hitokoto)
+		achievementsF.outputs = append(achievementsF.outputs, part.Achievements)
+		bestRecordF.outputs = append(bestRecordF.outputs, part.BestRecord)
 	}
-	content, err := parseCoachTranslation(raw)
-	if err != nil {
-		return false, false, err
-	}
-	content = clearEmptySourceTranslation(sendRow, content)
-	if err := validateCoachTranslation(sendRow, content); err != nil {
-		return false, false, err
-	}
-	content = dropContactLikeTranslation(content)
-	// 検知文は原文のまま戻す（翻訳器には送っていない）。
-	content.Hitokoto = hitokotoF.splice(content.Hitokoto)
-	content.Achievements = achievementsF.splice(content.Achievements)
-	content.BestRecord = bestRecordF.splice(content.BestRecord)
+	content.Hitokoto = hitokotoF.result()
+	content.Achievements = achievementsF.result()
+	content.BestRecord = bestRecordF.result()
+
 	if _, err := s.q.UpsertCoachProfileTranslation(ctx, db.UpsertCoachProfileTranslationParams{
 		CoachID: c.ProfileID, SourceHash: hash, NameEn: content.Name, HitokotoEn: content.Hitokoto, AchievementsEn: content.Achievements, BestRecordEn: content.BestRecord,
 	}); err != nil {

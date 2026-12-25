@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { PageLoading } from "@/components/page-loading";
@@ -137,7 +138,7 @@ export default function CoachingSetupPage() {
         {me.birth_month ? (
           <p className="text-sm text-slate-200">{L("{v0}（{v1}）。変更はお問い合わせからお願いします。", { v0: formatMonthHeading(Number(me.birth_month.slice(0, 4)), Number(me.birth_month.slice(5, 7)), true), v1: me.is_minor ? L("18歳未満") : L("18歳以上") })}</p>
         ) : (
-          <form onSubmit={onBirthMonth} className="space-y-2">
+          <form onSubmitCapture={validateLength} onSubmit={onBirthMonth} className="space-y-2">
             <p className="text-sm text-slate-300">{L("年齢確認用です。他の人には見えません。登録後は変更できません。")}</p>
             <Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label={L("生まれた年月")} />
             {monthError ? <p className="text-sm text-red-400">{monthError}</p> : null}
@@ -157,13 +158,13 @@ export default function CoachingSetupPage() {
           {me.guardian?.guardian_email ? (
             <p className="text-sm text-slate-300">{L("送り先: {guardian_email}", { guardian_email: me.guardian.guardian_email })}</p>
           ) : null}
-          <form onSubmit={onSendLink} className="space-y-2">
+          <form onSubmitCapture={validateLength} onSubmit={onSendLink} className="space-y-2">
             {guardianEmailLocked ? (
               <p className="text-xs text-slate-400">{L("保護者が一度答えたあとは、送り先のアドレスは変えられません。変えたいときはお問い合わせください。")}</p>
             ) : (
               <>
                 <Input
-                  type="email"
+                  charLimit={254} type="email"
                   autoComplete="off"
                   value={guardianEmail}
                   onChange={(e) => setGuardianEmail(e.target.value)}

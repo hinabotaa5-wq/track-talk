@@ -213,7 +213,10 @@ func dateOnly(t time.Time) time.Time {
 }
 
 // OverseasPlan: twice-monthly closing (15th and month-end), payment
-// 15-30 days after completion, no minimum retention, no carry-over.
+// from 15 days after completion, no later than the earlier of the 15th of
+// the month following completion and 30 days after completion (the promise
+// in the work order terms, coach terms and payout screen; #2486), no
+// minimum retention, no carry-over.
 // Elliot is paid in GBP in principle; Wise fees are operator-borne.
 func OverseasPlan(completedAt time.Time) PayoutPlan {
 	completed := dateOnly(completedAt)
@@ -227,9 +230,22 @@ func OverseasPlan(completedAt time.Time) PayoutPlan {
 		Route:       RouteWise,
 		ClosingDate: closing,
 		PayEarliest: completed.AddDate(0, 0, 15),
-		PayLatest:   completed.AddDate(0, 0, 30),
+		PayLatest:   OverseasPayLatest(completed),
 		NoCarryOver: true,
 	}
+}
+
+// OverseasPayLatest is the latest payment date for an overseas reward:
+// the earlier of the 15th of the month following completion and 30 days
+// after completion. Never earlier than PayEarliest (completion + 15 days).
+func OverseasPayLatest(completedAt time.Time) time.Time {
+	completed := dateOnly(completedAt)
+	nextMonth15 := time.Date(completed.Year(), completed.Month()+1, 15, 0, 0, 0, 0, completed.Location())
+	plus30 := completed.AddDate(0, 0, 30)
+	if plus30.Before(nextMonth15) {
+		return plus30
+	}
+	return nextMonth15
 }
 
 // DomesticMinPayoutYen is the domestic carry-over threshold.

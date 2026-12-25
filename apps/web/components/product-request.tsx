@@ -1,4 +1,6 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
+import { Input } from "@/components/ui/input";
 import { L } from "@/lib/i18n";
 
 import { CircleCheck } from "lucide-react";
@@ -70,12 +72,12 @@ export function ProductRequest({ kind }: { kind: ProductKind }) {
           {done ? L("ほかの商品もリクエストする") : L("追加をリクエストする")}
         </Button>
       ) : (
-        <form onSubmit={submit} className="space-y-3">
-          <label className="block">{L("ブランド")}<input className={input} value={brand} maxLength={60} onChange={(e) => setBrand(e.target.value)} required />
+        <form onSubmitCapture={validateLength} onSubmit={submit} className="space-y-3">
+          <label className="block">{L("ブランド")}<Input className={input} value={brand} charLimit={60} onChange={(e) => setBrand(e.target.value)} required />
           </label>
-          <label className="block">{L("商品名")}<input className={input} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} required />
+          <label className="block">{L("商品名")}<Input className={input} value={name} charLimit={120} onChange={(e) => setName(e.target.value)} required />
           </label>
-          <label className="block">{L("公式ページURL（https、任意）")}<input className={input} value={url} maxLength={500} inputMode="url" onChange={(e) => setUrl(e.target.value)} />
+          <label className="block">{L("公式ページURL（https、任意）")}<Input className={input} value={url} charLimit={500} inputMode="url" onChange={(e) => setUrl(e.target.value)} />
           </label>
           {error ? <p className="text-red-300">{error}</p> : null}
           <div className="flex gap-2">

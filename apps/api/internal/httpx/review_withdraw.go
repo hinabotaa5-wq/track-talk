@@ -100,6 +100,7 @@ func (s *Server) withdrawReviewRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	s.notifyReview(r.Context(), rr.RequesterID, rr.ID, "review_withdrawn", reviewWithdrawalPush(rr.ID))
 	out := s.coachRequestJSON(rr, false)
+	s.attachCoachUSDRewardAfterWrite(r.Context(), out)
 	JSON(w, http.StatusOK, out)
 }
 

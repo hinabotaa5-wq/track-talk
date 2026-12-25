@@ -84,25 +84,35 @@ func AllWithheld(segments []WithheldSegment) bool {
 	return true
 }
 
-// SpliceWithheld rebuilds the display text: withheld segments keep the
-// original wording, the translated remainder replaces the translatable
-// segments as one block at the position of the first translatable segment.
-// Sentence order relative to withheld segments is preserved at block level.
-func SpliceWithheld(segments []WithheldSegment, translated string) string {
-	var b strings.Builder
-	inserted := false
+// TranslationRuns groups adjacent sentences with the same disclosure policy.
+func TranslationRuns(segments []WithheldSegment) []WithheldSegment {
+	var runs []WithheldSegment
 	for _, seg := range segments {
-		if seg.Withheld {
-			b.WriteString(seg.Text)
-			continue
-		}
-		if !inserted {
-			b.WriteString(translated)
-			inserted = true
+		if len(runs) > 0 && runs[len(runs)-1].Withheld == seg.Withheld {
+			runs[len(runs)-1].Text += seg.Text
+		} else {
+			runs = append(runs, seg)
 		}
 	}
-	if !inserted {
-		b.WriteString(translated)
+	return runs
+}
+
+// SpliceWithheld consumes one result per nonempty public run, in order.
+func SpliceWithheld(runs []WithheldSegment, translated []string) string {
+	var out strings.Builder
+	for _, run := range runs {
+		text := run.Text
+		if !run.Withheld && strings.TrimSpace(text) != "" {
+			if len(translated) == 0 {
+				return ""
+			}
+			text = translated[0]
+			translated = translated[1:]
+		}
+		if out.Len() > 0 && !strings.HasSuffix(out.String(), "\n") && !strings.HasPrefix(text, "\n") {
+			out.WriteByte('\n')
+		}
+		out.WriteString(text)
 	}
-	return b.String()
+	return out.String()
 }

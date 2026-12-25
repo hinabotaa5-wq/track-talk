@@ -1,5 +1,6 @@
 "use client";
 
+import { validateLength } from "@/lib/validate-length";
 import { PageLoading } from "@/components/page-loading";
 
 import { useCallback, useEffect, useState } from "react";
@@ -177,19 +178,19 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
         </p>
         <label className={label}>
           <span>見出し({title.trim().length}/{titleMax})</span>
-          <Input value={title} maxLength={titleMax} disabled={pending !== null} onChange={(e) => setTitle(e.target.value)} placeholder="コーチ機能が使えるようになりました" />
+          <Input value={title} charLimit={titleMax} disabled={pending !== null} onChange={(e) => setTitle(e.target.value)} placeholder="コーチ機能が使えるようになりました" />
         </label>
         <label className={label}>
           <span>本文({body.trim().length}/{bodyMax})</span>
-          <Textarea rows={3} value={body} maxLength={bodyMax} disabled={pending !== null} onChange={(e) => setBody(e.target.value)} />
+          <Textarea rows={3} value={body} charLimit={bodyMax} disabled={pending !== null} onChange={(e) => setBody(e.target.value)} />
         </label>
         <label className={label}>
           <span>英語の見出し（任意）({titleEn.trim().length}/{titleEnMax})</span>
-          <Input value={titleEn} maxLength={titleEnMax} disabled={pending !== null} onChange={(e) => setTitleEn(e.target.value)} placeholder="English heading" />
+          <Input value={titleEn} charLimit={titleEnMax} disabled={pending !== null} onChange={(e) => setTitleEn(e.target.value)} placeholder="English heading" />
         </label>
         <label className={label}>
           <span>英語の本文（任意）({bodyEn.trim().length}/{bodyEnMax})</span>
-          <Textarea rows={3} value={bodyEn} maxLength={bodyEnMax} disabled={pending !== null} onChange={(e) => setBodyEn(e.target.value)} placeholder="English body" />
+          <Textarea rows={3} value={bodyEn} charLimit={bodyEnMax} disabled={pending !== null} onChange={(e) => setBodyEn(e.target.value)} placeholder="English body" />
         </label>
         {titleEn.trim() === "" || bodyEn.trim() === "" ? (
           <p className="text-xs text-amber-200">英語欄が空だと、英語表示の利用者にも日本語のお知らせが届きます。</p>
@@ -212,10 +213,10 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
         </fieldset>
         {pending ? null : (
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="secondary" disabled={!filled || busy !== ""} onClick={() => void sendTest()}>
+            <Button type="button" variant="secondary" disabled={!filled || busy !== ""} onClickCapture={validateLength} onClick={() => void sendTest()}>
               {busy === "test" ? "送信中..." : "自分にだけ試し送信"}
             </Button>
-            <Button type="button" disabled={!tested || busy !== ""} onClick={() => void openConfirm()}>
+            <Button type="button" disabled={!tested || busy !== ""} onClickCapture={validateLength} onClick={() => void openConfirm()}>
               全員に送る...
             </Button>
             {filled && !tested ? (

@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { Button } from "@/components/ui/button";
@@ -84,9 +85,9 @@ export function CoachChargebackSection({ token }: { token: string | null }) {
             {!item.objection && item.state !== "reversed" ? (
               <div className="space-y-2">
                 <label className="block">{L("異議の内容（1000文字以内）")}
-                  <Textarea className="mt-1" maxLength={1000} value={drafts[item.id] ?? ""} onChange={(e) => setDrafts((old) => ({ ...old, [item.id]: e.target.value }))} />
+                  <Textarea className="mt-1" charLimit={1000} value={drafts[item.id] ?? ""} onChange={(e) => setDrafts((old) => ({ ...old, [item.id]: e.target.value }))} />
                 </label>
-                <Button disabled={pending || !(drafts[item.id] ?? "").trim()} onClick={() => void object(item)}>{L("異議を申し立てる")}</Button>
+                <Button disabled={pending || !(drafts[item.id] ?? "").trim()} onClickCapture={validateLength} onClick={() => void object(item)}>{L("異議を申し立てる")}</Button>
               </div>
             ) : null}
           </li>

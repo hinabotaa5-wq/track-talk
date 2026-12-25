@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import Link from "next/link";
@@ -158,14 +159,14 @@ function MfaVerify({ onVerified }: { onVerified: () => void }) {
       <h1 className="flex items-center gap-2 text-2xl font-bold">
         <ShieldCheck className="size-6 text-blue-300" aria-hidden />{L("二段階認証")}</h1>
       <p className="text-sm text-slate-300">{L("認証アプリに出ている6桁のコードを入れてください。")}</p>
-      <form method="post" onSubmit={verify} className="space-y-3">
+      <form onSubmitCapture={validateLength} method="post" onSubmit={verify} className="space-y-3">
         <Input
           inputMode="numeric"
           autoComplete="one-time-code"
           placeholder="123456"
           aria-label={L("認証コード（6桁）")}
           aria-invalid={error ? true : undefined}
-          maxLength={8}
+          charLimit={8}
           value={code}
           onChange={(e) => setCode(e.target.value)}
           autoFocus

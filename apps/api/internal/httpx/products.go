@@ -304,7 +304,7 @@ func (s *Server) createProduct(w http.ResponseWriter, r *http.Request) {
 	if n := utf8.RuneCountInString(req.Name); n < 1 || n > 120 {
 		fields["name"] = "商品名は120文字以内で入力してください"
 	}
-	if req.ImageURL != "" && (!strings.HasPrefix(req.ImageURL, "https://") || len(req.ImageURL) > 500) {
+	if req.ImageURL != "" && (!strings.HasPrefix(req.ImageURL, "https://") || utf8.RuneCountInString(req.ImageURL) > 500) {
 		fields["image_url"] = "画像URLはhttpsで始まる500文字以内にしてください"
 	}
 	if e := productURLError(req.ProductURL); e != "" {
@@ -339,7 +339,7 @@ func productURLError(v string) string {
 	if v == "" {
 		return ""
 	}
-	if !strings.HasPrefix(v, "https://") || len(v) > 500 || strings.ContainsAny(v, " \t\r\n") {
+	if !strings.HasPrefix(v, "https://") || utf8.RuneCountInString(v) > 500 || strings.ContainsAny(v, " \t\r\n") {
 		return "公式ページのURLはhttpsで始まる500文字以内にしてください"
 	}
 	return ""

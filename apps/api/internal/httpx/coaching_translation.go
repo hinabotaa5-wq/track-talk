@@ -61,7 +61,8 @@ const (
 	// 遅延再生成で置き換わる。
 	// 版5: 文単位withholding（#1955）。検知文は翻訳に送らず原文のまま残すため、
 	// 旧訳（語単位マスキング済み文脈を含む）は再生成対象にする。
-	translationVersion int32 = 5
+	// 版6: 検知文と翻訳の境界で改行し、コーチの医療定型文には対訳を使用。
+	translationVersion int32 = 6
 
 	// 訳の対象レコードの種類。
 	refTypeReview       = "review"
@@ -703,12 +704,35 @@ var errReviewTranslationStopped = errors.New("review translation stopped")
 // 全文が検知された場合は外部呼び出し自体を行わず原文を返す。
 func (s *Server) translateOne(ctx context.Context, w translationWork) (string, error) {
 	dir, writer, source, heading := w.unit.dir, w.unit.writer, w.unit.source, w.unit.heading
+	if hasMedicalParagraph(w.unit) {
+		lines := strings.Split(source, "\n")
+		for i, line := range lines {
+			if replacement := medicalParagraph(w.unit, line); replacement != "" {
+				lines[i] = replacement
+				continue
+			}
+			if strings.TrimSpace(line) == "" {
+				continue
+			}
+			part := w
+			part.unit.source = line
+			text, err := s.translateOne(ctx, part)
+			if err != nil || text == "" {
+				return "", err
+			}
+			lines[i] = text
+		}
+		return strings.Join(lines, "\n"), nil
+	}
 	segments := commerce.SplitWithheldSentences(source)
 	if commerce.AllWithheld(segments) {
 		return source, nil
 	}
 	var out strings.Builder
 	for i := 0; i < len(segments); {
+		if out.Len() > 0 && (segments[i].Withheld != segments[i-1].Withheld) {
+			out.WriteByte('\n')
+		}
 		if segments[i].Withheld {
 			out.WriteString(segments[i].Text)
 			i++
@@ -854,8 +878,30 @@ func storedTranslationUsable(u translationUnit, ex db.CoachingTranslationItem) b
 	// 文単位withholding（#1955）の結果は、検知文が原文のまま残るため
 	// 残留言語の検証では弾かれてしまう。検知文がそのまま含まれていれば
 	// withholding済みの訳として表示・現行扱いする。
+	if hasMedicalParagraph(u) {
+		if ex.TranslationVersion < 6 {
+			return false
+		}
+		for _, line := range strings.Split(u.source, "\n") {
+			if replacement := medicalParagraph(u, line); replacement != "" {
+				if !strings.Contains(t, replacement) {
+					return false
+				}
+				continue
+			}
+			for _, seg := range commerce.SplitWithheldSentences(line) {
+				if seg.Withheld && !strings.Contains(t, seg.Text) {
+					return false
+				}
+			}
+		}
+		return true
+	}
 	segments := commerce.SplitWithheldSentences(u.source)
 	if commerce.HasWithheld(segments) {
+		if ex.TranslationVersion < 6 {
+			return false
+		}
 		for _, seg := range segments {
 			if seg.Withheld && !strings.Contains(t, seg.Text) {
 				return false

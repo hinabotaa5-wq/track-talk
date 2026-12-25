@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { useState, type FormEvent } from "react";
@@ -63,7 +64,7 @@ export function InjuryForm({ initial, returnTo, groupPart }: { initial?: Post; r
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form onSubmitCapture={validateLength} onSubmit={onSubmit} className="space-y-4">
       {groupPart ? (
         <p className="text-sm font-medium">{L("ケガ: {v0}", { v0: injuryBodyPartLabel(groupPart) })}</p>
       ) : (
@@ -79,7 +80,7 @@ export function InjuryForm({ initial, returnTo, groupPart }: { initial?: Post; r
       )}
       <label className="block text-sm font-medium">{L("タイトル(任意)")}<Input
           className="mt-1"
-          maxLength={120}
+          charLimit={120}
           placeholder={L("空欄なら詳細の冒頭が表示されます")}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
@@ -88,7 +89,7 @@ export function InjuryForm({ initial, returnTo, groupPart }: { initial?: Post; r
       <label className="block text-sm font-medium">{L("詳細")}<Textarea
           rows={8}
           className="mt-1"
-          maxLength={5000}
+          charLimit={5000}
           placeholder={L("いまの気持ちをそのまま書いてOKです")}
           value={body}
           onChange={(e) => setBody(e.target.value)}

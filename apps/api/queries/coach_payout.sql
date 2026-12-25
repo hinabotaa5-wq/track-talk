@@ -265,10 +265,10 @@ SELECT EXISTS (SELECT 1 FROM coach_profiles WHERE stripe_account_id = sqlc.arg(s
 
 -- name: OverdueCoachEarnings :many
 -- 支払期日を過ぎた未送金の報酬（穴調査 4-6）。国内は確定月の翌々月15日（繰り越し1回まで＋翌々月15日に全額、本体 #1501）、
--- 海外（Wise）は確定から30日。ListPayableCoachEarnings と同じく、異議・返金の保留中、精算対象外、
+-- 海外（Wise）は確定月の翌月15日と確定から30日の早い方（本体 #2486）。ListPayableCoachEarnings と同じく、異議・返金の保留中、精算対象外、
 -- 運営が止めている（suspended、留保）コーチ、テスト用コーチは除く。運営への知らせ用の集計で、送金はしない。
 -- アカウント退会で coach_id が外れた報酬（coach_id IS NULL）は送金先情報も消えているため、
--- 通常の期限超過と分けて withdrawn として数える。期日は早い方の確定から30日で見る。
+-- 通常の期限超過と分けて withdrawn として数える。期日は国内・海外それぞれの上の基準で見る。
 -- 退会済み分は、送金待ち・失敗の送金に紐づいたまま再送経路が無い分も含める。
 SELECT COALESCE(cp.country_code = 'JP', false)::boolean AS domestic,
        (e.coach_id IS NULL)::boolean AS withdrawn,
@@ -289,7 +289,12 @@ WHERE (e.payout_id IS NULL OR (e.coach_id IS NULL AND po.status IN ('pending', '
   AND ((cp.country_code = 'JP'
         AND date_trunc('month', e.confirmed_at AT TIME ZONE 'Asia/Tokyo') + interval '2 months 15 days'
             <= sqlc.arg(now)::timestamptz AT TIME ZONE 'Asia/Tokyo')
-    OR (COALESCE(cp.country_code, '') <> 'JP' AND e.confirmed_at <= sqlc.arg(now)::timestamptz - interval '30 days'))
+    -- 海外は「確定月の翌月15日」と「確定から30日目」の早い方が期日（取引条件・コーチ規約・報酬画面の約束、本体 #2486）。
+    -- 翌月15日は JST の暦で数え、16日 0:00 JST から超過とする（国内の翌々月15日と同じ数え方）。
+    OR (COALESCE(cp.country_code, '') <> 'JP'
+        AND (e.confirmed_at <= sqlc.arg(now)::timestamptz - interval '30 days'
+             OR date_trunc('month', e.confirmed_at AT TIME ZONE 'Asia/Tokyo') + interval '1 month 15 days'
+                <= sqlc.arg(now)::timestamptz AT TIME ZONE 'Asia/Tokyo')))
 GROUP BY 1, 2
 ORDER BY 2, 1 DESC;
 

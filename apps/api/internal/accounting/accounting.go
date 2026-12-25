@@ -103,11 +103,13 @@ type Event struct {
 	CouponIsDiscount bool
 }
 
-// CouponFlow はクーポン発行・活性化・失効・無効化の集計入力。
+// CouponFlow はクーポン発行・活性化・失効・無効化・使用の集計入力。
 // commerce_coupon_events（USD/JPY）と coaching_coupons（JPY 既存経路）を
 // 呼び出し側で同じ形に寄せる。AmountMinor はその時点の残高（額面）。
+// used は注文記録（order_records、ドルの注文だけ）を持たない円クーポンの使用で、
+// 注文の C と二重にならないよう、呼び出し側は coaching_coupons の使用だけを渡す（#2491）。
 type CouponFlow struct {
-	Kind        string // issued | activated | expired | canceled
+	Kind        string // issued | activated | expired | canceled | used
 	Currency    string
 	AmountMinor int64
 	OccurredAt  time.Time
@@ -384,7 +386,7 @@ func Summarize(in Input) Summary {
 			switch f.Kind {
 			case "activated":
 				cs.Coupon.ClosingDerivedMinor += f.AmountMinor
-			case "expired", "canceled":
+			case "expired", "canceled", "used":
 				cs.Coupon.ClosingDerivedMinor -= f.AmountMinor
 			}
 		}
@@ -404,6 +406,8 @@ func Summarize(in Input) Summary {
 		case "canceled":
 			cs.Coupon.CanceledCount++
 			cs.Coupon.CanceledMinor += f.AmountMinor
+		case "used":
+			cs.Coupon.UsedMinor += f.AmountMinor
 		}
 	}
 

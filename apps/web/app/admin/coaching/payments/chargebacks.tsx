@@ -1,5 +1,6 @@
 "use client";
 
+import { validateLength } from "@/lib/validate-length";
 import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -114,11 +115,11 @@ export function AdminChargebackDeterminations({ token }: { token: string | null 
           {x.reversed_at ? <p>取消：{x.reversal_reason === "dispute_won" ? "代金が戻ったため自動" : x.reversal_reason}（{formatDateTime(x.reversed_at)}）</p> : null}
           {x === active ? <div className="space-y-1">
             {x.state === "objection" ? <>
-              <label className="block">異議への回答（判定を維持する理由）<Input className="mt-1" maxLength={1000} value={texts[`resolve-objection:${x.id}`] ?? ""} onChange={e => setTexts(o => ({ ...o, [`resolve-objection:${x.id}`]: e.target.value }))} /></label>
-              <Button disabled={pending || !(texts[`resolve-objection:${x.id}`] ?? "").trim()} onClick={() => void answer(x, "resolve-objection")}>判定を維持して差引きを再開</Button>
+              <label className="block">異議への回答（判定を維持する理由）<Input className="mt-1" charLimit={1000} value={texts[`resolve-objection:${x.id}`] ?? ""} onChange={e => setTexts(o => ({ ...o, [`resolve-objection:${x.id}`]: e.target.value }))} /></label>
+              <Button disabled={pending || !(texts[`resolve-objection:${x.id}`] ?? "").trim()} onClickCapture={validateLength} onClick={() => void answer(x, "resolve-objection")}>判定を維持して差引きを再開</Button>
             </> : null}
-            <label className="block">取消の理由<Input className="mt-1" maxLength={1000} value={texts[`reverse:${x.id}`] ?? ""} onChange={e => setTexts(o => ({ ...o, [`reverse:${x.id}`]: e.target.value }))} /></label>
-            <Button disabled={pending || !(texts[`reverse:${x.id}`] ?? "").trim()} onClick={() => void answer(x, "reverse")}>判定を取り消す</Button>
+            <label className="block">取消の理由<Input className="mt-1" charLimit={1000} value={texts[`reverse:${x.id}`] ?? ""} onChange={e => setTexts(o => ({ ...o, [`reverse:${x.id}`]: e.target.value }))} /></label>
+            <Button disabled={pending || !(texts[`reverse:${x.id}`] ?? "").trim()} onClickCapture={validateLength} onClick={() => void answer(x, "reverse")}>判定を取り消す</Button>
           </div> : null}
         </div>)}
         {!active && d.status === "lost" && d.currency.toUpperCase() === "JPY" ? <div className="space-y-1">
@@ -126,8 +127,8 @@ export function AdminChargebackDeterminations({ token }: { token: string | null 
             <label className="block"><input type="radio" name={`responsible-${d.dispute_id}`} checked={responsible[d.dispute_id] === "yes"} onChange={() => setResponsible(o => ({ ...o, [d.dispute_id]: "yes" }))} /> コーチ起因（報酬を差し引く）</label>
             <label className="block"><input type="radio" name={`responsible-${d.dispute_id}`} checked={responsible[d.dispute_id] === "no"} onChange={() => setResponsible(o => ({ ...o, [d.dispute_id]: "no" }))} /> コーチ起因でない（差し引かない）</label>
           </fieldset>
-          <label className="block">判断理由（コーチに通知します）<Input className="mt-1" maxLength={1000} value={texts[`d:${d.dispute_id}`] ?? ""} onChange={e => setTexts(o => ({ ...o, [`d:${d.dispute_id}`]: e.target.value }))} /></label>
-          <Button disabled={pending || !responsible[d.dispute_id] || !(texts[`d:${d.dispute_id}`] ?? "").trim()} onClick={() => void determine(d)}>判定を記録する</Button>
+          <label className="block">判断理由（コーチに通知します）<Input className="mt-1" charLimit={1000} value={texts[`d:${d.dispute_id}`] ?? ""} onChange={e => setTexts(o => ({ ...o, [`d:${d.dispute_id}`]: e.target.value }))} /></label>
+          <Button disabled={pending || !responsible[d.dispute_id] || !(texts[`d:${d.dispute_id}`] ?? "").trim()} onClickCapture={validateLength} onClick={() => void determine(d)}>判定を記録する</Button>
         </div> : null}
       </li>;
     })}</ul>

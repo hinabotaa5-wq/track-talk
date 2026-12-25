@@ -15,7 +15,7 @@ export type ReferralWarning = false | "invalid" | "counted" | "self" | "not_firs
 export async function checkReferralInput(code: string, token: string | null): Promise<"ok" | Exclude<ReferralWarning, false>> {
   if (!code.trim()) return "ok";
   const result = await apiFetch<{ valid: boolean; already_counted?: boolean; reason?: string }>("/v1/coaching/referrals/check", {
-    method: "POST", token, body: JSON.stringify({ code }),
+    method: "POST", token, body: JSON.stringify({ code: code.trim() }),
   });
   if (result.valid) return "ok";
   if (result.reason === "already_counted" || result.already_counted) return "counted";
@@ -29,7 +29,7 @@ export async function checkReferralInput(code: string, token: string | null): Pr
 export type ReferralCheckStatus = "empty" | "checking" | "unchecked" | "ok" | Exclude<ReferralWarning, false>;
 
 export function useReferralCheck(code: string, token: string | null, enabled: boolean, delayMs = 400): ReferralCheckStatus {
-  const trimmed = enabled ? code.trim() : "";
+  const trimmed = enabled && [...code.trim()].length <= 32 ? code.trim() : "";
   const [checked, setChecked] = useState<{ code: string; status: ReferralCheckStatus } | null>(null);
   useEffect(() => {
     if (!trimmed) return;
@@ -102,18 +102,24 @@ export function ReferralInput({ code, onChange, warning, checking = false, appli
     <label className="block text-sm">
       {L("紹介コード")}
       <Input type="text" className="mt-1"
-        autoComplete="off" autoCapitalize="characters" maxLength={32} value={code} disabled={disabled}
+        autoComplete="off" autoCapitalize="characters" name="referral_code" charLimit={32} value={code} disabled={disabled}
         onChange={(event) => onChange(event.target.value)} />
     </label>
     <p className="text-xs">{L("初回購入で紹介コードを入力すると20%OFFになります。クーポンとは併用できません。クーポンを選ぶと紹介コード割引は使えず、その購入は紹介として数えられません。")}</p>
+    <ReferralResult warning={warning} checking={checking} applied={applied} />
+    {noOwnCode ? <p className="text-xs">{L("紹介コードを使って購入すると、この購入ではあなたの紹介コードは発行されません。")}</p> : null}
+  </div>;
+}
+
+export function ReferralResult({warning,checking,applied}: {warning:ReferralWarning;checking?:boolean;applied?:boolean}) {
+  return <>
     {warning === "counted" ? <p role="status" className="text-xs text-amber-300">{L("この紹介コードの紹介者には、あなたの購入がすでに数えられているため、割引は使えません。コードを外して定価で購入する場合は、もう一度確定してください。")}</p>
       : warning === "self" ? <p role="status" className="text-xs text-amber-300">{L("自分の紹介コードは使えません。コードを外して定価で購入する場合は、もう一度確定してください。")}</p>
       : warning === "not_first_purchase" ? <p role="status" className="text-xs text-amber-300">{L("紹介コードの20%割引は初回購入だけ使えます。コードを外して定価で購入する場合は、もう一度確定してください。")}</p>
       : warning ? <p role="status" className="text-xs text-amber-300">{L("この紹介コードは使えません。コードを外して定価で購入する場合は、もう一度確定してください。")}</p> : null}
     {checking && !warning ? <p role="status" className="text-xs text-slate-300">{L("紹介コードを確認しています")}</p> : null}
     {applied && !warning && !checking ? <p role="status" className="text-xs font-semibold text-emerald-300">{L("紹介コードを適用しました（20%OFF）")}</p> : null}
-    {noOwnCode ? <p className="text-xs">{L("紹介コードを使って購入すると、この購入ではあなたの紹介コードは発行されません。")}</p> : null}
-  </div>;
+  </>;
 }
 
 // 共有ボタンで送るリンク先はコーチ特集（本体 #2272。紹介コードは共有文中で渡し、購入時に入力する）。

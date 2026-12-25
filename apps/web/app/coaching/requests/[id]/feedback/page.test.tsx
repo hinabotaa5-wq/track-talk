@@ -52,7 +52,7 @@ it.each(["returned", "clarifying"])("B1: %s は既存フォームを表示する
   expect(apiFetch).toHaveBeenCalledWith("/v1/coaching/requests/review-1", { token: "token" });
   expect(container.textContent).toContain(label);
   expect(container.textContent).toContain(notice);
-  expect(textarea()?.maxLength).toBe(500);
+  expect(textarea()?.dataset.charLimit).toBe("500");
   expect(send().disabled).toBe(true);
   expect(router.replace).not.toHaveBeenCalled();
 });
