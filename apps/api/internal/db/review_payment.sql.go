@@ -451,13 +451,15 @@ WHERE pay.status = 'authorized' AND pay.capture_before IS NULL
   AND pay.payment_intent_id IS NOT NULL
   AND pay.authorized_at <= now() - interval '1 day'
   AND r.returned_at IS NULL
-ORDER BY pay.authorized_at, pay.id
+ORDER BY pay.updated_at, pay.id
 LIMIT 20
 `
 
 // 仮押さえの期限切れへの備え（本体 B-1）。円のカード払いは仮押さえ（manual capture）で、返却時に確定する。
 // 表示停止などで返却が仮押さえの期限（capture_before）を越えると、Stripe が仮押さえを取り消し、代金を受け取れなくなる。
 // 返却前の仮押さえで、期限をまだ Stripe から読んでいないもの。通常の流れで1日以内に返却されるものは読まない。
+// 読めなかった行は TouchReviewPayment で updated_at を進めて後ろに回すので、並びは updated_at にする
+// （authorized_at 順だと、読めない行が20件たまると後ろの行の期限がいつまでも埋まらない）。
 func (q *Queries) ListReviewPaymentsMissingCaptureBefore(ctx context.Context) ([]ReviewPayment, error) {
 	rows, err := q.db.Query(ctx, listReviewPaymentsMissingCaptureBefore)
 	if err != nil {
