@@ -192,10 +192,14 @@ export function AnnotationEditor({
   function onPointerUp() {
     const current = drawing.current;
     drawing.current = null;
-    if (current) setShapes((prev) => [...prev, current]);
+    if (!current) return;
+    if (current.tool === "pen" ? current.points.length < 2
+      : current.from.x === current.to.x && current.from.y === current.to.y) return;
+    setShapes((prev) => [...prev, current]);
   }
 
   async function save() {
+    if (!shapes.length) return;
     const canvas = canvasRef.current;
     if (!canvas || !captured) return;
     setSending(true);
@@ -286,7 +290,7 @@ export function AnnotationEditor({
         {captured ? (
           <>
             <Button type="button" variant="secondary" className="flex-1" onClick={() => { setCaptured(false); setShapes([]); }} disabled={sending}>{L("コマを選び直す")}</Button>
-            <Button type="button" className="flex-1" onClick={() => void save()} disabled={sending}>{sending ? L("保存しています…") : L("この写真を付ける")}</Button>
+            <Button type="button" className="flex-1" onClick={() => void save()} disabled={sending || !shapes.length}>{sending ? L("保存しています…") : L("この写真を付ける")}</Button>
           </>
         ) : null}
       </div>

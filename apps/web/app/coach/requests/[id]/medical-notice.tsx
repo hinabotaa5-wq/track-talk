@@ -31,7 +31,7 @@ export function useAnswerSafety(locale: Locale, form: RefObject<HTMLFormElement 
   }
 
   function insert(fields: AnswerField[], fallback: number, text: string) {
-    const field = fields.find(({ key }) => key === lastField.current) ?? fields[fallback];
+    const field = fields.find(({ key }) => key === lastField.current) ?? fields.find(f => !f.value.trim()) ?? fields[fallback];
     if (!field) return;
     setOverflow(false);
     setDuplicate(false);
@@ -40,7 +40,7 @@ export function useAnswerSafety(locale: Locale, form: RefObject<HTMLFormElement 
       return;
     }
     const next = field.value ? field.value + "\n\n" + text : text;
-    if (next.length > field.limit) {
+    if ([...next.trim()].length > field.limit) {
       setOverflow(true);
       return;
     }

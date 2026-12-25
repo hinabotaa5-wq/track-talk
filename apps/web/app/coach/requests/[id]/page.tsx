@@ -441,7 +441,8 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
         disabled={pending}
       />
       {errors.form ? <p className="text-sm text-red-400">{errors.form}</p> : null}
-      <Button type="submit" className="w-full" disabled={pending}>
+      <Button type="submit" className="w-full" disabled={pending || standardValues.some((v,i) => !v.trim() || [...v.trim()].length > maxStandardResponseChars || (minLengthApplies && minState.remaining[i] > 0))
+        || (minLengthApplies && minState.totalRemaining > 0) || offerBodies.some(v => [...v.trim()].length > maxResponseChars)}>
         {pending ? t(locale, "common.sending") : t(locale, "coach.detail.sendResponse")}
       </Button>
     </form>
@@ -712,7 +713,10 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       {errors.annotation_photo_ids ? <p className="text-sm text-red-400">{errors.annotation_photo_ids}</p> : null}
       {errors.sections ? <p className="text-sm text-red-400">{errors.sections}</p> : null}
       {errors.form ? <p className="text-sm text-red-400">{errors.form}</p> : null}
-      <Button type="submit" className="w-full" disabled={pending}>
+      <Button type="submit" className="w-full" disabled={pending || groups.some(group => {
+        const value = sections[group.position] ?? "";
+        return !value.trim() || [...value.trim()].length > maxPremiumSectionChars || (minLengthApplies && !sectionState(value).ok);
+      }) || (!videoFormat && (!summary.trim() || [...summary.trim()].length > maxPremiumSummaryChars || (minLengthApplies && !summaryState.ok)))}>
         {pending ? t(locale, "common.sending") : L("回答を送る")}
       </Button>
     </form>
@@ -805,6 +809,7 @@ export default function CoachReviewRequestPage() {
   const [startError, setStartError] = useState("");
   const { pending: starting, acquire: acquireStart, release: releaseStart } = useActionLock();
   // 直前に送った種類。返答の完了表示は送信ボタンの下に消さずに出し、差し戻し・補足は画面中央のカードで3秒後に消す。
+  const [withdrawn, setWithdrawn] = useState(false);
   const [sent, setSent] = useState<"response" | "info" | "clarification" | null>(null);
   const answerRef = useRef<HTMLDivElement>(null);
   const sentBannerRef = useRef<HTMLDivElement>(null);
@@ -863,6 +868,10 @@ export default function CoachReviewRequestPage() {
 
   if (error) return <p className="text-sm text-red-400">{error}</p>;
   if (loading || !session || !request) return <PageLoading screen label={t(locale, "common.loading")} />;
+  if (withdrawn) return <div className="space-y-4">
+    <p role="status">{L("返却しました。選手に通知し、支払いは取り消し・返金されます。")}</p>
+    <button type="button" className="underline" onClick={() => router.push("/coach/reviewing")}>{L("一覧に戻る")}</button>
+  </div>;
   if (request.health_hold) return <p role="status" className="mx-auto max-w-md rounded-xl border p-4">{L("運営が内容を確認しています")}</p>;
 
   const response = request.response;
@@ -947,7 +956,7 @@ export default function CoachReviewRequestPage() {
       ) : null}
 
       {request.status === "in_review" || (request.status === "needs_info" && request.info_request?.from_status === "in_review") ? (
-        <CoachWithdrawForm requestID={request.id} token={token} onWithdrawn={() => { clearCoachAnswerDraft(request.id); router.push("/coach/reviewing"); }} />
+        <CoachWithdrawForm requestID={request.id} token={token} onWithdrawn={() => { clearCoachAnswerDraft(request.id); setWithdrawn(true); }} />
       ) : null}
 
       {response ? (
