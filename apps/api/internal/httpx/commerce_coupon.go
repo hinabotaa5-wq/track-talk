@@ -919,9 +919,14 @@ func (s *Server) expireCommerceCouponCandidate(ctx context.Context, couponID str
 			return false, false, err
 		}
 	}
+	heldOrder := coupon.ReservedOrderID
 	if coupon.ExpireReservation(now) {
 		released = coupon.Status == commerce.CouponAvailable
 		expired = coupon.Status == commerce.CouponExpired
+		// 払われずに切れた確保で差し引いていた紹介の相殺を戻す（本体 #2488。円は releaseReviewCoupon）。
+		if err := restoreUnpaidUSDHoldOffset(ctx, q, heldOrder); err != nil {
+			return false, false, err
+		}
 	} else if coupon.Expire(now) {
 		expired = true
 	} else {

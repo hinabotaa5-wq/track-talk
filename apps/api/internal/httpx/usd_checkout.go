@@ -605,6 +605,38 @@ func (s *Server) openUSDCheckout(ctx context.Context, orderID string, owner uuid
 	return session, err
 }
 
+// restoreUnpaidUSDHoldOffset は、払われずに確保が切れたドルの注文で、クーポン確保時に差し引いた紹介の相殺
+// （offset_use）を戻す（本体 #2488）。円の releaseReviewCoupon、ドルの全額返金（usd_refund.go）と同じ
+// kind・冪等キー（offset-restore:注文ID）を使うので、同じ注文で二重に戻らない。支払い済みの注文は戻さない
+// （使ったクーポンの相殺は、全額返金のときだけ返金側が戻す）。
+func restoreUnpaidUSDHoldOffset(ctx context.Context, q *db.Queries, orderID string) error {
+	if orderID == "" {
+		return nil
+	}
+	kind, _, _, off, _, err := q.USDCheckoutDiscountSnapshot(ctx, orderID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if kind == nil || *kind != "coupon" || off <= 0 {
+		return nil
+	}
+	order, err := q.GetCommerceOrder(ctx, orderID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if order.PaidAt != nil {
+		return nil
+	}
+	_, err = q.ReferralOffsetApply(ctx, order.UserID, "USD", off, "offset_restore", "offset-restore:"+orderID)
+	return err
+}
+
 // Stripe's hosted session cannot automatically expire before its minimum
 // lifetime. Close an open session before making the coupon spendable again.
 // A completed payment keeps its hold for the completion handler.
