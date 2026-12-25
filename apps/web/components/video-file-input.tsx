@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { L } from "@/lib/i18n";
 
 // 動画選択欄の共通部品（本体 #2280）。
-// ボタンを押してからファイルを受け取り、親の確認（長さ・容量・形式）が終わるまで
+// ファイルを受け取ってから親の確認（長さ・容量・形式）が終わるまで
 // 「受け取っています」を出し、選ばずに閉じたらその旨を出し、受け付けなかった理由は
 // 入力欄の直下に出してその場所へスクロールする。無言で消えたように見せない。
 export function VideoFileInput({
@@ -12,11 +12,13 @@ export function VideoFileInput({
   error,
   disabled,
   onPick,
+  onOpen,
 }: {
   label: ReactNode;
   error?: string | null;
   disabled?: boolean;
   // 親の確認処理。Promise を返す間は「受け取っています」を保つ。
+  onOpen?: () => void;
   onPick: (file: File) => void | Promise<void>;
 }) {
   const [receiving, setReceiving] = useState(false);
@@ -36,7 +38,7 @@ export function VideoFileInput({
   // ピッカーを閉じて画面にフォーカスが戻ってから少し待っても change が来なければ
   // 選ばれなかったものとして知らせる。後からファイルが届いたら表示は消す。
   useEffect(() => {
-    if (!receiving) return;
+
     let timer: number | undefined;
     const onFocus = () => {
       window.clearTimeout(timer);
@@ -52,7 +54,7 @@ export function VideoFileInput({
       window.clearTimeout(timer);
       window.removeEventListener("focus", onFocus);
     };
-  }, [receiving]);
+  }, []);
 
   function finishCancelled() {
     if (!waiting.current || picked.current) return;
@@ -80,7 +82,7 @@ export function VideoFileInput({
         <span className="block text-xs text-slate-300">{L("iCloudの動画は選択に時間がかかることがあります。事前に端末へダウンロードしてください。")}</span>
         <input
           ref={inputRef}
-          className="block w-full text-sm text-slate-300 file:mr-3 file:rounded-full file:border-0 file:bg-white/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-100"
+          className="block w-full text-[0px] text-transparent file:text-sm file:mr-3 file:rounded-full file:border-0 file:bg-white/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-100"
           type="file"
           accept="video/mp4,video/quicktime,video/webm"
           disabled={disabled}
@@ -88,7 +90,7 @@ export function VideoFileInput({
             waiting.current = true;
             picked.current = false;
             setCancelled(false);
-            setReceiving(true);
+            onOpen?.();
           }}
           onChange={(e) => {
             const file = e.target.files?.[0] ?? null;
@@ -99,6 +101,7 @@ export function VideoFileInput({
               return;
             }
             picked.current = true;
+            setReceiving(true);
             setCancelled(false);
             void Promise.resolve(onPick(file)).finally(() => {
               waiting.current = false;
@@ -113,7 +116,7 @@ export function VideoFileInput({
       {!receiving && cancelled ? (
         <p role="status" className="text-sm text-slate-300">{L("動画は選ばれませんでした")}</p>
       ) : null}
-      {error ? (
+      {error && !cancelled && !receiving ? (
         <p ref={errorRef} role="alert" className="text-sm text-red-400">{error}</p>
       ) : null}
     </div>

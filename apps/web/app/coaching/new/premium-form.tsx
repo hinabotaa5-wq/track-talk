@@ -982,7 +982,7 @@ export function PremiumRequestForm() {
                     </div>
                   ) : (
                     <div className="space-y-1">
-                      <VideoFileInput
+                      <VideoFileInput onOpen={() => setUnitVideoError(null)}
                         label={L("動画を追加する")}
                         error={unitVideoError?.unitKey === unit.key ? unitVideoError.text : null}
                         disabled={pending}

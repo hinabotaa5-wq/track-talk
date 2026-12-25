@@ -1979,7 +1979,7 @@ it("#2089: 選んだ動画を小さく再生できる表示にし、確認画面
     const confirmVideo = confirmSection()!.querySelector("video")!;
     expect(confirmVideo).not.toBeNull();
     expect(confirmVideo.controls).toBe(true);
-    expect(confirmVideo.getAttribute("src")).toBe("blob:preview");
+    expect(confirmVideo.getAttribute("src")).toBe("blob:preview#t=0.1");
     expect(confirmSection()!.textContent).toContain("run.mp4");
     // 戻る：記入欄へ戻り、動画・文章・同意チェックが保持される。
     await act(async () => [...confirmSection()!.querySelectorAll("button")].find((b) => b.textContent === "戻って直す")!.click());

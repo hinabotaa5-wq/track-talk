@@ -35,10 +35,12 @@ export function SelectedVideoPreview({ file }: { file: File }) {
         <video
           // blob: URL はブラウザ生成で中身を選べないが、属性へ入れる前に
           // encodeURI で引用符や山括弧などのメタ文字を潰しておく。
-          src={encodeURI(url)}
+          src={encodeURI(url) + "#t=0.1"}
+          key={url}
+          onError={e => { e.currentTarget.hidden = true; }}
           controls
           playsInline
-          preload="metadata"
+          preload="auto"
           aria-label={L("選んだ動画のプレビュー")}
           className="h-28 w-44 max-w-full rounded-lg bg-black object-contain"
         />
