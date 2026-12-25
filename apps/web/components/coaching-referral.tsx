@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -129,7 +129,7 @@ const REFERRAL_SHARE_URL = "https://track-talk.netlify.app/coaching";
 
 // 新規付与の条件。付与済みの固定額は実際に発行した条件を表示する。
 const referralHeadline = () => L("友達もあなたも20%OFF！");
-const referralBody = () => L("誰かがこのIDを使って購入するとあなたは20%オフのクーポンがもらえます");
+const referralBody = () => L("誰かがこの紹介コードを使って購入するとあなたは20%オフのクーポンがもらえます");
 // クーポンの条件。API の referralRewardTerms と同じ（必ず揃える）。
 const couponTerms = () => L("20%OFFクーポン1枚：最低利用額・割引上限なし／有効化から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで／紹介コードの割引とは併用できません");
 
@@ -156,33 +156,69 @@ function downloadImage(blob: Blob) {
 
 // 「インスタ共有用」：紹介ID入りのストーリー画像を作り、共有シート（なければダウンロード）へ渡す（本体 #2541）。
 // 共有シートを閉じたとき（AbortError）は何もしない。生成に失敗したときだけステータスに出す。
-function useStoryImageShare(code: string, setStatus: (status: string) => void) {
+// Safari は navigator.share をユーザー操作の直後にしか許さないため、画像はカードの表示後の空き時間に
+// 先に作っておき、押したときは待たずに共有シートを開く（再監査 U-1）。間に合わなかったときだけ待ってから渡す。
+type StoryImageEntry = { key: string; promise: Promise<Blob>; blob?: Blob };
+
+function useStoryImageShare(code: string, active: boolean, setStatus: (status: string) => void) {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const entryRef = useRef<StoryImageEntry | null>(null);
+  // 同じ言語・同じコードの画像は1回だけ作る。失敗したら次に押したときに作り直す。
+  const prepare = useCallback((): StoryImageEntry => {
+    const locale = currentLocale();
+    const key = `${locale}:${code}`;
+    const current = entryRef.current;
+    if (current && current.key === key) return current;
+    const entry: StoryImageEntry = { key, promise: createReferralStoryImage(code, locale) };
+    entry.promise.then((blob) => { entry.blob = blob; }, () => { if (entryRef.current === entry) entryRef.current = null; });
+    entryRef.current = entry;
+    return entry;
+  }, [code]);
+  useEffect(() => {
+    if (!active) return;
+    const idle = window as Window & {
+      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof idle.requestIdleCallback === "function") {
+      const id = idle.requestIdleCallback(() => { prepare(); }, { timeout: 3000 });
+      return () => idle.cancelIdleCallback?.(id);
+    }
+    const id = window.setTimeout(() => { prepare(); }, 500);
+    return () => window.clearTimeout(id);
+  }, [active, prepare]);
+  const deliver = async (blob: Blob) => {
+    const file = new File([blob], STORY_FILE_NAME, { type: STORY_MIME });
+    if (typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] });
+        trackEvent("story_image_shared");
+        return;
+      } catch (error) {
+        if (isAbortError(error)) return;
+      }
+    }
+    downloadImage(blob);
+    trackEvent("story_image_downloaded");
+  };
   const share = async () => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
     try {
-      let blob: Blob;
-      try {
-        blob = await createReferralStoryImage(code, currentLocale());
-      } catch {
-        setStatus(L("画像を作れませんでした"));
-        return;
-      }
-      const file = new File([blob], STORY_FILE_NAME, { type: STORY_MIME });
-      if (typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+      const entry = prepare();
+      let blob = entry.blob;
+      if (!blob) {
         try {
-          await navigator.share({ files: [file] });
-          trackEvent("story_image_shared");
+          blob = await entry.promise;
+        } catch {
+          setStatus(L("画像を作れませんでした"));
           return;
-        } catch (error) {
-          if (isAbortError(error)) return;
         }
       }
-      downloadImage(blob);
-      trackEvent("story_image_downloaded");
+      // 作り済みなら、ここまで await を挟まずに共有シートを開く。
+      await deliver(blob);
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -193,7 +229,7 @@ function useStoryImageShare(code: string, setStatus: (status: string) => void) {
 
 function ReferralCard({ referral, variant = "full" }: { referral: Referral; variant?: "full" | "compact" }) {
   const [copyStatus, setCopyStatus] = useState("");
-  const story = useStoryImageShare(referral.code, setCopyStatus);
+  const story = useStoryImageShare(referral.code, referral.active, setCopyStatus);
   const { code, active, granted_at, expires_at } = referral;
   const compact = variant === "compact";
   const fixed = referral.amount_yen != null && referral.amount_yen > 0 && !referral.discount_percent;
@@ -235,7 +271,7 @@ function ReferralCard({ referral, variant = "full" }: { referral: Referral; vari
       }}>{L("共有")}</Button> : null}
       {active ? <Button type="button" variant="secondary" className="shrink-0 whitespace-nowrap px-3" disabled={story.busy} onClick={story.share}>{L("インスタ共有用")}</Button> : null}
     </div>
-    {active ? <p className="text-xs text-slate-400">{L("空欄に @tracktalk.office をメンションしてね")}</p> : null}
+    {active ? <p className="text-xs text-slate-400">{L("インスタ共有用の画像では、右下の点線の枠に @tracktalk.office をメンションしてね")}</p> : null}
     {copyStatus ? <p role="status" className="text-xs">{copyStatus}</p> : null}
     {fixedReward ? <p className="text-sm font-semibold">{fixedReward}</p> : null}
     {(referral.pending_count ?? 0) > 0 ? <p className="text-sm font-semibold">{L("付与待ちの20%OFFクーポン {v0}枚（コーチから回答が返却された時点で使えます）", { v0: referral.pending_count })}</p> : null}
