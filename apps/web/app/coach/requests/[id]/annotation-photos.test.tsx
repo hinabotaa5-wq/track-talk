@@ -226,6 +226,7 @@ it("コマを取り込み、ペン・直線・矢印・丸で描け（文字は�
   expect(editor.querySelector("video")?.getAttribute("crossorigin")).toBe("anonymous");
   await captureFrame(editor);
   expect(drawn).toContain("drawImage");
+  expect(button("この写真を付ける", editor).disabled).toBe(true);
   const canvas = editor.querySelector('[data-testid="annotation-canvas"]') as HTMLCanvasElement;
   // 長辺1600pxに縮めて取り込む。
   expect([canvas.width, canvas.height]).toEqual([1600, 900]);
@@ -269,6 +270,7 @@ it("2枚付けると入口が消え、外すとまた出る。API の欄エラ�
     await click("動画のコマに描き込んで写真を付ける");
     const editor = container.querySelector('[data-testid="annotation-editor"]')!;
     await captureFrame(editor);
+    await stroke(editor.querySelector("canvas")!, [10,10], [80,60]);
     await click("この写真を付ける", editor);
   }
   const picker = () => container.querySelector('[data-testid="annotation-photo-picker"]')!;
@@ -292,6 +294,7 @@ it("プレミアム：グループごとに注釈写真を付けて、sections �
   await click("動画のコマに描き込んで写真を付ける", pickers[0]);
   const editor = form.querySelector('[data-testid="annotation-editor"]')!;
   await captureFrame(editor);
+  await stroke(editor.querySelector("canvas")!, [10,10], [80,60]);
   await click("この写真を付ける", editor);
   const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
   await fill(areas[0], "レースの回答");
@@ -320,6 +323,7 @@ it("#2092 注釈写真が下書きで復元され、送信後に下書きが破�
   await click("動画のコマに描き込んで写真を付ける");
   const editor = container.querySelector('[data-testid="annotation-editor"]')!;
   await captureFrame(editor);
+  await stroke(editor.querySelector("canvas")!, [10,10], [80,60]);
   await click("この写真を付ける", editor);
   expect(localStorage.getItem("coach-answer-draft:r1:standard")).toContain("p");
   await act(async () => root.unmount());
