@@ -46,8 +46,8 @@ func TestCoachingTranslationPrompt(t *testing.T) {
 			t.Fatalf("ja->en prompt missing lane-number rule %q:\n%s", want, jaToEn)
 		}
 	}
-	if translationVersion != 5 {
-		t.Fatalf("translationVersion = %d, want 5", translationVersion)
+	if translationVersion != 6 {
+		t.Fatalf("translationVersion = %d, want 6", translationVersion)
 	}
 
 	enToJa := coachingTranslationPrompt(toJapanese, writerCoach, textTranslationFormat, "Run fast", true)
