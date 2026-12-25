@@ -1,4 +1,5 @@
 "use client";
+import { reviewPlainText } from "@/lib/review-plain-text";
 import { originalTextClass, type DisplayedText } from "@/lib/coaching-display";
 import { TranslationNotices } from "@/components/translation-notice";
 import { HealthInfoNotice } from "@/components/health-info-notice";
@@ -150,8 +151,8 @@ export function ReviewInfoHistory({ info, viewer, body }: { info: ReviewInfoRequ
         {waiting ? (viewer === "coach" ? L("差し戻し中（依頼者の再提出を待っています）") : L("コーチから依頼内容の確認が届いています")) : L("内容確認の差し戻し（再提出済み）")}
       </p>
       {info.reason ? <p className="text-xs text-slate-200">{L("種類：{v0}", { v0: reviewInfoReasonLabels[info.reason] })}</p> : null}
-      <p className="whitespace-pre-wrap break-words">{L("コーチの質問：{body}", { body: shown.text })}</p>
-      {shown.original !== null ? <p lang={shown.originalLang} className={originalTextClass}>{shown.original}</p> : null}
+      <p className="whitespace-pre-wrap break-words">{L("コーチの質問：{body}", { body: reviewPlainText(shown.text) })}</p>
+      {shown.original !== null ? <p lang={shown.originalLang} className={originalTextClass}>{reviewPlainText(shown.original)}</p> : null}
       <TranslationNotices states={[shown.state]} />
       {waiting ? (
         <p className="text-xs text-slate-200">{L("再提出の期限：{v0}（過ぎると依頼は終了し、お支払いは取り消し・返金されます）", { v0: formatDateTime(info.resubmit_by) })}</p>

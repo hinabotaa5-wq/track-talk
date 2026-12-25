@@ -1,5 +1,6 @@
 "use client";
 
+import { reviewPlainText } from "@/lib/review-plain-text";
 import { CoachingVideo } from "@/components/coaching-video";
 import { AnnotationPhotoPicker } from "@/components/annotation-photos";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -648,8 +649,8 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
               {focus ? (
                 <div className="space-y-0.5">
                   <p className="text-xs font-semibold text-slate-300">{videoFormat ? L("この動画について見てほしいこと") : L("意識していること・目的・見てほしいこと")}</p>
-                  <p className="whitespace-pre-wrap break-words text-sm">{focus.text}</p>
-                  {focus.original != null ? <p lang={focus.originalLang} className={originalTextClass}>{L("原文")}: {focus.original}</p> : null}
+                  <p className="whitespace-pre-wrap break-words text-sm">{reviewPlainText(focus.text)}</p>
+                  {focus.original != null ? <p lang={focus.originalLang} className={originalTextClass}>{L("原文")}: {reviewPlainText(focus.original)}</p> : null}
                   <TranslationNotices states={[focus.state]} />
                 </div>
               ) : null}
@@ -785,8 +786,8 @@ function AthleteInfo({ request }: { request: CoachReviewRequest }) {
         <div key={row.label} className="space-y-0.5">
           <dt className="text-xs font-semibold text-slate-300">{row.label}</dt>
           <dd className="whitespace-pre-wrap break-words text-sm">
-            {row.shown ? row.shown.text : row.value}
-            {row.shown?.original != null ? <span lang={row.shown.originalLang} className={`block ${originalTextClass}`}>{L("原文")}: {row.shown.original}</span> : null}
+            {reviewPlainText(row.shown ? row.shown.text : row.value)}
+            {row.shown?.original != null ? <span lang={row.shown.originalLang} className={`block ${originalTextClass}`}>{L("原文")}: {reviewPlainText(row.shown.original)}</span> : null}
           </dd>
         </div>
       ))}
@@ -913,8 +914,8 @@ export default function CoachReviewRequestPage() {
         ) : null}
         {isPremium(request) ? null : (<>
         <div className="space-y-1">
-          <p className="whitespace-pre-wrap break-words text-sm">{question ? question.text : reviewQuestionText(request)}</p>
-          {question?.original != null ? <p lang={question.originalLang} className={originalTextClass}>{L("原文")}: {question.original}</p> : null}
+          <p className="whitespace-pre-wrap break-words text-sm">{reviewPlainText(question ? question.text : reviewQuestionText(request))}</p>
+          {question?.original != null ? <p lang={question.originalLang} className={originalTextClass}>{L("原文")}: {reviewPlainText(question.original)}</p> : null}
           {question ? <TranslationNotices states={[question.state]} /> : null}
           <p className="text-xs text-slate-300"><time dateTime={request.created_at}>{formatDateTime(request.created_at)}</time></p>
         </div>

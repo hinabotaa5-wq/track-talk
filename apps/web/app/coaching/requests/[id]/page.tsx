@@ -1,4 +1,5 @@
 "use client";
+import { reviewPlainText } from "@/lib/review-plain-text";
 import { TranslationConsentPromptBox } from "@/components/translation-consent";
 import { CoachingVideo } from "@/components/coaching-video";
 import { privacyHrefForResidence } from "@/lib/legal-links";
@@ -415,7 +416,7 @@ function ReviewRequestView() {
                 <dd className="whitespace-pre-wrap break-words text-sm">{translateStoredText(request.subject_description)}</dd>
               </dl>
             ) : null}
-            <p className="whitespace-pre-wrap break-words text-sm">{reviewQuestionText(request)}</p>
+            <p className="whitespace-pre-wrap break-words text-sm">{reviewPlainText(reviewQuestionText(request))}</p>
           </div>
         )}
       </section>
@@ -466,7 +467,7 @@ function PremiumAthleteInfo({ request }: { request: ReviewRequest }) {
       {rows.map((row) => (
         <div key={row.label} className="space-y-0.5">
           <dt className="text-xs font-semibold text-slate-300">{row.label}</dt>
-          <dd className="whitespace-pre-wrap break-words text-sm">{row.value}</dd>
+          <dd className="whitespace-pre-wrap break-words text-sm">{reviewPlainText(row.value)}</dd>
         </div>
       ))}
     </dl>
