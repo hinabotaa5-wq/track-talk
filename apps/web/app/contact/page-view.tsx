@@ -14,7 +14,7 @@ export function ContactView() {
       <div><dt className="font-semibold">{L("運営者")}</dt><dd className="mt-1 text-slate-300">{L("TrackTalk運営者")}</dd></div>
       <div><dt className="font-semibold">{L("メールアドレス")}</dt><dd className="mt-1"><a href={`mailto:${supportEmail}`} className="text-blue-300 underline">{supportEmail}</a></dd><dd className="mt-1 text-slate-300">{L("通常は数日以内に返信します")}</dd></div>
     </dl>
-    <section id="child-safety" className="space-y-2 rounded-xl border border-amber-300/40 p-4 text-sm leading-6 text-slate-200">
+    <section id="child-safety" className="scroll-mt-20 space-y-2 rounded-xl border border-amber-300/40 p-4 text-sm leading-6 text-slate-200">
       <h2 className="text-base font-semibold text-white">{L("未成年の安全に関する通報・相談")}</h2>
       <p className="font-semibold text-amber-100">{L("緊急時は、まず警察（110番）・児童相談所（189）に連絡してください。")}</p>
       <p>{L("コーチからサービス外（SNSのDMなど）で直接連絡が来たり、連絡先を聞かれたりしたら、応じずに運営へお知らせください。")}</p>
@@ -50,7 +50,7 @@ export function ContactView() {
       <p>{L("パスワード・認証コード・カード番号は送らないでください。")}</p>
       <p>{L("個人情報の晒し、未成年者の安全に関わる問題、脅迫などで緊急の場合は、件名に「緊急」と併記してください。生命・身体に危険がある場合は、まず警察（110番）などに連絡してください。")}</p>
     </section>
-    <section id="coach" className="space-y-2 text-sm leading-7 text-slate-300">
+    <section id="coach" className="scroll-mt-20 space-y-2 text-sm leading-7 text-slate-300">
       <h2 className="text-base font-semibold text-slate-100">{L("コーチの方へ（書面交付の請求・業務委託の相談）")}</h2>
       <p>{L("取引条件の書面交付の請求や業務委託に関する相談・申出は、次のメールアドレスで受け付けます。")} <a className="text-blue-300 underline" href={`mailto:${supportEmail}`}>{supportEmail}</a></p>
       <p>{L("ログインしている場合は、マイページの")}<Link href="/me/contact" className="text-blue-300 underline">{L("お問い合わせ")}</Link>{L("も利用できます。")}</p>
