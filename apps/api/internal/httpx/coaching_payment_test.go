@@ -41,7 +41,9 @@ type fakeStripe struct {
 	// テストごとに re_1 から振り直すと、共有 DB に残った前テストの
 	// usd_reward_events（event_key='refund:re_1'）と衝突し、後続テストの
 	// 返金記録が黙って捨てられる（#2531 の CI 失敗）。
-	refundIDs          []string
+	refundIDs []string
+	// Dashboard で作られた想定の返金 ID（refundID の範囲外で返す、fake ごとに固定）。
+	dashboardRefundID  string
 	refundResultStatus string
 	// 仮押さえの確定・取り消しを受けた PaymentIntent。
 	captured []string
@@ -169,10 +171,17 @@ func (f *fakeStripe) refundList() []url.Values {
 }
 
 // refundID は i 番目に作った返金の ID を返す。
+// まだ作っていない場合は、Dashboard で作られた返金の ID として一意な値を返す。
 func (f *fakeStripe) refundID(i int) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.refundIDs[i]
+	if i < len(f.refundIDs) {
+		return f.refundIDs[i]
+	}
+	if f.dashboardRefundID == "" {
+		f.dashboardRefundID = "re_dashboard_" + uuid.NewString()
+	}
+	return f.dashboardRefundID
 }
 
 func setupStripe(t *testing.T) (http.Handler, *fakeStripe) {
