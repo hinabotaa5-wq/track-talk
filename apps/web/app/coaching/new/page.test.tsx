@@ -1354,7 +1354,7 @@ it.each([true, false])("B4: 選手情報の任意4欄を確認画面と送信内
   expect(inputs.map((i) => i.maxLength)).toEqual([100, 50, 100, 300]);
   expect(inputs[0].getAttribute("placeholder")).toBe("例：11.20、1:58.30");
   // 差分監査 U-1：中・長距離の「1:58.30」の「:」を打てるよう、タイム欄も通常のキーボード（#2282 の小数キーボードを外した）。
-  expect(inputs.map((i) => i.getAttribute("inputmode"))).toEqual([null, null, null, null]);
+  expect(inputs.map((i) => i.getAttribute("inputmode"))).toEqual([null, "text", null, null]);
   expect(inputs[1].getAttribute("placeholder")).toBe("例：-1.2");
   expect(inputs[3].getAttribute("placeholder")).toBe("例：接地で地面を押すこと");
   const setValue = async (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
