@@ -204,7 +204,7 @@ func (q *Queries) GetCommerceCouponPairForUpdate(ctx context.Context, pairKey st
 }
 
 const getCommerceReferralCountByOrder = `-- name: GetCommerceReferralCountByOrder :one
-SELECT count_id, order_id, referrer_id, referee_id, purchased_at, coupon_used, status, pair_key, created_at, updated_at FROM commerce_referral_counts WHERE order_id = $1::text
+SELECT count_id, order_id, referrer_id, referee_id, purchased_at, coupon_used, status, pair_key, created_at, updated_at, referral_code FROM commerce_referral_counts WHERE order_id = $1::text
 `
 
 func (q *Queries) GetCommerceReferralCountByOrder(ctx context.Context, orderID string) (CommerceReferralCount, error) {
@@ -221,6 +221,7 @@ func (q *Queries) GetCommerceReferralCountByOrder(ctx context.Context, orderID s
 		&i.PairKey,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ReferralCode,
 	)
 	return i, err
 }
@@ -441,22 +442,23 @@ func (q *Queries) InsertCommerceCouponPair(ctx context.Context, arg InsertCommer
 
 const insertCommerceReferralCount = `-- name: InsertCommerceReferralCount :one
 INSERT INTO commerce_referral_counts (
-    count_id, order_id, referrer_id, referee_id, purchased_at, coupon_used, status)
+    count_id, order_id, referrer_id, referee_id, purchased_at, coupon_used, status, referral_code)
 VALUES ($1::text, $2::text,
         $3::uuid, $4::uuid,
         $5::timestamptz, $6::boolean,
-        $7::text)
-RETURNING count_id, order_id, referrer_id, referee_id, purchased_at, coupon_used, status, pair_key, created_at, updated_at
+        $7::text, $8::text)
+RETURNING count_id, order_id, referrer_id, referee_id, purchased_at, coupon_used, status, pair_key, created_at, updated_at, referral_code
 `
 
 type InsertCommerceReferralCountParams struct {
-	CountID     string    `json:"count_id"`
-	OrderID     string    `json:"order_id"`
-	ReferrerID  uuid.UUID `json:"referrer_id"`
-	RefereeID   uuid.UUID `json:"referee_id"`
-	PurchasedAt time.Time `json:"purchased_at"`
-	CouponUsed  bool      `json:"coupon_used"`
-	Status      string    `json:"status"`
+	CountID      string    `json:"count_id"`
+	OrderID      string    `json:"order_id"`
+	ReferrerID   uuid.UUID `json:"referrer_id"`
+	RefereeID    uuid.UUID `json:"referee_id"`
+	PurchasedAt  time.Time `json:"purchased_at"`
+	CouponUsed   bool      `json:"coupon_used"`
+	Status       string    `json:"status"`
+	ReferralCode *string   `json:"referral_code"`
 }
 
 func (q *Queries) InsertCommerceReferralCount(ctx context.Context, arg InsertCommerceReferralCountParams) (CommerceReferralCount, error) {
@@ -468,6 +470,7 @@ func (q *Queries) InsertCommerceReferralCount(ctx context.Context, arg InsertCom
 		arg.PurchasedAt,
 		arg.CouponUsed,
 		arg.Status,
+		arg.ReferralCode,
 	)
 	var i CommerceReferralCount
 	err := row.Scan(
@@ -481,6 +484,7 @@ func (q *Queries) InsertCommerceReferralCount(ctx context.Context, arg InsertCom
 		&i.PairKey,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ReferralCode,
 	)
 	return i, err
 }
@@ -771,7 +775,7 @@ func (q *Queries) ListCommerceCouponsToRemind(ctx context.Context, arg ListComme
 }
 
 const listCommerceReferralCounts = `-- name: ListCommerceReferralCounts :many
-SELECT count_id, order_id, referrer_id, referee_id, purchased_at, coupon_used, status, pair_key, created_at, updated_at FROM commerce_referral_counts
+SELECT count_id, order_id, referrer_id, referee_id, purchased_at, coupon_used, status, pair_key, created_at, updated_at, referral_code FROM commerce_referral_counts
 WHERE referrer_id = $1::uuid
 ORDER BY purchased_at, count_id
 `
@@ -796,6 +800,7 @@ func (q *Queries) ListCommerceReferralCounts(ctx context.Context, referrerID uui
 			&i.PairKey,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReferralCode,
 		); err != nil {
 			return nil, err
 		}
@@ -1014,7 +1019,7 @@ const updateCommerceReferralCountStatus = `-- name: UpdateCommerceReferralCountS
 UPDATE commerce_referral_counts
 SET status = $1::text, pair_key = $2::text, updated_at = now()
 WHERE count_id = $3::text
-RETURNING count_id, order_id, referrer_id, referee_id, purchased_at, coupon_used, status, pair_key, created_at, updated_at
+RETURNING count_id, order_id, referrer_id, referee_id, purchased_at, coupon_used, status, pair_key, created_at, updated_at, referral_code
 `
 
 type UpdateCommerceReferralCountStatusParams struct {
@@ -1037,6 +1042,7 @@ func (q *Queries) UpdateCommerceReferralCountStatus(ctx context.Context, arg Upd
 		&i.PairKey,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ReferralCode,
 	)
 	return i, err
 }

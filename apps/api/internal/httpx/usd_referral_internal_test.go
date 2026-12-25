@@ -268,3 +268,126 @@ func TestUSDReferralOriginRefundVoidsCycle(t *testing.T) {
 		t.Fatalf("voided code discount reason=%q err=%v", reason, err)
 	}
 }
+
+// #2500: 旧制度で閉じた古いコードがあとから無効になっても、新しいコードで
+// 数えたドル購入の特典は取り消されない。古いコードで数えた分と、コード
+// 未記録の既存分（従来の発行以降の範囲）は取り消される。旧ペア制度の
+// ペアも、新コードの購入だけで成立したものは解消されない。
+func TestUSDReferralOriginRefundVoidScopeByCode(t *testing.T) {
+	f := newUSDReferralFixture(t)
+	now := time.Now().UTC()
+	oldCode, oldOrigin := f.code, f.origin
+
+	oldOrder := f.friendPurchase(t, f.profile(), now.Add(time.Hour))
+
+	// 旧制度で閉じた形（closed・未無効化）にして、次の起点購入で新コードを発行する。
+	f.exec(`UPDATE coaching_referral_codes SET closed_at=now() WHERE code=$1`, oldCode)
+	newOrigin := uuid.NewString()
+	f.exec(`INSERT INTO commerce_orders(order_id,user_id,coach_id,product,state,is_test,paid_at)
+		VALUES($1,$2,$2,'standard','in_progress',false,now())`, newOrigin, f.owner)
+	f.record(db.CommerceOrder{UserID: f.owner, OrderID: newOrigin}, db.CommerceUsCheckout{})
+	var newCode string
+	if err := f.s.pool.QueryRow(f.ctx,
+		`SELECT code FROM coaching_referral_codes WHERE owner_id=$1 AND closed_at IS NULL`,
+		f.owner).Scan(&newCode); err != nil || newCode == "" || newCode == oldCode {
+		t.Fatalf("new code=%q old=%q err=%v", newCode, oldCode, err)
+	}
+	f.code = newCode
+	newOrder := f.friendPurchase(t, f.profile(), now.Add(time.Hour))
+
+	// 新規カウントには使われたコードが残る。
+	for order, want := range map[string]string{oldOrder: oldCode, newOrder: newCode} {
+		row, err := f.s.q.GetCommerceReferralCountByOrder(f.ctx, order)
+		if err != nil || row.ReferralCode == nil || *row.ReferralCode != want {
+			t.Fatalf("count %s referral_code=%v want %s err=%v", order, row.ReferralCode, want, err)
+		}
+	}
+
+	// コード未記録の既存分（移行前の形）は従来の発行以降の範囲で扱われる。
+	legacyOrder := uuid.NewString()
+	legacyReferee := f.profile()
+	f.exec(`INSERT INTO commerce_referral_counts(count_id,order_id,referrer_id,referee_id,purchased_at,status)
+		VALUES($1,$2,$3,$4,now(),'granted')`, "usd:"+legacyOrder, legacyOrder, f.owner, legacyReferee)
+	f.exec(`INSERT INTO commerce_coupons(coupon_id,owner_id,pair_key,currency,face_minor,min_price_minor,discount_percent,expiry_months,balance_minor,status,issued_at)
+		VALUES($1,$2,NULL,'USD',0,0,20,6,0,'pending',now())`, "referral20:"+legacyOrder, f.owner)
+	f.exec(`INSERT INTO referral_grants(referrer_id,buyer_id,currency,source_kind,source_id,order_id,commerce_coupon_id)
+		VALUES($1,$2,'USD','usd_order',$3,$4,$5)`,
+		f.owner, legacyReferee, "order:"+legacyOrder, legacyOrder, "referral20:"+legacyOrder)
+
+	// 旧ペア制度: 新コードの購入だけで成立したペアと、旧コードの購入を含むペア。
+	pair := func(key string, seq int, codes ...string) {
+		f.exec(`INSERT INTO commerce_coupon_pairs(pair_key,referrer_id,seq,currency,face_minor,min_price_minor,discount_percent,expiry_months,formed_at)
+			VALUES($1,$2,$3,'USD',0,0,25,6,now())`, key, f.owner, seq)
+		f.exec(`INSERT INTO commerce_coupons(coupon_id,owner_id,pair_key,currency,face_minor,min_price_minor,discount_percent,expiry_months,balance_minor,status,issued_at)
+			VALUES($1,$2,$3,'USD',0,0,25,6,0,'pending',now())`, key+":coupon", f.owner, key)
+		for _, code := range codes {
+			order := uuid.NewString()
+			f.exec(`INSERT INTO commerce_referral_counts(count_id,order_id,referrer_id,referee_id,purchased_at,status,pair_key,referral_code)
+				VALUES($1,$2,$3,$4,now(),'paired',$5,$6)`,
+				"pair:"+order, order, f.owner, f.profile(), key, code)
+		}
+	}
+	pair("pair-new-2500", 1, newCode, newCode)
+	pair("pair-old-2500", 2, oldCode, newCode)
+
+	// 古いコードの起点全額返金で無効化する（冪等に2回）。
+	for i := 0; i < 2; i++ {
+		if err := f.s.q.VoidReferralOriginOrder(f.ctx, oldOrigin); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got := f.grantStatuses(t)
+	if got[oldOrder] != "canceled" || got[legacyOrder] != "canceled" {
+		t.Fatalf("old/legacy grants after old-code void: %v", got)
+	}
+	if got[newOrder] == "canceled" || got[newOrder] == "" {
+		t.Fatalf("new-code grant canceled by old-code void: %v", got)
+	}
+	statusByID := map[string]commerce.CouponStatus{}
+	for _, c := range f.coupons(t) {
+		statusByID[c.ID] = c.Status
+	}
+	if statusByID["referral20:"+oldOrder] != commerce.CouponCanceled ||
+		statusByID["referral20:"+legacyOrder] != commerce.CouponCanceled ||
+		statusByID["pair-old-2500:coupon"] != commerce.CouponCanceled {
+		t.Fatalf("coupons after old-code void: %v", statusByID)
+	}
+	if statusByID["referral20:"+newOrder] == commerce.CouponCanceled ||
+		statusByID["pair-new-2500:coupon"] != commerce.CouponPending {
+		t.Fatalf("new-code coupons canceled by old-code void: %v", statusByID)
+	}
+	countStatus := func(order string) string {
+		t.Helper()
+		row, err := f.s.q.GetCommerceReferralCountByOrder(f.ctx, order)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return row.Status
+	}
+	if countStatus(oldOrder) != "dissolved" || countStatus(legacyOrder) != "dissolved" {
+		t.Fatalf("old/legacy counts: %s %s", countStatus(oldOrder), countStatus(legacyOrder))
+	}
+	if countStatus(newOrder) != "granted" {
+		t.Fatalf("new-code count after old-code void: %s", countStatus(newOrder))
+	}
+	dissolved := func(key string) bool {
+		t.Helper()
+		var d bool
+		if err := f.s.pool.QueryRow(f.ctx,
+			`SELECT dissolved FROM commerce_coupon_pairs WHERE pair_key=$1`, key).Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	if dissolved("pair-new-2500") || !dissolved("pair-old-2500") {
+		t.Fatalf("pairs after old-code void: new dissolved=%v old dissolved=%v",
+			dissolved("pair-new-2500"), dissolved("pair-old-2500"))
+	}
+	var newClosed bool
+	if err := f.s.pool.QueryRow(f.ctx,
+		`SELECT closed_at IS NOT NULL OR voided_at IS NOT NULL FROM coaching_referral_codes WHERE code=$1`,
+		newCode).Scan(&newClosed); err != nil || newClosed {
+		t.Fatalf("new code closed/voided by old-code void: %v %v", newClosed, err)
+	}
+}

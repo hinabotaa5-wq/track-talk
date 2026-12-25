@@ -72,6 +72,10 @@ type commerceReferralCountInput struct {
 	RefereeID   uuid.UUID
 	PurchasedAt time.Time
 	CouponUsed  bool
+	// ReferralCode は数えたときに使われた紹介コード（#2500）。起点返金で
+	// コードを無効化するときの取消し範囲をこのコードの分に絞るために残す。
+	// 特定できない場合は nil（従来の発行以降の範囲で扱われる）。
+	ReferralCode *string
 	// Terms はペア成立時点で固定する付与条件。呼び出し側が居住国で選ぶ
 	// (commerce.PercentageReferralTerms)。
 	Terms commerce.CouponTerms
@@ -126,7 +130,7 @@ func recordCommerceReferralCountQ(ctx context.Context, q *db.Queries, in commerc
 		if _, err := q.InsertCommerceReferralCount(ctx, db.InsertCommerceReferralCountParams{
 			CountID: in.CountID, OrderID: in.OrderID, ReferrerID: in.ReferrerID,
 			RefereeID: in.RefereeID, PurchasedAt: in.PurchasedAt,
-			CouponUsed: in.CouponUsed, Status: status,
+			CouponUsed: in.CouponUsed, Status: status, ReferralCode: in.ReferralCode,
 		}); err != nil {
 			return "", err
 		}
