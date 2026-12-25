@@ -136,7 +136,7 @@ function RaceRecordForm({
         </label>
         <label className="block">
           <span className="mb-1 block text-xs text-slate-300">{L("記録")}</span>
-          <Input inputMode="decimal" value={mark} onChange={(e) => setMark(e.target.value)} required />
+          <Input inputMode={raceMarkInputMode(kind)} value={mark} onChange={(e) => setMark(e.target.value)} required />
         </label>
         {hasWind ? (
           <label className="block">
@@ -197,6 +197,14 @@ function RaceChartLegend({ records }: { records: RaceRecord[] }) {
     <span className="flex items-center gap-1"><span className="inline-block size-2.5 rounded-full bg-amber-300" aria-hidden />{L("自己ベスト更新")}</span>
     {records.some((record) => record.wind_aided) ? <span className="flex items-center gap-1"><span className="inline-block size-2.5 rounded-full border border-slate-200" aria-hidden />{L("追い風参考")}</span> : null}
   </div>;
+}
+
+// 記録欄のキーボード。タイムは中・長距離の「1:58.32」の「:」を打てるよう通常のキーボード
+// （iPhone の小数キーボードには「:」が無い）。跳躍・投てきは小数、七種・十種は数字のキーボード。
+function raceMarkInputMode(kind: RaceMarkKind): "decimal" | "numeric" | undefined {
+  if (kind === "distance") return "decimal";
+  if (kind === "points") return "numeric";
+  return undefined;
 }
 
 function RaceRecordChart({ records, kind, label, box = raceChartBox, showLegend = true }: { records: RaceRecord[]; kind: RaceMarkKind; label?: string; box?: RaceChartBox; showLegend?: boolean }) {
