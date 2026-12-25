@@ -15,6 +15,7 @@ import { useActionLock } from "@/lib/use-action-lock";
 import { deleteConfirmOptions, useConfirm } from "@/components/confirm-dialog";
 import { senseDayLabel } from "@/lib/sense-notes";
 import {
+  formatRaceAxisMark,
   formatRaceMark,
   formatRaceWind,
   parseRaceMark,
@@ -226,7 +227,7 @@ function RaceRecordChart({ records, kind, label, box = raceChartBox, showLegend 
         <line x1={box.left} x2={box.width - box.right} y1={box.top} y2={box.top} className="stroke-white/15" />
         <line x1={box.left} x2={box.width - box.right} y1={box.height - box.bottom} y2={box.height - box.bottom} className="stroke-white/25" />
         <line x1={box.left} x2={box.width - box.right} y1={(box.top + box.height - box.bottom) / 2} y2={(box.top + box.height - box.bottom) / 2} className="stroke-white/10" strokeDasharray="3 3" />
-        {[topMark, (low + high) / 2, bottomMark].map((mark, i) => <text key={i} x={box.left - 6} y={box.top + i / 2 * (box.height - box.top - box.bottom) + 4} textAnchor="end" className="fill-slate-300 text-xs">{formatRaceMark(Math.round(mark), kind)}</text>)}
+        {[topMark, (low + high) / 2, bottomMark].map((mark, i) => <text key={i} x={box.left - 6} y={box.top + i / 2 * (box.height - box.top - box.bottom) + 4} textAnchor="end" className="fill-slate-300 text-xs">{formatRaceAxisMark(Math.round(mark), kind)}</text>)}
         <path d={path} fill="none" className="stroke-sky-300/70" strokeWidth={1.5} strokeLinejoin="round" />
         {points.map((p) => (
           <g
