@@ -28,6 +28,7 @@ export const en: Readonly<Record<string, string>> = {
   "依頼の表示停止": "Request visibility",
   "添削依頼ID": "Review request ID",
   "状態を取得": "Check status",
+  "動画{n}の{label}": "Video {n}: {label}",
   "表示停止の理由": "Reason for hold",
   "検知漏れ": "Missed detection",
   "選手の依頼による対応": "At the athlete’s request",

@@ -56,7 +56,8 @@ import { coachOfferExtrasHidden, offerTitles } from "@/lib/coach-offer";
 import { reviewAthleteInfoKeys, reviewAthleteInfoLabel, reviewAthleteInfoMultilineKeys, reviewConfirmRows, type ReviewAthleteInfo, type ReviewAthleteInfoKey } from "@/lib/purchase-confirm";
 import type { CoachEvent, CoachingMe, ReviewCoachOption, ReviewEstimate, ReviewPayMethod, ReviewRequest } from "@/lib/types";
 import { looksLikeContact } from "@/lib/solicitation";
-import { checkHealthText, healthDetectionText, type HealthDetection } from "@/lib/health-check";
+import { HealthWarning } from "./health-warning";
+import { checkHealthText, type HealthDetection } from "@/lib/health-check";
 import { maxSubjectDescriptionChars, subjectDescriptionError, subjectDescriptionErrorText, subjectDescriptionLabel, subjectDescriptionPlaceholder, subjectDescriptionSoloText, type SubjectDescriptionError } from "@/lib/subject-description";
 import { useActionLock } from "@/lib/use-action-lock";
 import Link from "next/link";
@@ -629,7 +630,11 @@ function StandardRequestPage() {
       try { sessionStorage.removeItem("coaching-new-draft"); } catch { /* 消せなくても遷移する */ }
       router.push(`/coaching/requests/${created.id}`);
     } catch (err) {
-      if (err instanceof ApiRequestError && err.detections?.length) setHealthDetections(err.detections);
+      if (err instanceof ApiRequestError && err.detections?.length) {
+        setHealthDetections(err.detections);
+        setConfirming(false);
+        requestAnimationFrame(() => scrollToFirstProblem([formRef.current?.querySelector("[data-health-field]")]));
+      }
       setError(apiErrorText(err, err instanceof Error ? err.message : L("送信に失敗しました")));
       if (isTranslationConsentFieldError(err) && coach) setTranslationForcedFor(coach.id);
       if (err instanceof ApiRequestError && err.code === "coupon_unavailable") {
@@ -710,7 +715,12 @@ function StandardRequestPage() {
           {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
         </div>
       ) : (
-        <form ref={formRef} noValidate onSubmit={onSubmit} className="space-y-5">
+        <form onChangeCapture={e => {
+          const el = e.target;
+          if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+          const field = el.dataset.healthKey ?? el.name;
+          if (field) setHealthDetections(old => old.filter(d => d.field !== field));
+        }} ref={formRef} noValidate onSubmit={onSubmit} className="space-y-5">
           {coach ? <p className="text-sm font-semibold text-slate-100">{L("担当：{name}", { name: coachDisplayText(coach.name, coach.name_en) ?? L("名前なし") })}</p> : null}
           {/* プランと金額も入力を始める前に分かるようにする（本体 #2282。コーチ名は #2274）。 */}
           <p data-testid="standard-plan-price" className="text-sm text-slate-300">
@@ -762,7 +772,8 @@ function StandardRequestPage() {
               aria-describedby={subjectError ? "review-subject-description-error" : undefined}
               disabled={pending}
             />
-            <button type="button" onClick={() => { setSubjectDescription(subjectDescriptionSoloText()); setSubjectError(null); }} className={chip(subjectDescription === subjectDescriptionSoloText())} disabled={pending}>
+            <HealthWarning detections={healthDetections} field={"subject_description"} />
+            <button type="button" onClick={() => { setSubjectDescription(subjectDescriptionSoloText()); setSubjectError(null); setHealthDetections(old => old.filter(d => d.field !== "subject_description")); }} className={chip(subjectDescription === subjectDescriptionSoloText())} disabled={pending}>
               {subjectDescriptionSoloText()}
             </button>
             {subjectError ? (
@@ -804,6 +815,7 @@ function StandardRequestPage() {
                     disabled={pending}
                   />
                 )}
+                <HealthWarning detections={healthDetections} field={key} />
                 {athleteInfoContact === key ? (
                   <span role="alert" className="block text-sm text-red-400">{L("外部の連絡先（URL・メール・SNS IDなど）は送れません。")}</span>
                 ) : null}
@@ -848,7 +860,7 @@ function StandardRequestPage() {
             <p data-testid="review-info-request-notice" className="text-xs text-slate-300">{L("動画や相談内容だけでは分からない点がある場合、コーチから内容確認の質問が届くことがあります。届いたら24時間以内に答えると、その内容で添削が進みます。期限を過ぎると依頼は終了します。")}</p>
           </div>
 
-          {healthDetections.map((d) => <p key={d.field} data-health-field={d.field} role="alert" className="text-sm text-red-400">{healthDetectionText(d)}</p>)}
+          <HealthWarning detections={healthDetections} field={"question"} />
           <FormError message={error} />
               {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning || referralWarningOf(referralStatus)} checking={referralStatus === "checking"} applied={referralStatus === "ok"} disabled={pending}
               onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
