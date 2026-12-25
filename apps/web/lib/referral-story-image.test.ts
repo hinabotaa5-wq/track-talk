@@ -1,4 +1,4 @@
-// 紹介IDのストーリー画像（本体 #2541、C案）。Canvas はモックし、描く文字列と書き出し形式を確かめる。
+// 紹介コードのストーリー画像（本体 #2541、C案）。Canvas はモックし、描く文字列と書き出し形式を確かめる。
 import { describe, expect, it, vi } from "vitest";
 import { createReferralStoryImage, drawReferralStory, fitCodeLayout, MENTION_AREA, storyTexts, type StoryContext } from "./referral-story-image";
 
@@ -26,14 +26,14 @@ function fakeCanvas(ctx: StoryContext | null, blob: Blob | null = new Blob(["png
   };
 }
 
-const JA = ["#PR", "TrackTalk", "トップアスリートに", "フォームを見てもらえる", "初回20%OFF", "紹介ID", "申込み時に入力してね", "アクセスはこちらから"];
+const JA = ["#PR", "TrackTalk", "トップアスリートに", "フォームを見てもらえる", "初回20%OFF", "紹介コード", "申込み時に入力してね", "アクセスはこちらから"];
 const EN = ["#ad", "TrackTalk", "Get your sprint form", "reviewed by elite sprinters", "20% off your first review", "Referral code", "Enter it when you book", "Visit us here"];
 
 describe("createReferralStoryImage", () => {
   it.each([
     { locale: "ja" as const, texts: JA },
     { locale: "en" as const, texts: EN },
-  ])("1080×1920 の PNG を作り、$locale の文面と本人の紹介IDだけを描く", async ({ locale, texts }) => {
+  ])("1080×1920 の PNG を作り、$locale の文面と本人の紹介コードだけを描く", async ({ locale, texts }) => {
     const { ctx, calls } = recorder();
     const canvas = fakeCanvas(ctx);
     const blob = await createReferralStoryImage("K7M3QX", locale, () => canvas as never);
@@ -42,7 +42,7 @@ describe("createReferralStoryImage", () => {
     expect(canvas.height).toBe(1920);
     expect(canvas.toBlob.mock.calls[0][1]).toBe("image/png");
     const drawn = calls.map((c) => c.text);
-    // 紹介IDは1文字ずつ描く。
+    // 紹介コードは1文字ずつ描く。
     expect(drawn.filter((t) => [...t].length === 1).join("")).toBe("K7M3QX");
     expect(drawn.filter((t) => [...t].length > 1)).toEqual([texts[1], texts[0], texts[2], texts[3], texts[5], texts[4], texts[6], texts[7]]);
     const joined = drawn.join(" ");
@@ -63,7 +63,7 @@ describe("createReferralStoryImage", () => {
     expect(label.y).toBeGreaterThan(MENTION_AREA.top - 60);
   });
 
-  it("紹介IDは画像の中で最も大きい文字", async () => {
+  it("紹介コードは画像の中で最も大きい文字", async () => {
     const { ctx, calls } = recorder();
     await createReferralStoryImage("K7M3QX", "ja", () => fakeCanvas(ctx) as never);
     const size = (font: string) => Number(/(\d+)px/.exec(font)![1]);
@@ -79,7 +79,7 @@ describe("createReferralStoryImage", () => {
 });
 
 describe("fitCodeLayout", () => {
-  it("長い紹介IDは横幅920pxに収まるまで文字を小さくする", () => {
+  it("長い紹介コードは横幅920pxに収まるまで文字を小さくする", () => {
     const { ctx } = recorder();
     const short = fitCodeLayout(ctx, "K7M3QX");
     const long = fitCodeLayout(ctx, "ABCDEFGHIJKL");

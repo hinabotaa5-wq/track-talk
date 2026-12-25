@@ -49,7 +49,7 @@ func referralCheck(t *testing.T, h http.Handler, tok, code string) bool {
 	return out.Valid
 }
 
-// capturedCardReviewWithReferral は、紹介IDを入れてカードで申し込み、返却で
+// capturedCardReviewWithReferral は、紹介コードを入れてカードで申し込み、返却で
 // capture まで済ませて依頼IDを返す（紹介の対象購入は capture 済みカード申込み）。
 func capturedCardReviewWithReferral(t *testing.T, h http.Handler, tok, code string) string {
 	t.Helper()

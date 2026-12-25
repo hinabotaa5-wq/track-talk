@@ -236,7 +236,7 @@ function StandardRequestPage() {
   // 確認画面の「戻る」（ヘッダー含む）は記入欄へ戻り、入力を保持する（本体 #2089）。
   useHeaderBackOverride("/coaching/new", confirming ? () => { setConfirming(false); setError(""); } : null);
   const needsConfirm = isUS || cashPayment || method === "coupon";
-  // 紹介IDは、定価で払う申込みにだけ入れられる（クーポンを使った申込みは紹介の対象外）。
+  // 紹介コードは、定価で払う申込みにだけ入れられる（クーポンを使った申込みは紹介の対象外）。
   const referralEligible = cashPayment && method !== "coupon";
   // 選んだ動画のアップロード結果。File と紐付けて持ち、選び直し・離脱時は古い通信を止める。
   const preparedVideoUpload = useRef<PreparedVideoUpload | null>(null);

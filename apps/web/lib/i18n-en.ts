@@ -4131,7 +4131,7 @@ export const en: Readonly<Record<string, string>> = {
   "確認のため「退会する」と入力してください": "To confirm, please type \"Delete account\"",
   "確認のため「送信」と入力してください": "To confirm, please type \"Send\"",
   "空き状況が変わりました。○か△の日を選び直してください": "Availability has changed. Please choose a ○ or △ day again",
-  "紹介IDを確認してください": "Please check the referral code",
+  "紹介コードを確認してください": "Please check the referral code",
   "自分のメールアドレスではなく、保護者のメールアドレスを入力してください": "Please enter your guardian's email address, not your own",
   "表示時刻を確認してください": "Please check the display time",
   "表示言語は日本語か英語で選んでください": "Please choose Japanese or English as the display language",
