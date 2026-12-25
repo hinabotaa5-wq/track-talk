@@ -117,10 +117,10 @@ function inheritedVideoText(videosInOrder: readonly Pick<DraftVideo, VideoTextKe
 }
 
 // 動画ごとに出す任意入力。「その時の体のコンディション」は本体 #1201 で入力をやめた（API・DB・既存表示は休眠で残す）。
-function raceInputs(): { key: VideoTextKey; label: string; placeholder: string; multiline?: boolean; inputMode?: "decimal" }[] {
+function raceInputs(): { key: VideoTextKey; label: string; placeholder: string; multiline?: boolean }[] {
   return [
-    // タイムは数字キーボード（スタンダードと同じく inputMode だけ。type="number" にはしない＝値は自由文のまま）。風速は自由文なので付けない。
-    { key: "race_time", label: L("この時のタイム"), placeholder: L("例：11.02"), inputMode: "decimal" },
+    // タイムは通常のキーボード（中・長距離の「1:58.30」の「:」を打てるように。差分監査 U-1）。値は自由文のまま。
+    { key: "race_time", label: L("この時のタイム"), placeholder: L("例：11.02、2:01.45") },
     { key: "wind_speed", label: L("風速"), placeholder: L("例：-1.2、向かい風で強い") },
   ];
 }
@@ -958,7 +958,6 @@ export function PremiumRequestForm() {
                           name: input.key,
                           value: video[input.key],
                           placeholder: input.placeholder,
-                          inputMode: input.inputMode,
                           maxLength: premiumVideoInputLimits[input.key],
                           "aria-invalid": contactFields.has(field) || undefined,
                           "data-contact-field": field,
@@ -1023,12 +1022,12 @@ export function PremiumRequestForm() {
           <div data-problem="guard">{guard.warning}</div>
           <label className="block space-y-1">
             <span className="block text-xs font-semibold text-slate-300">{L("自己ベスト")}</span>
-            <Input name="pb" inputMode="decimal" data-contact-field="pb" value={pb} onChange={(e) => setPb(e.target.value)} placeholder={L("例：11.20")} maxLength={100} aria-invalid={contactFields.has("pb") || undefined} disabled={pending} />
+            <Input name="pb" data-contact-field="pb" value={pb} onChange={(e) => setPb(e.target.value)} placeholder={L("例：11.20、1:58.30")} maxLength={100} aria-invalid={contactFields.has("pb") || undefined} disabled={pending} />
             {contactFields.has("pb") ? contactError : null}
           </label>
           <label className="block space-y-1">
             <span className="block text-xs font-semibold text-slate-300">{L("目標タイム")}</span>
-            <Input name="goal_time" inputMode="decimal" data-contact-field="goal_time" value={goalTime} onChange={(e) => setGoalTime(e.target.value)} placeholder={L("例：10.90")} maxLength={100} aria-invalid={contactFields.has("goal_time") || undefined} disabled={pending} />
+            <Input name="goal_time" data-contact-field="goal_time" value={goalTime} onChange={(e) => setGoalTime(e.target.value)} placeholder={L("例：10.90、1:55.00")} maxLength={100} aria-invalid={contactFields.has("goal_time") || undefined} disabled={pending} />
             {contactFields.has("goal_time") ? contactError : null}
           </label>
         </fieldset>

@@ -1352,9 +1352,9 @@ it.each([true, false])("B4: 選手情報の任意4欄を確認画面と送信内
   expect(inputs.map((i) => i.tagName)).toEqual(["INPUT", "INPUT", "INPUT", "TEXTAREA"]);
   expect(inputs.map((i) => i.required)).toEqual([false, false, false, false]);
   expect(inputs.map((i) => i.maxLength)).toEqual([100, 50, 100, 300]);
-  expect(inputs[0].getAttribute("placeholder")).toBe("例：11.20");
-  // 本体 #2282：自己ベスト・目標タイムは小数キーボード、風速はマイナスが要るので通常キーボード。
-  expect(inputs.map((i) => i.getAttribute("inputmode"))).toEqual(["decimal", null, "decimal", null]);
+  expect(inputs[0].getAttribute("placeholder")).toBe("例：11.20、1:58.30");
+  // 差分監査 U-1：中・長距離の「1:58.30」の「:」を打てるよう、タイム欄も通常のキーボード（#2282 の小数キーボードを外した）。
+  expect(inputs.map((i) => i.getAttribute("inputmode"))).toEqual([null, null, null, null]);
   expect(inputs[1].getAttribute("placeholder")).toBe("例：-1.2");
   expect(inputs[3].getAttribute("placeholder")).toBe("例：接地で地面を押すこと");
   const setValue = async (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
@@ -2151,14 +2151,15 @@ it("紹介コードを確かめる通信が失敗しても、割引も「使え�
   expect(confirmSection()?.textContent).not.toContain("この紹介コードは使えません。");
 });
 
-it.each(["ja", "en"] as const)("#2449: タイム欄の入力例は小数キーボードで打てる（%s）", async (locale) => {
+it.each(["ja", "en"] as const)("#2449・差分監査 U-1: タイム欄は「:」を打てる通常のキーボードで、例は短距離と中・長距離の両方（%s）", async (locale) => {
   if (locale === "en") installEnglish(en);
   setActiveLocale(locale);
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mockReviewOpen([reviewCoach("c1")]);
   await render();
-  const fields = [...container.querySelectorAll<HTMLInputElement>('form input[inputmode="decimal"]')];
-  expect(fields.map((field) => field.name)).toEqual(["pb", "goal_time"]);
-  const prefix = locale === "ja" ? "例：" : "e.g. ";
-  expect(fields.map((field) => field.placeholder)).toEqual([`${prefix}11.20`, `${prefix}10.90`]);
+  expect(container.querySelectorAll('form input[inputmode="decimal"]')).toHaveLength(0);
+  const fields = ["pb", "goal_time"].map((name) => container.querySelector<HTMLInputElement>(`form input[name="${name}"]`) as HTMLInputElement);
+  expect(fields.map((field) => field.placeholder)).toEqual(
+    locale === "ja" ? ["例：11.20、1:58.30", "例：10.90、1:55.00"] : ["e.g. 11.20, 1:58.30", "e.g. 10.90, 1:55.00"],
+  );
 });

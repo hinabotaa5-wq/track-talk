@@ -238,8 +238,8 @@ it("#1201 T5: 選手情報のラベルは「自己ベスト」と「目標タイ
   expect(container.textContent).not.toContain("PB（自己ベスト）");
 });
 
-// タイム欄はスタンダードと同じく数字キーボード（inputMode="decimal"）。type="number" にはせず、値は自由文のまま送る。風速は自由文なので付けない。
-it("タイム欄（自己ベスト・目標タイム・この時のタイム）は数字キーボードで、風速は付けない。ラベル・プレースホルダは数字の形", async () => {
+// タイム欄は通常のキーボード（中・長距離の「1:58.30」の「:」を打てるように。差分監査 U-1）。type="number" にはせず、値は自由文のまま送る。
+it("タイム欄（自己ベスト・目標タイム・この時のタイム）は「:」を打てる通常のキーボードで、例は短距離と中・長距離の両方", async () => {
   await render();
   await addVideo(groups()[0], "race.mp4");
   const pb = container.querySelector('input[name="pb"]') as HTMLInputElement;
@@ -247,7 +247,7 @@ it("タイム欄（自己ベスト・目標タイム・この時のタイム）�
   const race = groups()[0].querySelector('input[name="race_time"]') as HTMLInputElement;
   const wind = groups()[0].querySelector('input[name="wind_speed"]') as HTMLInputElement;
   for (const input of [pb, goal, race]) {
-    expect(input.getAttribute("inputmode")).toBe("decimal");
+    expect(input.getAttribute("inputmode")).toBeNull();
     expect(input.type).toBe("text");
   }
   expect(wind.getAttribute("inputmode")).toBeNull();
@@ -255,7 +255,7 @@ it("タイム欄（自己ベスト・目標タイム・この時のタイム）�
   expect(pb.closest("label")?.querySelector("span")?.textContent).toBe("自己ベスト");
   expect(goal.closest("label")?.querySelector("span")?.textContent).toBe("目標タイム");
   expect(race.closest("label")?.querySelector("span")?.textContent).toBe("この時のタイム（任意）");
-  expect([pb.placeholder, goal.placeholder, race.placeholder]).toEqual(["例：11.20", "例：10.90", "例：11.02"]);
+  expect([pb.placeholder, goal.placeholder, race.placeholder]).toEqual(["例：11.20、1:58.30", "例：10.90、1:55.00", "例：11.02、2:01.45"]);
 });
 
 it("英語表示でもタイム欄の単位とプレースホルダが英語で出て、日本語が残らない", async () => {
@@ -268,9 +268,9 @@ it("英語表示でもタイム欄の単位とプレースホルダが英語で�
   const race = groups()[0].querySelector('input[name="race_time"]') as HTMLInputElement;
   const labels = [pb, goal, race].map((input) => input.closest("label")?.querySelector("span")?.textContent ?? "");
   expect(labels.slice(0, 2)).toEqual(["Personal best", "Target time"]);
-  expect([pb.placeholder, goal.placeholder, race.placeholder]).toEqual(["e.g. 11.20", "e.g. 10.90", "e.g. 11.02"]);
+  expect([pb.placeholder, goal.placeholder, race.placeholder]).toEqual(["e.g. 11.20, 1:58.30", "e.g. 10.90, 1:55.00", "e.g. 11.02, 2:01.45"]);
   for (const text of [...labels, pb.placeholder, goal.placeholder, race.placeholder]) expect(text).not.toMatch(/[\u3040-\u30ff\u4e00-\u9fff（）]/);
-  for (const input of [pb, goal, race]) expect(input.getAttribute("inputmode")).toBe("decimal");
+  for (const input of [pb, goal, race]) expect(input.getAttribute("inputmode")).toBeNull();
 });
 
 it("自己ベスト・目標タイムは入力した文字列のまま送る（数字以外を含んでも変えない）", async () => {
