@@ -4,7 +4,7 @@ import type { Locale } from "./i18n";
 // ブラウザ内の Canvas で描き、サーバーへは送らない。
 // 配置・色・大きさは運営者が採用した C-ja.png・C-en.png（1080×1920）を写したもの。
 // 上下250pxはストーリーのUI（アカウント名・返信欄）と重なるので、文字は置かず装飾のストライプだけにする。
-// 右下（x 560〜1030、y 1550〜1670。横長の長方形で、下250px（返信欄）にかからない）は投稿者がメンションスタンプ（@tracktalk.office）を置く空欄。中に文字は入れず、分かりやすいよう点線の枠だけを描く。
+// 右下（x 560〜1030、y 1500〜1630。横長の長方形で、下250px（返信欄）にかからない）は投稿者がメンションスタンプ（@tracktalk.office）を置く空欄。中に文字は入れず、分かりやすいよう点線の枠だけを描く。
 // 空欄の上に「アクセスはこちらから」を出す（12/26 運営者指示で Issue の中央下の空欄から移した）。
 // URL・@tracktalk.office の文字・QRコード・個人情報は入れない。
 
@@ -13,7 +13,7 @@ export const STORY_HEIGHT = 1920;
 export const STORY_FILE_NAME = "tracktalk-story.png";
 export const STORY_MIME = "image/png";
 // メンションスタンプを置く右下の空欄。
-export const MENTION_AREA = { left: 560, right: 1030, top: 1550, bottom: 1670 } as const;
+export const MENTION_AREA = { left: 560, right: 1030, top: 1500, bottom: 1630 } as const;
 
 const WHITE = "#FFFFFF";
 const SKY = "#5CC8FA";
@@ -109,8 +109,8 @@ export function fitCodeLayout(ctx: StoryContext, code: string): { size: number; 
   }
 }
 
-// 文字を小さくしても帯の中で上下中央（大文字の中心 y 約1043）に来るよう、ベースラインを文字の大きさから決める。
-const CODE_CENTER_Y = 1043;
+// 文字を小さくしても帯の中で上下中央（大文字の中心 y 約983）に来るよう、ベースラインを文字の大きさから決める。
+const CODE_CENTER_Y = 983;
 
 function drawCode(ctx: StoryContext, code: string) {
   const { size, spacing, widths } = fitCodeLayout(ctx, code);
@@ -130,28 +130,28 @@ export function drawReferralStory(ctx: StoryContext, texts: StoryTexts): void {
   ctx.fillStyle = WHITE;
   ctx.fillRect(0, 0, STORY_WIDTH, STORY_HEIGHT);
 
-  // 右上と左下のストライプ（上端・下端から約240px）。
-  stripes(ctx, [[568, 0], [643, 0], [498, 242], [443, 210]]);
+  // 右上のストライプは上端から約180px、左下は下端から約215px（全体を60px上げた分、右上は短くした）。
+  stripes(ctx, [[568, 0], [643, 0], [533, 182], [478, 150]]);
   stripes(ctx, [[203, 1704], [257, 1736], [148, 1920], [73, 1920]]);
 
   // ロゴと広告表示（#PR／#ad は同じ行の右寄せ。小さく・薄く・隅に隠さない）。
-  text(ctx, texts.brand, 80, 385, 96, NAVY, "left");
-  text(ctx, texts.tag, 988, 366, 48, NAVY, "right");
+  text(ctx, texts.brand, 80, 325, 96, NAVY, "left");
+  text(ctx, texts.tag, 988, 306, 48, NAVY, "right");
 
   // 見出し2行。
-  text(ctx, texts.headline[0], 88, 542, 62, NAVY, "left");
-  text(ctx, texts.headline[1], 88, 618, 62, NAVY, "left");
+  text(ctx, texts.headline[0], 88, 482, 62, NAVY, "left");
+  text(ctx, texts.headline[1], 88, 558, 62, NAVY, "left");
 
   // 中央の右上がりの帯：上に黄色の細帯、下に白の隙間を挟んで水色の細線。
-  polygon(ctx, YELLOW, [[0, 767], [STORY_WIDTH, 660], [STORY_WIDTH, 697], [0, 803]]);
-  polygon(ctx, NAVY, [[0, 803], [STORY_WIDTH, 697], [STORY_WIDTH, 1152], [0, 1260]]);
-  polygon(ctx, SKY, [[0, 1276], [STORY_WIDTH, 1168], [STORY_WIDTH, 1184], [0, 1292]]);
+  polygon(ctx, YELLOW, [[0, 707], [STORY_WIDTH, 600], [STORY_WIDTH, 637], [0, 743]]);
+  polygon(ctx, NAVY, [[0, 743], [STORY_WIDTH, 637], [STORY_WIDTH, 1092], [0, 1200]]);
+  polygon(ctx, SKY, [[0, 1216], [STORY_WIDTH, 1108], [STORY_WIDTH, 1124], [0, 1232]]);
 
-  text(ctx, texts.codeLabel, STORY_WIDTH / 2, 897, 46, SKY, "center");
+  text(ctx, texts.codeLabel, STORY_WIDTH / 2, 837, 46, SKY, "center");
   drawCode(ctx, texts.code);
 
-  text(ctx, texts.offer, STORY_WIDTH / 2, 1346, 62, NAVY, "center");
-  text(ctx, texts.instruction, STORY_WIDTH / 2, 1434, 44, NAVY, "center");
+  text(ctx, texts.offer, STORY_WIDTH / 2, 1296, 62, NAVY, "center");
+  text(ctx, texts.instruction, STORY_WIDTH / 2, 1390, 44, NAVY, "center");
 
   // メンション用の空欄（MENTION_AREA）：上に案内、周りに点線の角丸枠。中には何も描かない。
   text(ctx, texts.accessLabel, (MENTION_AREA.left + MENTION_AREA.right) / 2, MENTION_AREA.top - 24, 40, NAVY, "center");
