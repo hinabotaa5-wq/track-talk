@@ -157,6 +157,26 @@ func refundKnown(refundIDMatched, paymentIntentRefunded bool) bool {
 	return refundIDMatched || paymentIntentRefunded
 }
 
+// refundAmountText は、運営メールに書く返金額（本体 #2493）。Stripe の金額は通貨の最小単位なので、
+// ドルはセントを $12.34 と書き、円は従来どおり「1500円」と書く。
+// それ以外の通貨や通貨が分からないときは円と断定せず、金額と通貨コードをそのまま出す。
+func refundAmountText(amount int, currency string) string {
+	switch strings.ToLower(strings.TrimSpace(currency)) {
+	case "usd":
+		sign := ""
+		if amount < 0 {
+			sign, amount = "-", -amount
+		}
+		return fmt.Sprintf("%s$%d.%02d", sign, amount/100, amount%100)
+	case "jpy":
+		return fmt.Sprintf("%d円", amount)
+	case "":
+		return fmt.Sprintf("%d（通貨不明）", amount)
+	default:
+		return fmt.Sprintf("%d %s", amount, strings.ToUpper(strings.TrimSpace(currency)))
+	}
+}
+
 // alertUnknownRefund は、記録のない返金だけを運営へ知らせる。同じ返金は1回だけ。
 func (s *Server) alertUnknownRefund(ctx context.Context, n refundNotice, when time.Time) {
 	known, err := s.knownRefund(ctx, n)
@@ -177,8 +197,8 @@ func (s *Server) alertUnknownRefund(ctx context.Context, n refundNotice, when ti
 	// codeql[go/log-injection] 金額は数値（int）で改行を含み得ない。文字列の値は logval.String を通している（本体 #1490）。
 	slog.Warn("unknown stripe refund", "refund", logval.String(n.RefundID), "payment_intent", logval.String(n.PaymentIntent), "amount", n.Amount)
 	s.alertOps(ctx, "見覚えのない返金がありました",
-		fmt.Sprintf("種類: 返金\nStripe ID: %s\n支払い: %s\n金額: %d円\n日時: %s\nダッシュボード: https://dashboard.stripe.com/payments/%s\n\n心当たりがなければ、Stripe のセキュリティ履歴を確認し、APIキーを入れ替えてください。",
-			n.RefundID, n.PaymentIntent, n.Amount, when.Format(time.RFC3339), n.PaymentIntent),
+		fmt.Sprintf("種類: 返金\nStripe ID: %s\n支払い: %s\n金額: %s\n日時: %s\nダッシュボード: https://dashboard.stripe.com/payments/%s\n\n心当たりがなければ、Stripe のセキュリティ履歴を確認し、APIキーを入れ替えてください。",
+			n.RefundID, n.PaymentIntent, refundAmountText(n.Amount, n.Currency), when.Format(time.RFC3339), n.PaymentIntent),
 		key)
 }
 
