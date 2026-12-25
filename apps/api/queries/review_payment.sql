@@ -138,13 +138,15 @@ WHERE requester_id = sqlc.arg(requester_id)::uuid AND status = 'awaiting_payment
 
 -- name: ListReviewPaymentsMissingCaptureBefore :many
 -- 返却前の仮押さえで、期限をまだ Stripe から読んでいないもの。通常の流れで1日以内に返却されるものは読まない。
+-- 読めなかった行は TouchReviewPayment で updated_at を進めて後ろに回すので、並びは updated_at にする
+-- （authorized_at 順だと、読めない行が20件たまると後ろの行の期限がいつまでも埋まらない）。
 SELECT pay.* FROM review_payments pay
 JOIN review_requests r ON r.id = pay.request_id
 WHERE pay.status = 'authorized' AND pay.capture_before IS NULL
   AND pay.payment_intent_id IS NOT NULL
   AND pay.authorized_at <= now() - interval '1 day'
   AND r.returned_at IS NULL
-ORDER BY pay.authorized_at, pay.id
+ORDER BY pay.updated_at, pay.id
 LIMIT 20;
 
 -- name: SetReviewPaymentCaptureBefore :exec

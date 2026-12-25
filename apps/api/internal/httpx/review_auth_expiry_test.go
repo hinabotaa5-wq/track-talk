@@ -5,6 +5,7 @@ package httpx_test
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -251,5 +252,39 @@ func TestReviewAuthLapsedAfterReturn(t *testing.T) {
 	// 返却済みの依頼はそのまま（終了にはしない）。
 	if got := c.requestStatus(t); got == "expired" {
 		t.Fatal("returned request ended")
+	}
+}
+
+// 期限を Stripe から読めない仮押さえが20件（1回の tick で読む上限）以上たまっても、後ろに回して
+// ほかの依頼の期限を読む（差分監査 M-1）。読めない行が先頭に居座ると、後ろの依頼の期限がいつまでも埋まらない。
+func TestReviewAuthExpiryUnreadableRowsDoNotBlock(t *testing.T) {
+	c := inReviewCardReview(t)
+	execSQLArgs(t, `UPDATE review_payments SET authorized_at = now() - interval '2 days' WHERE payment_intent_id=$1`, c.intent)
+	// 読めない仮押さえ（pi_failread…）を、別の依頼（同じ内容の複製）に21件つくる。どれも先の依頼より古い。
+	for i := 0; i < 21; i++ {
+		execSQLArgs(t, `
+WITH src AS (SELECT * FROM review_requests WHERE id=$1),
+copy AS (SELECT (jsonb_populate_record(NULL::review_requests, to_jsonb(src) || jsonb_build_object('id', gen_random_uuid(), 'video_public_id', NULL))).* FROM src),
+ins AS (INSERT INTO review_requests SELECT * FROM copy RETURNING id)
+INSERT INTO review_payments (id, request_id, payer_id, method, amount_yen, checkout_session_id, checkout_url, session_expires_at,
+                             payment_intent_id, status, authorized_at, created_at, updated_at)
+SELECT gen_random_uuid(), ins.id, p.payer_id, 'card', p.amount_yen, 'cs_failread_' || $2, p.checkout_url, p.session_expires_at,
+       'pi_failread_' || $2, 'authorized', now() - interval '10 days', now() - interval '10 days', now() - interval '10 days'
+FROM ins, review_payments p WHERE p.payment_intent_id=$3`, c.request, strconv.Itoa(i), c.intent)
+	}
+	deadline := time.Now().Add(20 * 24 * time.Hour).Truncate(time.Second)
+	c.f.setIntent(c.intent, "", deadline.Unix())
+
+	// 1回目の tick は読めない行で上限まで埋まる。読めなかった行は後ろに回る。
+	c.tick(t)
+	// 2回目の tick で、先の依頼の期限が埋まる。
+	c.tick(t)
+	var stored *time.Time
+	queryRowArgs(t, `SELECT capture_before FROM review_payments WHERE payment_intent_id=$1`, []any{c.intent}, &stored)
+	if stored == nil || !stored.Equal(deadline) {
+		t.Fatalf("capture_before %v, want %v", stored, deadline)
+	}
+	if n := scalar(t, `SELECT count(*) FROM review_payments WHERE payment_intent_id LIKE 'pi_failread_%' AND capture_before IS NULL`); n != 21 {
+		t.Fatalf("unreadable rows with capture_before set: %d left unset, want 21", n)
 	}
 }
