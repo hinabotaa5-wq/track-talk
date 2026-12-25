@@ -172,7 +172,7 @@ it("生成中はボタンを無効にし、二重押下で共有シートを二�
   expect(story.disabled).toBe(false);
 });
 
-it("表示後に画像を先に作っておき、押したときは待たずに共有シートを開く（Safari のユーザー操作の制限、再監査 U-1）", async () => {
+it("IntersectionObserver が無い環境では表示後に画像を先に作っておき、押したときは待たずに共有シートを開く（Safari のユーザー操作の制限、再監査 U-1）", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
   const share = vi.fn<(data: ShareData) => Promise<void>>(async () => {});
   stubShare(share, () => true);
@@ -194,4 +194,68 @@ it("終了した紹介コードでは画像を先に作らない", async () => {
   await render({ ...activeReferral, active: false });
   await act(async () => { vi.runAllTimers(); });
   expect(mocks.create).not.toHaveBeenCalled();
+});
+
+// IntersectionObserver の差し替え（jsdom には無い）。observe された要素を見える／見えないにできる。
+function stubIntersectionObserver() {
+  const observers: { callback: IntersectionObserverCallback; targets: Element[]; disconnected: boolean }[] = [];
+  class FakeObserver {
+    entry: { callback: IntersectionObserverCallback; targets: Element[]; disconnected: boolean };
+    constructor(callback: IntersectionObserverCallback) {
+      this.entry = { callback, targets: [], disconnected: false };
+      observers.push(this.entry);
+    }
+    observe(target: Element) { this.entry.targets.push(target); }
+    disconnect() { this.entry.disconnected = true; }
+    unobserve() {}
+    takeRecords() { return []; }
+  }
+  vi.stubGlobal("IntersectionObserver", FakeObserver);
+  const show = () => {
+    for (const o of observers) {
+      if (o.disconnected) continue;
+      o.callback(o.targets.map((target) => ({ target, isIntersecting: true }) as IntersectionObserverEntry), {} as IntersectionObserver);
+    }
+  };
+  return { observers, show };
+}
+
+it("ボタンが画面に入るまでは画像を作らず、入ったら空き時間に先に作る（再監査 P-1）", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const io = stubIntersectionObserver();
+  const share = vi.fn<(data: ShareData) => Promise<void>>(async () => {});
+  stubShare(share, () => true);
+  try {
+    await render();
+    await act(async () => { vi.runAllTimers(); });
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(io.observers.some((o) => o.targets.includes(button()!))).toBe(true);
+    await act(async () => { io.show(); });
+    await act(async () => { vi.runAllTimers(); });
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    // 見えたあとは監視をやめる。
+    expect(io.observers.every((o) => o.disconnected)).toBe(true);
+    // 作り済みなら、クリックの同期部分のうちに共有シートを開く（U-1 を維持）。
+    act(() => { button()!.click(); });
+    expect(share).toHaveBeenCalledTimes(1);
+    await act(async () => {});
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("画面に入る前でも、ボタンに触れた時点で画像を作り始める", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  stubIntersectionObserver();
+  try {
+    await render();
+    expect(mocks.create).not.toHaveBeenCalled();
+    await act(async () => { button()!.dispatchEvent(new Event("pointerdown", { bubbles: true })); });
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    await act(async () => { vi.runAllTimers(); });
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
