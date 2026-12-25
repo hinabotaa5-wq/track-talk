@@ -521,3 +521,66 @@ func TestReviewPurchaseReturnRefundThrough(t *testing.T) {
 		t.Fatalf("refund records for the payment = %d in %s", found, rec.Body.String())
 	}
 }
+
+// 返金の作成が err なしで failed / canceled を返したら、返金済みにせず captured のまま残し、
+// 次の tick で再試行する（本体 #2496）。再試行で成功したら従来どおり refunded になり、
+// 返金完了の通知（種類 review_refund）が出る。
+func TestReviewPaymentRefundFailedOrCanceledIsRetried(t *testing.T) {
+	for _, status := range []string{"failed", "canceled"} {
+		t.Run(status, func(t *testing.T) {
+			fakeCoachingCloudinary(t)
+			h, f := setupStripe(t)
+			tadmin := adminToken(t, h)
+			_, tu := demoRequester(t, h, tadmin)
+			id := paidReview(t, h, tu, "paypay", "pi_paypay_refund_"+status)
+			if reviewPaymentStatus(t, id) != "captured" {
+				t.Fatalf("captured %s", reviewPaymentStatus(t, id))
+			}
+			execSQLArgs(t, `UPDATE review_requests SET due_at = now() - interval '1 minute' WHERE id = $1`, id)
+			execSQLArgs(t, `UPDATE review_payments SET authorized_at = now() - interval '2 minutes' WHERE request_id = $1`, id)
+
+			f.mu.Lock()
+			f.refundResultStatus = status
+			f.mu.Unlock()
+			if rec := tick(t, h, "tick-secret"); rec.Code != http.StatusOK ||
+				!strings.Contains(rec.Body.String(), `"review_payments_released":0`) {
+				t.Fatalf("tick %d %s", rec.Code, rec.Body.String())
+			}
+			if refunds := f.refundList(); len(refunds) != 1 || refunds[0].Get("payment_intent") != "pi_paypay_refund_"+status {
+				t.Fatalf("refund calls after first tick %v", refunds)
+			}
+			if got := reviewPaymentStatus(t, id); got != "captured" {
+				t.Fatalf("payment after %s refund = %s, want captured (retry target)", status, got)
+			}
+			if n := scalar(t, `SELECT count(*) FROM review_payments WHERE request_id = $1 AND refunded_at IS NOT NULL`, id); n != 0 {
+				t.Fatalf("refunded_at set after %s refund", status)
+			}
+			if n := scalar(t, `SELECT count(*) FROM refund_completion_notices n
+				JOIN review_payments p ON p.id = n.id WHERE p.request_id = $1`, id); n != 0 {
+				t.Fatalf("refund notice queued after %s refund = %d", status, n)
+			}
+			if n := scalar(t, `SELECT count(*) FROM notifications n
+				JOIN review_payments p ON p.id = n.id WHERE p.request_id = $1`, id); n != 0 {
+				t.Fatalf("refund bell after %s refund = %d", status, n)
+			}
+
+			// 原因が解消して再試行が成功したら、返金済みになり完了通知が出る。
+			f.mu.Lock()
+			f.refundResultStatus = "succeeded"
+			f.mu.Unlock()
+			if rec := tick(t, h, "tick-secret"); rec.Code != http.StatusOK ||
+				!strings.Contains(rec.Body.String(), `"review_payments_released":1`) {
+				t.Fatalf("retry tick %d %s", rec.Code, rec.Body.String())
+			}
+			if got := reviewPaymentStatus(t, id); got != "refunded" {
+				t.Fatalf("payment after successful retry = %s, want refunded", got)
+			}
+			var title string
+			queryRowArgs(t, `SELECT n.title FROM notifications n
+				JOIN review_payments p ON p.id = n.id WHERE p.request_id = $1`, []any{id}, &title)
+			if !strings.Contains(title, "返金が完了しました") {
+				t.Fatalf("refund bell title %q", title)
+			}
+		})
+	}
+}

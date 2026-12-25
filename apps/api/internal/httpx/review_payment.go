@@ -574,6 +574,14 @@ func (s *Server) releaseReviewPayment(ctx context.Context, pay db.ReviewPayment)
 					kind, pendingRefundID = "review_refund", &refund.ID
 				}
 			}
+			if err == nil && kind == "" {
+				// failed / canceled（や想定外の状態・金額不一致）は返金できていない。
+				// 種類が空のまま返金済みにせず、captured のまま残してエラーにし、
+				// 既存の再試行（tick の ListReviewPaymentsToRelease が拾い直し、
+				// 失敗分は TouchReviewPayment で後ろに回る）に乗せる（本体 #2496）。
+				err = fmt.Errorf("review refund not completed: status %q failure_reason %q amount %d",
+					refund.Status, refund.FailureReason, refund.Amount)
+			}
 		}
 		if err != nil {
 			return fmt.Errorf("%w: %w", errStripe, err)

@@ -443,13 +443,11 @@ func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, []str
 		}},
 		{"commerce_coupon_tick", func(ctx context.Context) error {
 			couponTick, err := s.runCommerceCouponTick(ctx, time.Now())
-			if err != nil {
-				return err
-			}
+			// 1件失敗でも他の件は処理済みなので、件数はエラー時も残す（#2494）。
 			out.CommerceCouponReservationsReleased = couponTick.ReservationsReleased
 			out.CommerceCouponsExpired = couponTick.CouponsExpired
 			out.CommerceCouponReminders = couponTick.RemindersSent
-			return nil
+			return err
 		}},
 		{"purge_age_identifier_hashes", func(ctx context.Context) (err error) {
 			out.AgeIdentifierHashesPurged, err = s.purgeExpiredAgeIdentifierHashes(ctx, time.Now())

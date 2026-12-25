@@ -878,6 +878,47 @@ func (q *Queries) ListConsultationsToPurge(ctx context.Context) ([]CoachingConsu
 	return items, nil
 }
 
+const listFailedConsultationRefunds = `-- name: ListFailedConsultationRefunds :many
+SELECT c.id AS consultation_id, c.price_yen, count(r.id)::int AS failed_count, max(r.updated_at)::timestamptz AS last_failed_at
+FROM coaching_consultations c
+JOIN coaching_consultation_refunds r ON r.consultation_id=c.id AND r.status='failed'
+WHERE c.funding='cash' AND c.payment_state='refund_pending' AND c.status<>'answered' AND c.payment_intent_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM coaching_consultation_refunds x WHERE x.consultation_id=c.id AND x.status<>'failed')
+GROUP BY c.id, c.price_yen ORDER BY max(r.updated_at) LIMIT 50
+`
+
+type ListFailedConsultationRefundsRow struct {
+	ConsultationID uuid.UUID `json:"consultation_id"`
+	PriceYen       int32     `json:"price_yen"`
+	FailedCount    int32     `json:"failed_count"`
+	LastFailedAt   time.Time `json:"last_failed_at"`
+}
+
+func (q *Queries) ListFailedConsultationRefunds(ctx context.Context) ([]ListFailedConsultationRefundsRow, error) {
+	rows, err := q.db.Query(ctx, listFailedConsultationRefunds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFailedConsultationRefundsRow
+	for rows.Next() {
+		var i ListFailedConsultationRefundsRow
+		if err := rows.Scan(
+			&i.ConsultationID,
+			&i.PriceYen,
+			&i.FailedCount,
+			&i.LastFailedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGuardianConsultationReviews = `-- name: ListGuardianConsultationReviews :many
 SELECT r.id,r.event,r.created_at FROM review_requests r
 WHERE r.requester_id=$1 AND EXISTS(SELECT 1 FROM coaching_consultations c WHERE c.review_request_id=r.id AND c.minor AND c.status NOT IN ('draft','awaiting_payment'))

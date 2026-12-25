@@ -827,23 +827,30 @@ type commerceCouponTickResult struct {
 // 通知はベル (InsertMessageNotification) のみで、実メール送信はしない。
 func (s *Server) runCommerceCouponTick(ctx context.Context, now time.Time) (commerceCouponTickResult, error) {
 	var out commerceCouponTickResult
+	// 1件の失敗で残りの評価・解放・失効・通知を止めない（#2494、通知は
+	// #2350）。失敗した件は各処理のトランザクションが巻き戻るため状態が
+	// 進まず、次回の tick で再試行される。エラーは捨てずに対象を付けて
+	// 集約し、全件処理後に返して stage 側のエラーログで気づける形にする。
+	var errs []error
 	keys, err := s.q.ListPendingUSDReferralPairs(ctx)
 	if err != nil {
-		return out, err
+		errs = append(errs, fmt.Errorf("list pending USD referral pairs: %w", err))
 	}
 	for _, key := range keys {
 		if _, err := s.evaluateCommerceCouponPair(ctx, key, [2]commerce.OrderOutcome{}, now, commerce.PercentageReferralTerms(commerce.CurrencyUSD)); err != nil {
-			return out, err
+			errs = append(errs, fmt.Errorf("evaluate coupon pair %s: %w", key, err))
+			continue
 		}
 	}
 	candidates, err := s.q.ListCommerceCouponTickCandidates(ctx, now)
 	if err != nil {
-		return out, err
+		errs = append(errs, fmt.Errorf("list coupon tick candidates: %w", err))
 	}
 	for _, row := range candidates {
 		released, expired, err := s.expireCommerceCouponCandidate(ctx, row.CouponID, now)
 		if err != nil {
-			return out, err
+			errs = append(errs, fmt.Errorf("expire coupon candidate %s: %w", row.CouponID, err))
+			continue
 		}
 		if released {
 			out.ReservationsReleased++
@@ -852,21 +859,18 @@ func (s *Server) runCommerceCouponTick(ctx context.Context, now time.Time) (comm
 			out.CouponsExpired++
 		}
 	}
-	// 期限前通知は1件の失敗で残りの行・残りの窓を止めない（#2350）。
-	// エラーは捨てずに集約し、全件処理後に返して stage 側でエラーとして見せる。
-	var remindErrs []error
 	for _, days := range []int32{30, 7} {
 		rows, err := s.q.ListCommerceCouponsToRemind(ctx, db.ListCommerceCouponsToRemindParams{
 			Now: now, Days: days,
 		})
 		if err != nil {
-			remindErrs = append(remindErrs, fmt.Errorf("list %dd reminders: %w", days, err))
+			errs = append(errs, fmt.Errorf("list %dd reminders: %w", days, err))
 			continue
 		}
 		for _, row := range rows {
 			sent, err := s.remindCommerceCouponExpiry(ctx, row, days, now)
 			if err != nil {
-				remindErrs = append(remindErrs, fmt.Errorf("remind %dd coupon %s: %w", days, row.CouponID, err))
+				errs = append(errs, fmt.Errorf("remind %dd coupon %s: %w", days, row.CouponID, err))
 				continue
 			}
 			if sent {
@@ -874,7 +878,7 @@ func (s *Server) runCommerceCouponTick(ctx context.Context, now time.Time) (comm
 			}
 		}
 	}
-	return out, errors.Join(remindErrs...)
+	return out, errors.Join(errs...)
 }
 
 func (s *Server) expireCommerceCouponCandidate(ctx context.Context, couponID string, now time.Time) (released, expired bool, err error) {
