@@ -866,7 +866,7 @@ export function PremiumRequestForm() {
   const contactError = <span role="alert" className="block text-sm text-red-400">{L("外部の連絡先（URL・メール・SNS IDなど）は送れません。")}</span>;
 
   return (
-    <div className="mx-auto max-w-md space-y-6">
+    <div data-application="" className="mx-auto max-w-md space-y-6">
       {heading}
       <form ref={formRef} noValidate onSubmit={onSubmit} className="space-y-5" data-testid="premium-form">
         {/* #2155: 最終段で止まる理由は、入力を始める前に知らせる（購入スイッチが閉じている告知は従来どおり送信欄だけ）。 */}
@@ -956,6 +956,7 @@ export function PremiumRequestForm() {
                         const field = `${unit.key}.${input.key}`;
                         const common = {
                           name: input.key,
+                          inputMode: input.key === "wind_speed" ? "text" as const : undefined,
                           value: video[input.key],
                           placeholder: input.placeholder,
                           maxLength: premiumVideoInputLimits[input.key],

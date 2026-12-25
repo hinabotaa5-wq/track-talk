@@ -250,7 +250,7 @@ it("タイム欄（自己ベスト・目標タイム・この時のタイム）�
     expect(input.getAttribute("inputmode")).toBeNull();
     expect(input.type).toBe("text");
   }
-  expect(wind.getAttribute("inputmode")).toBeNull();
+  expect(wind.getAttribute("inputmode")).toBe("text");
   expect(wind.placeholder).toBe("例：-1.2、向かい風で強い");
   expect(pb.closest("label")?.querySelector("span")?.textContent).toBe("自己ベスト");
   expect(goal.closest("label")?.querySelector("span")?.textContent).toBe("目標タイム");

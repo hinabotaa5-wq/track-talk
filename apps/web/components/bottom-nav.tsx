@@ -219,7 +219,7 @@ export function BottomNav() {
       <div className="h-[calc(3.5rem+env(safe-area-inset-bottom))] md:hidden [body[data-comment-typing]_&]:hidden" aria-hidden />
       {/* 画面下端に固定した全幅バー。選択中タブの背後のピルだけが滑って移動する（本体 #2417）。 */}
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-500/25 bg-surface/90 backdrop-blur-md md:hidden [body[data-comment-typing]_&]:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-500/25 bg-surface/90 backdrop-blur-md md:hidden [body[data-comment-typing]_&]:hidden [body:has([data-application]_input:focus,[data-application]_textarea:focus)_&]:hidden"
         // タブの内容は、セーフエリアの下余白から最大6pxを上へ回して 6px 下げる。合計高さは変えない（2026-12-10 運営者指示）（本体 #1506）。
         style={{
           paddingTop: "min(6px, env(safe-area-inset-bottom))",
