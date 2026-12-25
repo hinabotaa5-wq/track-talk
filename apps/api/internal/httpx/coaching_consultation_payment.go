@@ -385,6 +385,9 @@ func (s *Server) processConsultationRefund(ctx context.Context, id uuid.UUID) er
 // 相談返金の自動再試行の上限と間隔（本体 #2495）。failed の返金行1件を1回の試行として数え、
 // 合計 consultationRefundMaxAttempts 回まで作り直す。再作成の間隔は最後の失敗から
 // 1時間・2時間・4時間・8時間と倍にしていく。上限まで失敗し続けたら運営通知を出す。
+// ListFailedConsultationRefunds は、上限（5回）まで失敗した相談を一覧の後ろに回す（差分監査 M-1）。
+// 上限到達の相談は作り直さず通知だけなので、先頭に居座ると作り直せる相談が50件の枠から押し出される。
+// SQL の 5 は consultationRefundMaxAttempts と同じ値にしておくこと。
 const (
 	consultationRefundMaxAttempts       = 5
 	consultationRefundRetryBaseInterval = time.Hour
