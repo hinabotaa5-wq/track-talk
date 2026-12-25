@@ -372,17 +372,32 @@ func (s *Server) sendDueCoachPriceOperatorNotices(ctx context.Context) (int, err
 }
 
 // reviewNoticeMail は、選手の支払い完了の運営者通知。相談文・動画・選手の個人情報は入れない。
+// 米国（USD）の依頼はドル建ての内訳で出す。
 func reviewNoticeMail(row db.ClaimDueReviewOperatorNoticesRow, coachName, adminLink string) mail.Message {
 	amount := "¥" + formatYenNumber(row.BasePriceYen-row.CouponDiscountYen)
 	if row.CouponDiscountYen > 0 {
 		amount += "（価格 ¥" + formatYenNumber(row.BasePriceYen) +
 			"、クーポン割引 -¥" + formatYenNumber(row.CouponDiscountYen) + "）"
 	}
+	plan := coachPlanLabel(row.Plan)
+	if row.IsUsd {
+		// 米国（USD）の依頼の円建て欄はコーチの円換算価格（取引条件通知の土台）なので、
+		// 実際に払われたセント建ての内訳を出す。
+		plan += "（米国・USD）"
+		if row.UsdIsTest {
+			plan += "［テスト注文］"
+		}
+		amount = formatBaseAmount("USD", row.UsdTotalCents) + "（価格 " + formatBaseAmount("USD", row.UsdPriceCents)
+		if row.UsdCouponCents > 0 {
+			amount += "、割引 -" + formatBaseAmount("USD", row.UsdCouponCents)
+		}
+		amount += "、税 " + formatBaseAmount("USD", row.UsdTaxCents) + "）"
+	}
 	return mail.Message{
 		Subject: reviewNoticeSubject,
 		Text: strings.Join([]string{
 			"支払いが完了しました。",
-			"プラン：" + coachPlanLabel(row.Plan),
+			"プラン：" + plan,
 			"コーチ名：" + coachName,
 			"金額：" + amount,
 			"状態：支払い完了",
@@ -410,7 +425,7 @@ func (s *Server) reviewNoticeCoachName(ctx context.Context, row db.ClaimDueRevie
 }
 
 // sendDueReviewOperatorNotices は、申込から1時間たち支払いが完了している依頼を運営者へ知らせる。
-// 未払いの申込は送らない。判定の間隔（30分ごと）は tick 側で絞る。
+// 未払いの申込は送らない。米国（USD）の依頼は注文の支払い完了で判定する。判定の間隔（30分ごと）は tick 側で絞る。
 // 送信に失敗したら印を戻して次の判定で送り直す（本体 #1992）。戻り値は送れた数。
 func (s *Server) sendDueReviewOperatorNotices(ctx context.Context) (int, error) {
 	rows, err := s.q.ClaimDueReviewOperatorNotices(ctx)

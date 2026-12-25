@@ -28,19 +28,31 @@ ORDER BY c.updated_at;
 -- 未払いのまま消える申込は通知しない。支払い完了は review_payments の
 -- authorized（カード仮押さえ）・captured・partially_refunded で判定する。
 -- pending・canceled・refunded・refund_pending は支払い完了として数えない。
+-- 米国（USD）の依頼は Webhook で支払い完了後に作られ、review_payments の行を
+-- 持たない（依頼 ID＝注文 ID）。commerce_orders.paid_at があれば支払い完了とし、
+-- 金額はセント建ての内訳（commerce_us_checkouts）から返す。
 -- 判定は tick 側で30分ごとに行う。
 UPDATE review_requests r
 SET operator_notice_sent_at = now()
 WHERE r.operator_notice_sent_at IS NULL
   AND r.created_at <= now() - interval '1 hour'
   AND r.created_at > now() - interval '72 hours'
-  AND EXISTS (
+  AND (EXISTS (
       SELECT 1 FROM review_payments pay
       WHERE pay.request_id = r.id
         AND pay.status IN ('authorized', 'captured', 'partially_refunded'))
+    OR EXISTS (
+      SELECT 1 FROM commerce_orders o
+      WHERE o.order_id = r.id::text AND o.paid_at IS NOT NULL))
 RETURNING r.id, r.plan, r.status, r.base_price_yen, r.coupon_discount_yen,
           r.requested_coach_name, r.coach_id, r.requested_coach_id, r.created_at,
-          r.operator_notice_sent_at AS claimed_at;
+          r.operator_notice_sent_at AS claimed_at,
+          COALESCE((SELECT c.price_cents FROM commerce_us_checkouts c WHERE c.order_id = r.id::text), 0)::bigint AS usd_price_cents,
+          COALESCE((SELECT c.coupon_cents FROM commerce_us_checkouts c WHERE c.order_id = r.id::text), 0)::bigint AS usd_coupon_cents,
+          COALESCE((SELECT c.tax_cents FROM commerce_us_checkouts c WHERE c.order_id = r.id::text), 0)::bigint AS usd_tax_cents,
+          COALESCE((SELECT c.total_cents FROM commerce_us_checkouts c WHERE c.order_id = r.id::text), 0)::bigint AS usd_total_cents,
+          EXISTS (SELECT 1 FROM commerce_us_checkouts c WHERE c.order_id = r.id::text) AS is_usd,
+          COALESCE((SELECT o.is_test FROM commerce_orders o WHERE o.order_id = r.id::text), false)::boolean AS usd_is_test;
 
 -- name: ClaimDisputeOperatorNotice :one
 -- チャージバックの運営者メール。webhook が再送されても1通だけ送る。
