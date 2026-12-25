@@ -332,3 +332,22 @@ WHERE (t.ref_type = 'review' AND t.ref_id IN (
     SELECT m.id FROM coaching_messages m JOIN coaching_contracts c ON c.id = m.contract_id
     WHERE c.coach_id = sqlc.arg(user_id) OR c.requester_id = sqlc.arg(user_id)
 ));
+
+-- 退会したコーチの名前・登録国のスナップショット（#2406 で報酬・送金の行に写したもの）の保存期限（差分監査 2026-12-25 D-1）。
+-- プライバシーポリシー第10条の精算記録の保存期間に合わせ、作成した年の8年後の3月16日（翌年3月16日から数えて7年、
+-- 日本時間の 00:00）を過ぎたら名前と登録国だけを消す。金額・日付と元のコーチの ID（former_coach_id）は会計と
+-- 人別の精算のために残す（ID だけではアカウントが消えているので個人に結びつかない）。報酬は確定日、送金は支払日（なければ作成日）で数える。
+
+-- name: ClearExpiredWithdrawnCoachEarningSnapshots :execrows
+UPDATE coach_earnings
+SET former_coach_name = NULL, former_coach_country = NULL
+WHERE coach_id IS NULL
+  AND (former_coach_name IS NOT NULL OR former_coach_country IS NOT NULL)
+  AND (make_date(extract(year FROM confirmed_at AT TIME ZONE 'Asia/Tokyo')::int + 8, 3, 16)::timestamp AT TIME ZONE 'Asia/Tokyo') <= sqlc.arg(now)::timestamptz;
+
+-- name: ClearExpiredWithdrawnCoachPayoutSnapshots :execrows
+UPDATE coach_payouts
+SET former_coach_name = NULL, former_coach_country = NULL
+WHERE coach_id IS NULL
+  AND (former_coach_name IS NOT NULL OR former_coach_country IS NOT NULL)
+  AND (make_date(extract(year FROM COALESCE(paid_at, created_at) AT TIME ZONE 'Asia/Tokyo')::int + 8, 3, 16)::timestamp AT TIME ZONE 'Asia/Tokyo') <= sqlc.arg(now)::timestamptz;

@@ -44,7 +44,7 @@
 
 ## 段隔離・失敗の扱い（本体 #1979）
 
-段（`translation_items` / `notifications` / `competitions` / `domestic_majors` / `major_hosts` / `guardian_records` / `minor_declarations` / `document_consents` / `consent_logs` / `age_assessments` / `foreign_provision` / `support_contract_statements` / `support_coach_settlements` / `support_coach_advances` / `support_fault_determinations` / `videos` / `consultations` / `messages` / `video_retention_consents` / `video_deletion_evidence` / `video_download_audit` / `queued_media` / `unused_assets` / `originals`）はこの順に独立に実行し、1段の失敗で後続段を止めない。動画・相談・やりとりの削除は、段の中でも1件の失敗で残りを止めず、失敗を集約して段の失敗にする。
+段（`translation_items` / `notifications` / `competitions` / `domestic_majors` / `major_hosts` / `guardian_records` / `minor_declarations` / `document_consents` / `consent_logs` / `age_assessments` / `foreign_provision` / `support_contract_statements` / `support_coach_settlements` / `support_coach_advances` / `support_fault_determinations` / `withdrawn_coach_earning_snapshots` / `withdrawn_coach_payout_snapshots` / `videos` / `consultations` / `messages` / `video_retention_consents` / `video_deletion_evidence` / `video_download_audit` / `queued_media` / `unused_assets` / `originals`）はこの順に独立に実行し、1段の失敗で後続段を止めない。動画・相談・やりとりの削除は、段の中でも1件の失敗で残りを止めず、失敗を集約して段の失敗にする。
 
 - 失敗した段があれば HTTP 500 で、件数・`failed_stages`・`skipped_stages`（どちらも常に配列）を返し、Scheduler の失敗として扱う。エラー本文は段ごとの ERROR ログ `storage cleanup stage failed`（属性 `stage`・`err`）にだけ残し、まとめて `storage cleanup failed` も出す。全段成功なら 200 と `storage cleanup completed`。
 - Cloudinary が未設定のときは、外部ストレージを消せない設定では文章も消さない前提を守り、`videos` / `consultations` / `messages` / `queued_media` / `unused_assets` / `originals` を実行せず `skipped_stages` に入れ、`cloudinary_configured` を失敗段にする。DB だけの段（保持監査3段を含む）は実行する。
