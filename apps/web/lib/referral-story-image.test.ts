@@ -102,6 +102,8 @@ describe("drawReferralStory", () => {
     expect(Math.max(...xs)).toBe(MENTION_AREA.right);
     expect(Math.min(...ys)).toBe(MENTION_AREA.top);
     expect(Math.max(...ys)).toBe(MENTION_AREA.bottom);
+    // 枠は下250px（ストーリーの返信欄）にかからない。
+    expect(MENTION_AREA.bottom).toBeLessThanOrEqual(1920 - 250);
   });
 
   it("地を白で塗る", () => {
