@@ -4,11 +4,11 @@ SELECT COALESCE(coaching_record_percentage_referral(sqlc.arg(buyer)::uuid, sqlc.
     sqlc.narg(payment_id)::uuid)::text, '')::text AS recipient;
 
 -- name: IssueCoachingReferralOrigin :exec
--- 単発カードの仮押さえ時点の起点購入として紹介IDを発行する（有効なIDがあれば何もしない）。
+-- 単発カードの仮押さえ時点の起点購入として紹介コードを発行する（有効なIDがあれば何もしない）。
 SELECT coaching_issue_referral_code(sqlc.arg(owner)::uuid, 'purchase', NULL, sqlc.narg(payment_id)::uuid);
 
 -- name: IssueUSDCoachingReferralOrigin :exec
--- USD注文の支払い完了時点の起点購入として紹介IDを発行し、注文を紐付ける
+-- USD注文の支払い完了時点の起点購入として紹介コードを発行し、注文を紐付ける
 -- （有効なIDがあれば何もしない。起点注文の全額返金・異議で周を取り消すため）。
 SELECT coaching_issue_referral_code(sqlc.arg(owner)::uuid, 'purchase', NULL, NULL, sqlc.arg(order_id)::text);
 
@@ -17,7 +17,7 @@ SELECT coaching_issue_referral_code(sqlc.arg(owner)::uuid, 'purchase', NULL, NUL
 SELECT coaching_void_referral_origin_order(sqlc.arg(order_id)::text);
 
 -- name: CoachingReferralAlreadyCounted :one
--- 入力された紹介IDの紹介者に、この購入者がすでに有効カウントされているか。
+-- 入力された紹介コードの紹介者に、この購入者がすでに有効カウントされているか。
 SELECT EXISTS (SELECT FROM coaching_referral_codes c JOIN coaching_referral_counts a ON a.referrer_id = c.owner_id
     WHERE c.code = $1 AND a.buyer_id = sqlc.arg(buyer)::uuid AND a.canceled_at IS NULL)::boolean;
 
@@ -25,7 +25,7 @@ SELECT EXISTS (SELECT FROM coaching_referral_codes c JOIN coaching_referral_coun
 SELECT coaching_cancel_referral_for_payment_intent($1::text);
 
 -- name: GetUsableCoachingReferral :one
--- 使える紹介ID：他人の・終了していないIDで、その紹介者に有効カウント済みの購入者ではない。
+-- 使える紹介コード：他人の・終了していないIDで、その紹介者に有効カウント済みの購入者ではない。
 SELECT c.code FROM coaching_referral_codes c
 WHERE c.code = $1 AND c.owner_id <> sqlc.arg(buyer)::uuid AND c.closed_at IS NULL
   AND NOT EXISTS (SELECT FROM coaching_referral_counts a

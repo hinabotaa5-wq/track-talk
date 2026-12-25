@@ -76,7 +76,7 @@ func (s *Server) checkCoachingReferral(w http.ResponseWriter, r *http.Request) {
 		Code string `json:"code"`
 	}
 	if err := DecodeJSON(r, &req); err != nil {
-		Error(w, http.StatusBadRequest, "validation_error", "紹介IDを確認してください")
+		Error(w, http.StatusBadRequest, "validation_error", "紹介コードを確認してください")
 		return
 	}
 	code := normalizeReferralCode(req.Code)

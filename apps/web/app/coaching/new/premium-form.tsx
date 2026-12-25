@@ -60,7 +60,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 // 「動画の中でどの選手か」（必須）を書く。テーマ／グループとまとめは新規申込みでは使わない。
 // ほかの入力は任意：自己ベスト・目標タイムは申込全体に1回、動画ごとに「この時のタイム・風速」。
 // 価格はコーチのプレミアム価格（API の有効価格）。支払いはカード（クーポン併用可）。
-// 未成年の宣言・紹介ID・最終確認・カードの仮押さえはスタンダードと同じ流れ。
+// 未成年の宣言・紹介コード・最終確認・カードの仮押さえはスタンダードと同じ流れ。
 
 const chip = (on: boolean) =>
   `rounded-full border px-3 py-1.5 text-sm transition active:scale-[0.98] ${
