@@ -669,3 +669,76 @@ func TestReferralBothLegacyCouponTermsKept(t *testing.T) {
 		t.Fatalf("legacy fixed use %d %s", status, body)
 	}
 }
+
+// #2485 円のカード払いが仮押さえ中（authorized・captured_at 空）の1件目があると、
+// 2件目は紹介コード20%割引の初回にならない（スタンダード・プレミアム両方）。
+// 仮押さえが取り消し・失効で外れたら、初回に戻って割引が使える。
+func TestReferralBothAuthorizedJPYPaymentConsumesFirstPurchase(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, _ := setupStripe(t)
+	admin := adminToken(t, h)
+	_, _, code := rbOwner(t, h, admin)
+	buyerID, buyer := demoRequester(t, h, admin)
+
+	// 購入実績ゼロなら初回として割引が使える（従来どおり）。
+	if !referralCheck(t, h, buyer, code) {
+		t.Fatal("referral check not valid before any purchase")
+	}
+
+	// 1件目を定価のカード払いで申し込み、仮押さえのまま返却を待つ。
+	req1, _, _ := rbPurchase(t, h, admin, buyer, "", false, "card", 5000)
+	var payStatus string
+	var captured bool
+	queryRowArgs(t, `SELECT status, captured_at IS NOT NULL FROM review_payments WHERE request_id=$1`, []any{req1}, &payStatus, &captured)
+	if payStatus != "authorized" || captured {
+		t.Fatalf("first payment %s captured=%v, want authorized and not captured", payStatus, captured)
+	}
+	if referralCheck(t, h, buyer, code) {
+		t.Fatal("referral check valid while the first JPY payment is authorized")
+	}
+
+	// スタンダード：2件目に紹介コード割引を付けても通らない。
+	coachID, _ := onDutyCoach(t, h, admin)
+	setStandardPrice(t, coachID, 5000)
+	body := reviewBodyFor(t, h, buyer)
+	body["method"], body["requested_coach_id"] = "card", coachID
+	body["referral_code"], body["referral_discount"] = code, true
+	if rec := createReviewWith(t, h, buyer, "card", body); rec.Code == http.StatusCreated ||
+		!strings.Contains(rec.Body.String(), "not_first_purchase") {
+		t.Fatalf("standard discount while authorized %d %s", rec.Code, rec.Body.String())
+	}
+
+	// プレミアム：同じく通らない。
+	setPremiumPrice(t, coachID, 10000)
+	pbody := premiumBody(t, h, buyer, coachID, g("race", 1))
+	pbody["referral_code"], pbody["referral_discount"] = code, true
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", buyer, pbody); rec.Code == http.StatusCreated ||
+		!strings.Contains(rec.Body.String(), "not_first_purchase") {
+		t.Fatalf("premium discount while authorized %d %s", rec.Code, rec.Body.String())
+	}
+	if n := scalar(t, `SELECT count(*) FROM review_requests WHERE requester_id=$1 AND discount_kind='referral_code'`, buyerID); n != 0 {
+		t.Fatalf("referral discounted requests kept while authorized: %d", n)
+	}
+
+	// 仮押さえが Stripe で取り消された（失効）→ 支払いは数から外れ、初回に戻る。
+	var intent string
+	queryRowArgs(t, `SELECT payment_intent_id FROM review_payments WHERE request_id=$1`, []any{req1}, &intent)
+	if rec := stripeWebhook(t, h, testWebhookSecret, "payment_intent.canceled", map[string]any{
+		"id": intent, "object": "payment_intent", "status": "canceled",
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("payment_intent.canceled %d %s", rec.Code, rec.Body.String())
+	}
+	queryRowArgs(t, `SELECT status FROM review_payments WHERE request_id=$1`, []any{req1}, &payStatus)
+	if payStatus != "canceled" {
+		t.Fatalf("first payment after cancel %s", payStatus)
+	}
+	if !referralCheck(t, h, buyer, code) {
+		t.Fatal("referral check not valid after the authorization was canceled")
+	}
+	req2, _, _ := rbPurchase(t, h, admin, buyer, code, true, "card", 5000)
+	var discount int
+	queryRowArgs(t, `SELECT coupon_discount_yen FROM review_requests WHERE id=$1`, []any{req2}, &discount)
+	if discount != 1000 {
+		t.Fatalf("discount after canceled authorization %d, want 1000", discount)
+	}
+}

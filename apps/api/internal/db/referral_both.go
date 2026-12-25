@@ -48,13 +48,15 @@ func (q *Queries) ReferralDiscountEligibility(ctx context.Context, buyer uuid.UU
 
 // IsFirstPurchase は初回購入か（JPY/USD合算）。履行前全額返金で終了した
 // 申込みだけなら初回に戻る。部分返金・履行後返金は初回を消費する。
+// JPY のカード払いは返却まで仮押さえ（captured_at が空）なので、仮押さえ中
+// （status='authorized'）の支払いも数える（#2485）。失効・取消しで canceled になれば外れ、初回に戻る。
 // USD の紹介コード注文は、まだ生きている checkout（GetOwnedUSDCheckout の expired と同じ定義の反対）だけを数える。
 // 支払い画面を作れずに確保期限を過ぎた checkout は閉じられないまま残るため（#2153）。
 func (q *Queries) IsFirstPurchase(ctx context.Context, buyer uuid.UUID) (bool, error) {
 	var exists bool
 	err := q.db.QueryRow(ctx, `SELECT
 		EXISTS(SELECT FROM review_payments p JOIN review_requests r ON r.id=p.request_id
-			WHERE p.payer_id=$1 AND p.captured_at IS NOT NULL
+			WHERE p.payer_id=$1 AND (p.captured_at IS NOT NULL OR p.status='authorized')
 			  AND NOT (p.status='refunded' AND r.returned_at IS NULL))
 		OR EXISTS(SELECT FROM review_requests r
 			WHERE r.requester_id=$1 AND r.coupon_discount_yen>=r.base_price_yen AND r.base_price_yen>0
