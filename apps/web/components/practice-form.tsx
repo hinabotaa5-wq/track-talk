@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { useState, type FormEvent } from "react";
@@ -98,7 +99,7 @@ export function PracticeForm({ initial, returnTo }: { initial?: Post; returnTo?:
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form onSubmitCapture={validateLength} onSubmit={onSubmit} className="space-y-4">
       <label className="block text-sm font-medium">{L("都道府県")}<select className={selectClass} value={prefecture} onChange={(e) => setPrefecture(e.target.value)}>
           <option value="">{L("選んでください")}</option>
           {PREFECTURES.map((item) => (
@@ -110,7 +111,7 @@ export function PracticeForm({ initial, returnTo }: { initial?: Post; returnTo?:
       </label>
       <label className="block text-sm font-medium">{L("練習場所")}<Input
           className={fieldClass}
-          maxLength={80}
+          charLimit={80}
           placeholder={L("〇〇競技場")}
           value={venue}
           onChange={(e) => setVenue(e.target.value)}
@@ -146,7 +147,7 @@ export function PracticeForm({ initial, returnTo }: { initial?: Post; returnTo?:
           onChange={(e) => setCapacity(e.target.value)}
         />
       </label>
-      <label className="block text-sm font-medium">{L("詳細")}<Textarea rows={8} className="mt-1" maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} />
+      <label className="block text-sm font-medium">{L("詳細")}<Textarea rows={8} className="mt-1" charLimit={2000} value={body} onChange={(e) => setBody(e.target.value)} />
       </label>
       {submitting ? <SubmittingProgress label={initial ? L("投稿を更新しています") : L("投稿を送信しています")} /> : null}
       {error ? <p className="text-sm text-red-400">{error}</p> : null}

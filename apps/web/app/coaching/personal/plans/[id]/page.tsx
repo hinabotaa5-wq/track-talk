@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 import { useResidenceCountry } from "@/components/us-legal-consent";
 
@@ -172,7 +173,7 @@ export default function ApplyCoachingPlanPage() {
           >{L("生まれた年月を登録する")}</Link>
         </div>
       ) : (
-        <form onSubmit={onSubmit} className="space-y-5">
+        <form onSubmitCapture={validateLength} onSubmit={onSubmit} className="space-y-5">
           <fieldset className="space-y-2">
             <legend className="text-sm font-semibold">{L("種目")}</legend>
             <div className="flex flex-wrap gap-2">
@@ -186,12 +187,12 @@ export default function ApplyCoachingPlanPage() {
           </fieldset>
           <label className="block space-y-1.5 text-sm">
             <span className="font-semibold">{L("目標（200文字まで）")}</span>
-            <Input value={goal} maxLength={200} onChange={(e) => setGoal(e.target.value)} placeholder={L("例: 秋の大会で12秒台を出したい")} />
+            <Input value={goal} charLimit={200} onChange={(e) => setGoal(e.target.value)} placeholder={L("例: 秋の大会で12秒台を出したい")} />
             {fieldError("goal")}
           </label>
           <label className="block space-y-1.5 text-sm">
             <span className="font-semibold">{L("いまの記録（100文字まで）")}</span>
-            <Input value={record} maxLength={100} onChange={(e) => setRecord(e.target.value)} placeholder={L("例: 100m 13秒20")} />
+            <Input value={record} charLimit={100} onChange={(e) => setRecord(e.target.value)} placeholder={L("例: 100m 13秒20")} />
             {fieldError("current_record")}
           </label>
           <label className="block space-y-1.5 text-sm">
@@ -199,7 +200,7 @@ export default function ApplyCoachingPlanPage() {
             <Textarea
               rows={5}
               value={message}
-              maxLength={1000}
+              charLimit={1000}
               onChange={(e) => setMessage(e.target.value)}
               placeholder={L("例: スタートの出遅れが気になっています。練習は週4回です。")}
             />

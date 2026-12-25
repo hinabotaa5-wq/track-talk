@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { useRef, useState, type FormEvent } from "react";
@@ -117,7 +118,7 @@ export function InjuryJoinWizard({
 
   return (
     <LeaveGuardArea>
-      <form onSubmit={onSubmit} className="mx-auto max-w-md space-y-5">
+      <form onSubmitCapture={validateLength} onSubmit={onSubmit} className="mx-auto max-w-md space-y-5">
         <div>
           <p className="text-sm text-slate-300">{L("{v0}のグループに入る", { v0: injuryBodyPartLabel(part) })}</p>
           <div
@@ -142,7 +143,7 @@ export function InjuryJoinWizard({
         {step === "diagnosis" ? (
           <Input
             aria-label={L("ケガの名前")}
-            maxLength={injuryDiagnosisMaxLength}
+            charLimit={injuryDiagnosisMaxLength}
             placeholder={L("例: 脛骨の疲労骨折")}
             value={answers.diagnosis}
             onChange={(e) => change({ diagnosis: e.target.value })}

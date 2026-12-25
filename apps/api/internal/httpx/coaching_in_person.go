@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -131,7 +132,8 @@ func (s *Server) createInPersonSession(w http.ResponseWriter, r *http.Request) {
 		if participants < 1 || participants > ct.MaxParticipants {
 			return &ticketRuleError{"participants", "募集人数の範囲で登録してください"}
 		}
-		if len(req.MeetingNote) > 500 {
+		req.MeetingNote = strings.TrimSpace(req.MeetingNote)
+		if utf8.RuneCountInString(req.MeetingNote) > 500 {
 			return &ticketRuleError{"meeting_note", "集合方法は500文字以内で入力してください"}
 		}
 		end := req.StartsAt.Add(time.Duration(ct.SessionMinutes) * time.Minute)

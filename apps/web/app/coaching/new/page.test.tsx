@@ -139,7 +139,7 @@ it("支払い方法は単発だけを出し、PayPay の案内は出さない", 
 
 
 // 本体 #2287：相談内容と「意識していること」にカウンタ・接近警告・貼り付け超過の通知を付ける。
-it("#2287: 相談内容の貼り付け超過は切れた旨を出し、接近で警告色になる", async () => {
+it("#2287: 相談内容の貼り付け超過は超過数を出し、接近で警告色になる", async () => {
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   await render();
   const setValue = async (el: HTMLTextAreaElement, value: string) => {
@@ -158,23 +158,42 @@ it("#2287: 相談内容の貼り付け超過は切れた旨を出し、接近で
   const paste = new Event("paste", { bubbles: true, cancelable: true });
   Object.defineProperty(paste, "clipboardData", { value: { getData: () => "い".repeat(30) } });
   await act(async () => question.dispatchEvent(paste));
-  await setValue(question, "あ".repeat(990) + "い".repeat(10));
-  expect(container.textContent).toContain("上限1000文字を超えたため、入力しようとした文章のうち20文字は入力されませんでした");
+  await setValue(question, "あ".repeat(990) + "い".repeat(30));
+  expect(container.textContent).toContain("1000文字以内で入力してください（20文字オーバー）");
   await setValue(question, "あ".repeat(100));
-  expect(container.textContent).not.toContain("入力されませんでした");
+  expect(container.textContent).not.toContain("文字オーバー");
   // 貼り付け以外（ドラッグ＆ドロップ）でも同じ通知を出す。
   await setValue(question, "あ".repeat(995));
   await act(async () => question.dispatchEvent(new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "insertFromDrop", data: "え".repeat(12) })));
-  await setValue(question, "あ".repeat(995) + "え".repeat(5));
-  expect(container.textContent).toContain("上限1000文字を超えたため、入力しようとした文章のうち7文字は入力されませんでした");
+  await setValue(question, "あ".repeat(995) + "え".repeat(12));
+  expect(container.textContent).toContain("1000文字以内で入力してください（7文字オーバー）");
   await setValue(question, "あ".repeat(100));
-  expect(container.textContent).not.toContain("入力されませんでした");
+  expect(container.textContent).not.toContain("文字オーバー");
 
   const focus = container.querySelector<HTMLTextAreaElement>('textarea[name="focus_note"]')!;
   expect(container.textContent).toContain("0/300文字");
   await setValue(focus, "う".repeat(270));
   const focusCounter = [...container.querySelectorAll("p")].find((p) => p.textContent === "270/300文字")!;
   expect(focusCounter.className).toContain("text-amber-300");
+  const summary = () => container.querySelector('[data-testid="standard-problems"]');
+  expect(summary()).toBeNull();
+  await setValue(question, "");
+  await act(async () => question.form!.requestSubmit());
+  expect(summary()?.textContent).toContain("動画を選んでください");
+  expect(document.activeElement).toBe(container.querySelector('input[type="file"]'));
+  const link = [...summary()!.querySelectorAll("button")].find(b => b.textContent.includes("相談内容"))!;
+  await act(async () => link.click());
+  expect(document.activeElement).toBe(question);
+  await setValue(question, "あ".repeat(1001));
+  await setValue(focus, "い".repeat(301));
+  expect(summary()?.textContent).toContain("1000文字以内で入力してください（1文字オーバー）");
+  expect(summary()?.textContent).toContain("300文字以内で入力してください（1文字オーバー）");
+  await setValue(question, "あ".repeat(1000));
+  await setValue(focus, "い".repeat(300));
+  expect(summary()?.textContent).not.toContain("文字オーバー");
+  await act(async () => fillSubject());
+  await pickVideo(new File(["x"], "run.mp4", { type: "video/mp4" }));
+  expect(summary()).toBeNull();
 });
 
 it("「コーチを選ぶ」の見出しと選択ラジオを出さない", async () => {
@@ -299,7 +318,7 @@ it("動画は選択時にアップロードを始め、確認画面では進捗�
   const contactMessage = "外部の連絡先（URL・メール・SNS IDなど）は送れません。";
   expect(container.textContent).not.toContain(contactMessage);
   await act(async () => { submit.form!.requestSubmit(); });
-  expect(container.querySelector("[role=alert]")?.textContent).toBe(contactMessage);
+  expect(container.querySelector("#review-question-contact-error")?.textContent).toBe(contactMessage);
   expect(textarea.getAttribute("aria-invalid")).toBe("true");
   expect(document.activeElement).toBe(textarea);
   expect(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')).toBeNull();
@@ -1347,7 +1366,7 @@ it.each([true, false])("B4: 選手情報の任意4欄を確認画面と送信内
   expect(inputs.map((i) => i.name)).toEqual(["pb", "wind_speed", "goal_time", "focus_note"]);
   expect(inputs.map((i) => i.tagName)).toEqual(["INPUT", "INPUT", "INPUT", "TEXTAREA"]);
   expect(inputs.map((i) => i.required)).toEqual([false, false, false, false]);
-  expect(inputs.map((i) => i.maxLength)).toEqual([100, 50, 100, 300]);
+  expect(inputs.map((i) => Number(i.dataset.charLimit))).toEqual([100, 50, 100, 300]);
   expect(inputs[0].getAttribute("placeholder")).toBe("例：11.20、1:58.30");
   // 差分監査 U-1：中・長距離の「1:58.30」の「:」を打てるよう、タイム欄も通常のキーボード（#2282 の小数キーボードを外した）。
   expect(inputs.map((i) => i.getAttribute("inputmode"))).toEqual([null, "text", null, null]);
@@ -1618,7 +1637,7 @@ const subjectInput = () => container.querySelector<HTMLInputElement>('input[name
 it.each(["", "   ", "！！！", " ・、。!? "])("T6・T12: 動画の中でどの選手かが未入力・空白・記号だけ（%j）では確認画面へ進めず、欄に指摘が出る", async (value) => {
   const form = await openSubjectForm();
   expect(subjectInput().getAttribute("aria-required")).toBe("true");
-  expect(subjectInput().maxLength).toBe(100);
+  expect(subjectInput().dataset.charLimit).toBe("100");
   // 例文の説明は出さず、記入欄のプレースホルダーだけに例を残す。エラーが無い間は aria-describedby も付けない。
   expect(container.textContent).not.toContain("例：レース「3レーン、青いユニフォーム」／練習「画面の手前、黒いスパイク」");
   expect(subjectInput().getAttribute("placeholder")).toBe("例：3レーン、青いユニフォーム");

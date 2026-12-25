@@ -1,5 +1,6 @@
 "use client";
 
+import { validateLength } from "@/lib/validate-length";
 import { AdminChargebackDeterminations } from "./chargebacks";
 import { useAuth } from "@/components/auth-provider";
 import { CoachingGate } from "@/components/coaching-gate";
@@ -80,7 +81,7 @@ function PaymentAdmin() {
   {error ? <p role="alert" className="text-red-400">{error}</p> : null}
   {message ? <p role="status">{message}</p> : null}
   <Button disabled={pending} onClick={() => void load().catch(() => setError("読み込めませんでした"))}>再読み込み</Button>
-  <form className="space-y-2 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm" onSubmit={e => { e.preventDefault(); setPage(1); setFilters({ ...draft, coach: draft.coach.trim(), refund: draft.refund.trim() }); }}>
+  <form onSubmitCapture={validateLength} className="space-y-2 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm" onSubmit={e => { e.preventDefault(); setPage(1); setFilters({ ...draft, coach: draft.coach.trim(), refund: draft.refund.trim() }); }}>
    <label className="block">コーチID<Input className="mt-1" value={draft.coach} onChange={e => setDraft(d => ({ ...d, coach: e.target.value }))} /></label>
    <label className="block">発生元の返金ID<Input className="mt-1" value={draft.refund} onChange={e => setDraft(d => ({ ...d, refund: e.target.value }))} /></label>
    <label className="block"><input type="checkbox" checked={draft.unapplied} onChange={e => setDraft(d => ({ ...d, unapplied: e.target.checked }))} /> 未適用の相殺だけを表示</label>
@@ -103,8 +104,8 @@ function PaymentAdmin() {
      <fieldset className="space-y-1"><legend>返金の理由区分（必須）</legend>
       {Object.entries(categoryLabels).map(([value, label]) => <label key={value} className="block"><input type="radio" name={`category-${key}`} value={value} checked={categories[key] === value} onChange={() => setCategories(old => ({ ...old, [key]: value }))} /> {label}</label>)}
      </fieldset>
-     <label className="block">返金理由<Input className="mt-1 block" maxLength={1000} value={reasons[key] ?? ""} onChange={e => setReasons(old => ({ ...old, [key]: e.target.value }))} /></label>
-     <Button disabled={pending || !(reasons[key] ?? "").trim() || !categoryLabels[categories[key] ?? ""]} onClick={() => void refund(p)}>{p.status === "refund_pending" ? "返金状況を照合" : p.status === "partially_refunded" ? "残額を返金する" : "全額返金する"}</Button>
+     <label className="block">返金理由<Input className="mt-1 block" charLimit={1000} value={reasons[key] ?? ""} onChange={e => setReasons(old => ({ ...old, [key]: e.target.value }))} /></label>
+     <Button disabled={pending || !(reasons[key] ?? "").trim() || !categoryLabels[categories[key] ?? ""]} onClickCapture={validateLength} onClick={() => void refund(p)}>{p.status === "refund_pending" ? "返金状況を照合" : p.status === "partially_refunded" ? "残額を返金する" : "全額返金する"}</Button>
     </> : null}
    </li>; })}</ul>
    <AdminChargebackDeterminations token={token} />
@@ -156,7 +157,7 @@ function GuardianLookup({ token }: { token: string | null }) {
  }
  return <details className="space-y-2 rounded-xl border border-white/20 p-3 text-sm" onToggle={e => { if (!e.currentTarget.open) setContact(null); }}>
   <summary>未成年の購入・保護者連絡先</summary>
-  <form onSubmit={e => { e.preventDefault(); void lookup(); }}>
+  <form onSubmitCapture={validateLength} onSubmit={e => { e.preventDefault(); void lookup(); }}>
    <label>依頼ID または 支払いID<Input required value={id} disabled={pending} onChange={e => { setId(e.target.value); setContact(null); }} /></label>
    <Button type="submit" disabled={pending}>照会する</Button>
   </form>

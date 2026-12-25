@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { Button } from "@/components/ui/button";
@@ -109,10 +110,10 @@ function CoachCommerceEditor({ token }: { token: string }) {
       <p className="text-sm text-slate-300">{L("海外コーチの本名・住所は、個人情報保護法第29条に基づく提供記録のために保持します。選手のデータを海外コーチへ渡すとき、提供先を特定できるよう記録するもので、選手や一般には表示しません。ただし、法令に基づく開示請求等により開示され得ます。住所は、実際に機能する事業拠点の業務用住所でもかまいません。私書箱単独は使えません。")}</p>
       <p className="text-sm text-slate-300">{L("これとは別に、継続プランで特定商取引法の表記を公開する場合は、本人が確認したプランに氏名・住所・電話番号が表示されます。電話番号はその場合にのみ必須で、身元情報の登録だけでは任意です。")}</p>
       <p className="text-sm font-semibold">{L("ステップ1 身元情報の登録")}<StepChip>{identityDone ? L("完了") : L("次はこれ")}</StepChip></p>
-      <form method="post" onSubmit={onSaveIdentity} className="space-y-2">
-        <label className="block text-sm">{L("氏名（本名）")}<Input value={identity.legal_name} maxLength={80} onChange={(e) => setIdentity({ ...identity, legal_name: e.target.value })} aria-label={L("氏名")} /></label>
-        <label className="block text-sm">{L("住所")}<Input value={identity.address} maxLength={200} onChange={(e) => setIdentity({ ...identity, address: e.target.value })} aria-label={L("住所")} /></label>
-        <label className="block text-sm">{L("電話番号（任意）")}<Input value={identity.phone} inputMode="tel" maxLength={20} onChange={(e) => setIdentity({ ...identity, phone: e.target.value })} aria-label={L("電話番号")} /></label>
+      <form onSubmitCapture={validateLength} method="post" onSubmit={onSaveIdentity} className="space-y-2">
+        <label className="block text-sm">{L("氏名（本名）")}<Input value={identity.legal_name} charLimit={80} onChange={(e) => setIdentity({ ...identity, legal_name: e.target.value })} aria-label={L("氏名")} /></label>
+        <label className="block text-sm">{L("住所")}<Input value={identity.address} charLimit={200} onChange={(e) => setIdentity({ ...identity, address: e.target.value })} aria-label={L("住所")} /></label>
+        <label className="block text-sm">{L("電話番号（任意）")}<Input value={identity.phone} inputMode="tel" charLimit={20} onChange={(e) => setIdentity({ ...identity, phone: e.target.value })} aria-label={L("電話番号")} /></label>
         <p className="text-xs text-slate-300">{L("暗号化して保存します。表記を公開しない場合は表示せず、提供記録・開示請求・紛争の対応にだけ使います。電話番号を登録した場合は、このほか重大な緊急の連絡にだけ使い、ふだんの連絡には使いません。コーチをやめたり退会したりしても、最後の取引とやめた時の遅いほうから5年間は保管し、提供記録の保存期間が終わるまでは保持する場合があります。その後に削除します。")}</p>
         <Button type="submit" disabled={pending}>{data.identity ? L("登録内容を更新する") : L("登録する")}</Button>
       </form>
@@ -140,7 +141,7 @@ function CoachCommerceEditor({ token }: { token: string }) {
         )}
       </div>
       {data.identity && unauthorized >= 2 && (
-        <form method="post" className="space-y-2 border-t border-white/15 pt-3" onSubmit={(e) => {
+        <form onSubmitCapture={validateLength} method="post" className="space-y-2 border-t border-white/15 pt-3" onSubmit={(e) => {
           e.preventDefault();
           void send("/v1/coach/disclosures", { confirm: bulkConfirmed, identity_revision: data.identity_revision }, L("公開設定を保存しました"));
         }}>
@@ -155,7 +156,7 @@ function CoachCommerceEditor({ token }: { token: string }) {
         </form>
       )}
       {data.identity && data.plans.length > 0 && (
-        <form method="post" className="space-y-2 border-t border-white/15 pt-3" onSubmit={(e) => {
+        <form onSubmitCapture={validateLength} method="post" className="space-y-2 border-t border-white/15 pt-3" onSubmit={(e) => {
           e.preventDefault();
           void send(`/v1/coach/disclosures/${planID}`, { confirm: confirmed, identity_revision: data.identity_revision }, L("公開設定を保存しました"));
         }}>

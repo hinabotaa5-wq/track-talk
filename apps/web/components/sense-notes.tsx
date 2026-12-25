@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { useState, type FormEvent } from "react";
@@ -21,7 +22,7 @@ function SenseNoteFields({ body, onBody }: { body: string; onBody: (v: string) =
           onChange={(e) => onBody(e.target.value)}
           placeholder={L(senseNotePlaceholder)}
           rows={4}
-          maxLength={senseNoteMaxLength + 20}
+          charLimit={senseNoteMaxLength}
         />
       </label>
       <p className="text-sm text-slate-200">{L("日付")}{" "}<time dateTime={todayInTokyo()}>{formatDate(todayInTokyo())}</time>
@@ -93,7 +94,7 @@ export function SenseNoteComposer({
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-2">
+    <form onSubmitCapture={validateLength} onSubmit={onSubmit} className="space-y-2">
       <SenseNoteFields body={body} onBody={setBody} />
       {error ? <p className="text-sm text-red-300">{error}</p> : null}
       <div className="flex items-center justify-between gap-3">

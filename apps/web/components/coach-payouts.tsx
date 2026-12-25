@@ -1,4 +1,6 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
+import { Input } from "@/components/ui/input";
 import { WiseRewardsAdmin } from "./wise-rewards-admin";
 import { reasonLabel } from "@/app/admin/coaching/coach-matrix/reasons";
 import { L } from "@/lib/i18n";
@@ -387,15 +389,15 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
                     <div className="flex flex-wrap items-end gap-2">
                       <label className="block text-xs text-slate-200">
                         {L("送金の参照番号（必須）")}
-                        <input
+                        <Input
                           data-testid="withdrawn-reference"
                           value={withdrawnRefs[key] ?? ""}
-                          maxLength={200}
+                          charLimit={200}
                           onChange={(e) => setWithdrawnRefs((refs) => ({ ...refs, [key]: e.target.value }))}
                           className="mt-1 block min-h-11 w-56 rounded-lg border border-white/20 bg-white/10 px-3 text-sm text-white"
                         />
                       </label>
-                      <Button type="button" disabled={pending || !(withdrawnRefs[key] ?? "").trim()} onClick={() => void recordWithdrawnPayout(c)} className="min-h-11">
+                      <Button type="button" disabled={pending || !(withdrawnRefs[key] ?? "").trim()} onClickCapture={validateLength} onClick={() => void recordWithdrawnPayout(c)} className="min-h-11">
                         {L("外部送金を記録する")}
                       </Button>
                     </div>
@@ -423,15 +425,15 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
                 <div className="flex flex-wrap items-end gap-2">
                   <label className="block text-xs text-slate-200">
                     {L("Wise の送金番号（必須）")}
-                    <input
+                    <Input
                       data-testid={`wise-reference-${c.profile_id}`}
                       value={wiseRefs[c.profile_id] ?? ""}
-                      maxLength={200}
+                      charLimit={200}
                       onChange={(e) => setWiseRefs((refs) => ({ ...refs, [c.profile_id]: e.target.value }))}
                       className="mt-1 block min-h-11 w-56 rounded-lg border border-white/20 bg-white/10 px-3 text-sm text-white"
                     />
                   </label>
-                  <Button type="button" disabled={pending || !(wiseRefs[c.profile_id] ?? "").trim()} onClick={() => void recordWisePayout(c)} className="min-h-11">
+                  <Button type="button" disabled={pending || !(wiseRefs[c.profile_id] ?? "").trim()} onClickCapture={validateLength} onClick={() => void recordWisePayout(c)} className="min-h-11">
                     {L("Wiseで送金済みにする")}
                   </Button>
                 </div>

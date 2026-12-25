@@ -43,7 +43,7 @@ export function useMinorDeclaration(registeredEmail?: string) {
   const [email, setEmail] = useState("");
   const address = email.trim();
   const emailError = !address ? L("保護者のメールアドレスを入力してください。")
-    : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) || address.length > 254 ? L("保護者のメールアドレスの形式を確認してください。")
+    : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) || [...address].length > 254 ? L("保護者のメールアドレスの形式を確認してください。")
     : address.toLowerCase() === registeredEmail?.trim().toLowerCase() ? L("本人の登録メールアドレスは使えません。保護者のメールアドレスを入力してください。") : "";
   const [checked, setCheckedState] = useState(false);
   const log = useRef<MinorDeclarationLog>({});

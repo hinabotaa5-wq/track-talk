@@ -141,7 +141,7 @@ function Field({
   // 記入漏れ時にスクロールする先の目印（本体 #2092）。
   fieldKey?: string;
 }) {
-  const over = value.length > maxChars;
+  const over = [...value.trim()].length > maxChars;
   const helpId = useId();
   return (
     <label className="block space-y-1 text-sm">
@@ -283,7 +283,7 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
     );
     setErrors((prev) => {
       let next = prev;
-      if ((!minLengthApplies || nextState.remaining[i] === 0) && value.length <= maxStandardResponseChars) {
+      if ((!minLengthApplies || nextState.remaining[i] === 0) && [...value.trim()].length <= maxStandardResponseChars) {
         next = clearLengthError(next, standardKeys[i]);
       }
       if (!minLengthApplies || nextState.totalRemaining === 0) {
@@ -294,7 +294,7 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
   };
   const updateOffer = (i: number, value: string) => {
     setOfferBodies((prev) => prev.map((b, j) => (j === i ? value : b)));
-    if (value.length <= maxResponseChars) {
+    if ([...value.trim()].length <= maxResponseChars) {
       setErrors((prev) => clearLengthError(prev, `offer_items.${i}`, [`${offerItems[i]}は300文字以内で入力してください`])); // i18n-data: APIのエラー文との照合用
     }
   };
@@ -328,11 +328,11 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
       ];
       const next: Record<string, string> = {};
       standardValues.forEach((value, i) => {
-        if (value.length > maxStandardResponseChars) next[standardKeys[i]] = overMessages[i];
+        if ([...value.trim()].length > maxStandardResponseChars) next[standardKeys[i]] = overMessages[i];
         else if (minLengthApplies && minState.remaining[i] > 0) next[standardKeys[i]] = messages[i];
       });
       offerBodies.forEach((value, i) => {
-        if (value.length > maxResponseChars) next[`offer_items.${i}`] = L("この項目は300文字以内で入力してください");
+        if ([...value.trim()].length > maxResponseChars) next[`offer_items.${i}`] = L("この項目は300文字以内で入力してください");
       });
       if (minLengthApplies && minState.totalRemaining > 0) {
         next.response_total = minState.japanese
@@ -510,7 +510,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
   // 入力のたびに再判定し、直った欄の長さ起因の赤字エラーを消す（本体 #2287）。
   const updateSection = (group: (typeof groups)[number], value: string) => {
     setSections((prev) => ({ ...prev, [group.position]: value }));
-    if ((!minLengthApplies || sectionState(value).ok) && value.length <= maxPremiumSectionChars) {
+    if ((!minLengthApplies || sectionState(value).ok) && [...value.trim()].length <= maxPremiumSectionChars) {
       setErrors((prev) =>
         clearLengthError(prev, `sections.${group.position}`, [
           sectionOverText(group.title),
@@ -523,7 +523,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
   const updateSummary = (value: string) => {
     setSummary(value);
     const state = answerMinState([{ key: "summary", value, minJP: premiumSummaryMinJP, minEN: premiumSummaryMinEN }], 0, 0, locale);
-    if (value.trim() !== "" && (!minLengthApplies || state.ok) && value.length <= maxPremiumSummaryChars) {
+    if (value.trim() !== "" && (!minLengthApplies || state.ok) && [...value.trim()].length <= maxPremiumSummaryChars) {
       setErrors((prev) => clearLengthError(prev, "summary"));
     }
   };
@@ -534,7 +534,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
     for (const group of groups) {
       const value = sections[group.position] ?? "";
       const state = sectionState(value);
-      if (value.length > maxPremiumSectionChars) {
+      if ([...value.trim()].length > maxPremiumSectionChars) {
         next[`sections.${group.position}`] = sectionOverText(group.title);
       } else if (minLengthApplies && !state.ok) {
         // 動画単位は動画ごと100文字／50 words、旧依頼はグループごと200文字／100 words（本体 #2285・#2287）。
@@ -548,7 +548,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       }
     }
     // まとめは旧依頼だけ必須で空欄不可（本体 #2093）。動画単位ではまとめ欄自体が無い（本体 #2285）。
-    if (!videoFormat && summary.length > maxPremiumSummaryChars) {
+    if (!videoFormat && [...summary.trim()].length > maxPremiumSummaryChars) {
       next.summary = L("まとめは2000文字以内で入力してください");
     } else if (!videoFormat && summary.trim() === "") {
       next.summary = minLengthApplies
@@ -634,7 +634,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       {guard.warning}
       {groups.map((group) => {
         const value = sections[group.position] ?? "";
-        const over = value.length > maxPremiumSectionChars;
+        const over = [...value.trim()].length > maxPremiumSectionChars;
         const state = sectionState(value);
         const error = errors[`sections.${group.position}`];
         const focus = group.focus_note
@@ -701,7 +701,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       {videoFormat ? null : (
       <label className="block space-y-1 text-sm">
         <span className="font-semibold">{L("まとめ")}</span>
-        <AutoGrowTextarea name="summary" data-answer-field="summary" rows={5} value={summary} onChange={(e) => updateSummary(e.target.value)} aria-invalid={Boolean(errors.summary) || summary.length > maxPremiumSummaryChars} />
+        <AutoGrowTextarea name="summary" data-answer-field="summary" rows={5} value={summary} onChange={(e) => updateSummary(e.target.value)} aria-invalid={Boolean(errors.summary) || [...summary.trim()].length > maxPremiumSummaryChars} />
         <AnswerLengthCounter
           value={summary}
           maxChars={maxPremiumSummaryChars}

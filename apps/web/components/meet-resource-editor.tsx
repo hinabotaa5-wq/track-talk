@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { useState } from "react";
@@ -18,7 +19,7 @@ export function MeetResourceEditor({ meet, token, onSaved }: {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  return <form className="space-y-3 rounded-lg border border-white/15 glass bg-white/10 p-3" onSubmit={async (event) => {
+  return <form onSubmitCapture={validateLength} className="space-y-3 rounded-lg border border-white/15 glass bg-white/10 p-3" onSubmit={async (event) => {
     event.preventDefault();
     if (saving) return;
     setSaving(true); setMessage(""); setError("");
@@ -37,7 +38,7 @@ export function MeetResourceEditor({ meet, token, onSaved }: {
       { label: L("YouTube生配信URL"), value: youtube, change: setYoutube, placeholder: "https://www.youtube.com/live/…" },
     ].map((field) => <label className="block" key={field.label}>
       <span className="text-xs text-slate-300">{field.label}</span>
-      <Input type="url" value={field.value} disabled={saving} onChange={(event) => field.change(event.target.value)} placeholder={field.placeholder} className="mt-1" />
+      <Input charLimit={2048} type="url" value={field.value} disabled={saving} onChange={(event) => field.change(event.target.value)} placeholder={field.placeholder} className="mt-1" />
     </label>)}
     <p className="text-xs text-slate-300">{L("空欄でリンクや生配信を外せます。公式サイトが空欄なら大会情報のURLを使います。")}</p>
     <Button type="submit" disabled={saving}>{saving ? L("保存中…") : L("リンクを保存する")}</Button>

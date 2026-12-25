@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
@@ -270,7 +271,7 @@ export default function OwnVideoPage() {
 
   return (
     <ComposerPage title={L("自分の動画")}>
-      <form onSubmit={onSubmit} className="space-y-4">
+      <form onSubmitCapture={validateLength} onSubmit={onSubmit} className="space-y-4">
         <div>
           <label className="block text-sm font-medium">{L("動画ファイル")}<input
               className="mt-1 block w-full text-sm text-slate-300 file:mr-3 file:rounded-full file:border-0 file:bg-white/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-100"
@@ -328,7 +329,7 @@ export default function OwnVideoPage() {
             </div>
           </div>
         ) : null}
-        <label className="block text-sm font-medium">{L("詳細")}<Textarea rows={3} className="mt-1" value={body} onChange={(e) => setBody(e.target.value)} />
+        <label className="block text-sm font-medium">{L("詳細")}<Textarea charLimit={10000} rows={3} className="mt-1" value={body} onChange={(e) => setBody(e.target.value)} />
         </label>
         {error ? <p className="text-sm text-red-400">{error}</p> : null}
         <Button

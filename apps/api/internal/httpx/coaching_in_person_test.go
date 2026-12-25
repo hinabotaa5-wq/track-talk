@@ -254,3 +254,18 @@ func TestInPersonSessionContactGuard(t *testing.T) {
 		t.Fatalf("owner view %d %s", r.Code, r.Body.String())
 	}
 }
+
+func TestInPersonMeetingNoteRuneLimit(t *testing.T) {
+	h := setup(t)
+	coach, plan := inPersonPlan(t, h)
+	_, owner := demoUser(t, h, time.Date(1995, 1, 1, 0, 0, 0, 0, time.UTC))
+	root := applyInPerson(t, h, owner, coach, plan)
+	at := time.Now().Add(time.Hour).Format(time.RFC3339Nano)
+	for _, size := range []int{501, 500} {
+		body := map[string]any{"request_key": uuid.NewString(), "starts_at": at, "venue_name": "国立競技場", "venue_area": "東京都", "meeting_note": " " + strings.Repeat("門", size) + "\n", "participants": 1}
+		r := doJSON(t, h, "POST", "/v1/coaching/contracts/"+root+"/in-person", coach, body)
+		if size == 501 && !strings.Contains(r.Body.String(), "集合方法は500文字以内") || size == 500 && r.Code != http.StatusOK {
+			t.Fatalf("%d characters: %d %s", size, r.Code, r.Body.String())
+		}
+	}
+}

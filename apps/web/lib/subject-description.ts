@@ -24,7 +24,7 @@ export function meaningfulLength(s: string): number {
 }
 
 // 入力の誤り。required＝未入力・空白だけ・記号だけ、contact＝連絡先らしき文字列。問題がなければ null。
-// 上限は入力欄の maxLength で止める。
+// 上限超過は申込み確認時に検証する。
 export type SubjectDescriptionError = "required" | "contact" | null;
 
 export function subjectDescriptionError(value: string | null | undefined): SubjectDescriptionError {

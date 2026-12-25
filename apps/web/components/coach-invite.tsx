@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,8 +41,8 @@ export function CoachInviteForm({ token, onAccepted }: { token: string | null; o
       <p className="text-sm text-slate-200">{L("運営から受け取った招待コードを入力すると、用意されたプロフィールでコーチ登録が完了します")}</p>
       <p className="text-sm text-slate-200">{L("コーチ登録は国内外とも18歳以上の方のみです。")}</p>
       <p className="text-xs text-slate-300">{L("コードを入力すると、運営が用意した内容でコーチとして登録されます。登録後、自分のコーチ画面からいつでも変更できます。")}</p>
-      <form onSubmit={onSubmit} className="space-y-3">
-        <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder={L("招待コード(8文字)")} aria-label={L("招待コード")} autoCapitalize="characters" autoComplete="off" />
+      <form onSubmitCapture={validateLength} onSubmit={onSubmit} className="space-y-3">
+        <Input charLimit={8} value={code} onChange={(e) => setCode(e.target.value)} placeholder={L("招待コード(8文字)")} aria-label={L("招待コード")} autoCapitalize="characters" autoComplete="off" />
         <p className="text-xs leading-6 text-slate-300">
           {L("コーチ向けの条件を確認してください。海外コーチは")}{" "}
           <Link href="/legal/coach-terms" className="text-blue-300 underline">Terms of Engagement for Overseas Coaches</Link>

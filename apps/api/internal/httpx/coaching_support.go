@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -22,7 +23,7 @@ var zoomPath = regexp.MustCompile(`^/j/[0-9]{8,15}$`)
 // 通話リンクは専用欄だけに保存する。HTTPSの既知の会議ホスト以外や、任意の転送URLは受け付けない。
 func validCallURL(raw string) bool {
 	u, e := url.Parse(raw)
-	if e != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || u.Fragment != "" || len(raw) > 2000 {
+	if e != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || u.Fragment != "" || utf8.RuneCountInString(raw) > 2000 {
 		return false
 	}
 	host := strings.ToLower(u.Hostname())
@@ -191,6 +192,7 @@ func (s *Server) createSupportCall(w http.ResponseWriter, r *http.Request) {
 	s.notifySupport(r.Context(), initial)
 	JSON(w, 200, map[string]any{"call": call})
 }
+
 // supportAudit は対面・通話の状態文をシステムメッセージとして残す（英語化 R-13）。
 // 通常メッセージ扱いだと翻訳対象になり、送信者役割で向きが決まって英語の相手に
 // 日本語のまま出る。system_kind 付きにし、表示側で言語別に組み立てる。

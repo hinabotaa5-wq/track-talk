@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import Link from "next/link";
@@ -180,12 +181,12 @@ function CoachEmailCodeVerify({ token }: { token: string }) {
       <h1 className="flex items-center gap-2 text-2xl font-bold">
         <Mail className="size-6 text-blue-300" aria-hidden />{L("ログイン確認コード")}</h1>
       <p className="text-sm text-slate-300" aria-live="polite">{sendMessage}</p>
-      <form method="post" onSubmit={verify} className="space-y-3">
+      <form onSubmitCapture={validateLength} method="post" onSubmit={verify} className="space-y-3">
         <Input
           inputMode="numeric"
           autoComplete="one-time-code"
           placeholder="123456"
-          maxLength={10}
+          charLimit={10}
           value={code}
           onChange={(e) => setCode(e.target.value)}
           aria-label={L("ログイン確認コード")}

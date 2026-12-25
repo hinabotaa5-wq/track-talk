@@ -853,7 +853,11 @@ it("T10: 確認質問が届いた依頼で補足フォームが出て、送る�
   expect(button.disabled).toBe(true);
   await fillTextarea(textarea, "あ".repeat(1001));
   expect(form.textContent).toContain("1001/1000");
-  expect(button.disabled).toBe(true);
+  expect(button.disabled).toBe(false);
+  expect(form.textContent).toContain("1文字オーバー");
+  await act(async () => button.click());
+  expect(document.activeElement).toBe(textarea);
+  expect(apiFetch.mock.calls.some(([path, options]) => options?.method === "POST" && path.endsWith("/clarification"))).toBe(false);
   await fillTextarea(textarea, "あ".repeat(1000));
   expect(button.disabled).toBe(false);
   await fillTextarea(textarea, "1.5m 間隔です");
@@ -1105,13 +1109,13 @@ it("#2287: スタンダードの上限超過をその場で警告し、直すと
   const form = responseForm();
   const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
   await fillTextarea(areas[0], "あ".repeat(1001));
-  expect(form.textContent).toContain("上限を1文字超えています。1文字以上減らしてください");
+  expect(form.textContent).toContain("1文字オーバー");
   expect(submitButton("返答を送る").disabled).toBe(true);
   await act(async () => submitButton("返答を送る").form!.requestSubmit());
   expect(form.textContent).toContain("良い点は1000文字以内で入力してください");
   expect(posts).toEqual([]);
   await fillTextarea(areas[0], "あ".repeat(100));
-  expect(form.textContent).not.toContain("上限を1文字超えています");
+  expect(form.textContent).not.toContain("1文字オーバー");
   expect(form.textContent).not.toContain("良い点は1000文字以内で入力してください");
 });
 
@@ -1138,7 +1142,7 @@ it("#2287: プレミアムの合計表示と上限超過警告、直すと赤字
   expect(form.textContent).not.toContain("まとめは100文字以上で入力してください");
   expect(form.textContent).toContain("合計500/500字");
   await fillTextarea(areas[0], "あ".repeat(2001));
-  expect(form.textContent).toContain("上限を1文字超えています。1文字以上減らしてください");
+  expect(form.textContent).toContain("1文字オーバー");
   expect(submitButton("回答を送る").disabled).toBe(true);
   await act(async () => submitButton("回答を送る").form!.requestSubmit());
   expect(form.textContent).toContain("「レース全体」は2000文字以内で入力してください");

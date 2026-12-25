@@ -1,4 +1,5 @@
 "use client";
+import { FormProblems, type FormProblem } from "./form-problems";
 import { purchaseSourceHeaders } from "@/lib/purchase-source";
 import { PurchaseLegalLinks } from "@/components/purchase-legal-links";
 import { coachDisplayText } from "@/lib/coach-display";
@@ -30,7 +31,6 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { UploadProgress } from "@/components/upload-progress";
 import { CharCounter } from "@/components/text-length";
-import { pasteCutCount } from "@/lib/text-length";
 import { SelectedVideoPreview } from "@/components/selected-video-preview";
 import { VideoUploadState, type VideoUploadStatus } from "@/components/video-upload-state";
 import { VideoFileInput } from "@/components/video-file-input";
@@ -602,7 +602,7 @@ export function PremiumRequestForm() {
 
   // 現在の入力から導出する検証エラー（本体 #2285）。送信を試みた後だけ表示し、直せば消える。
   // 一覧の各項目から該当欄へジャンプでき、送信時は最初のエラーへスクロールする。
-  type FormProblem = { id: string; label: string; selector: string };
+
   function formProblems(): FormProblem[] {
     const problems: FormProblem[] = [];
     units.forEach((unit, index) => {
@@ -617,13 +617,24 @@ export function PremiumRequestForm() {
       }
       if (!/[\p{L}\p{N}]/u.test(unit.note)) {
         problems.push({ id: `note-${unit.key}`, label: L("動画{n}：この動画について見てほしいことを入力してください", { n }), selector: `[data-note-key="${unit.key}"]` });
-      } else if ([...unit.note].length > maxPremiumVideoNoteChars) {
+      } else if ([...unit.note.trim()].length > maxPremiumVideoNoteChars) {
         problems.push({ id: `note-over-${unit.key}`, label: L("動画{n}：{max}文字以内で入力してください", { n, max: maxPremiumVideoNoteChars }), selector: `[data-note-key="${unit.key}"]` });
       }
     });
     for (const contact of texts().filter((t) => looksLikeContact(t.value))) {
       problems.push({ id: `contact-${contact.field}`, label: L("外部の連絡先（URL・メール・SNS IDなど）は送れません。"), selector: `[data-contact-field="${contact.field}"]` });
     }
+    const limited = [{field:"pb",value:pb,max:100},{field:"goal_time",value:goalTime,max:100}];
+    for (const {key, video} of units) if (video) {
+      for (const k of ["race_time","wind_speed","subject_description"] as const) {
+        limited.push({field:key+"."+k,value:video[k],max:k==="subject_description"?maxSubjectDescriptionChars:premiumVideoInputLimits[k]});
+      }
+    }
+    for (const {field,value,max} of limited) {
+      const over=[...value.trim()].length-max;
+      if (over>0) problems.push({id:field,selector:`[data-contact-field="${field}"]`,label:L("{max}文字以内で入力してください（{over}文字オーバー）",{max,over})});
+    }
+    if (referralEligible && [...referralCode.trim()].length>32) problems.push({id:"referral",selector:'[name="referral_code"]',label:L("紹介コード")});
     return problems;
   }
   const problemsNow = attempted ? formProblems() : [];
@@ -904,23 +915,12 @@ export function PremiumRequestForm() {
             <p className="text-xs text-slate-300">{L("動画ごとに、見てほしいことを書いてください。コーチは動画ごとに回答します。")}</p>
             <HealthInfoNotice />
           </div>
-          {problemsNow.length > 0 ? (
-            <div role="alert" data-testid="premium-problems" className="space-y-1 rounded-xl border border-red-400/40 bg-red-500/10 p-3">
-              <p className="font-semibold text-red-300">{L("入力を確認してください")}</p>
-              <ul className="space-y-1">
-                {problemsNow.map((problem) => (
-                  <li key={problem.id}>
-                    <button type="button" className="text-left text-sm text-red-200 underline" onClick={() => jumpToProblem(problem)}>{problem.label}</button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+          <FormProblems plan="premium" problemsNow={problemsNow} jumpToProblem={jumpToProblem} />
           <ol className="space-y-3" data-testid="premium-units">
             {units.map((unit, unitIndex) => {
               const video = unit.video;
               const noteField = `${unit.key}.note`;
-              const noteCount = [...unit.note].length;
+              const noteCount = [...unit.note.trim()].length;
               const noteOver = noteCount > maxPremiumVideoNoteChars;
               const subjectProblem = video ? subjectDescriptionError(video.subject_description) : null;
               return (
@@ -954,7 +954,7 @@ export function PremiumRequestForm() {
                           value={video.subject_description}
                           onChange={(e) => updateVideo(unit.key, { subject_description: e.target.value })}
                           placeholder={subjectDescriptionPlaceholder()}
-                          maxLength={maxSubjectDescriptionChars}
+                          charLimit={maxSubjectDescriptionChars}
                           aria-required
                           aria-invalid={Boolean((attempted && subjectProblem) || contactFields.has(`${unit.key}.subject_description`)) || undefined}
                           disabled={pending}
@@ -977,7 +977,7 @@ export function PremiumRequestForm() {
                           inputMode: input.key === "wind_speed" ? "text" as const : undefined,
                           value: video[input.key],
                           placeholder: input.placeholder,
-                          maxLength: premiumVideoInputLimits[input.key],
+                          charLimit: premiumVideoInputLimits[input.key],
                           "aria-invalid": contactFields.has(field) || undefined,
                           "data-contact-field": field,
                           disabled: pending,
@@ -1017,10 +1017,7 @@ export function PremiumRequestForm() {
                       onChange={(e) => updateUnit(unit.key, { note: e.target.value })}
                       placeholder={L("例：加速局面で前傾を保つことを意識している。接地の仕方を見てほしい")}
                       aria-required aria-invalid={contactFields.has(noteField) || problemIDs.has(`note-${unit.key}`) || noteOver || undefined} disabled={pending} />
-                    <span className={`block text-right text-xs ${noteOver ? "font-semibold text-red-400" : "text-slate-300"}`}>
-                      {L("{count}/{max}文字", { count: noteCount, max: maxPremiumVideoNoteChars })}
-                    </span>
-                    {noteOver ? <span role="alert" className="block text-sm text-red-400">{L("{max}文字以内で入力してください（{over}文字オーバー）", { max: maxPremiumVideoNoteChars, over: noteCount - maxPremiumVideoNoteChars })}</span> : null}
+                    <CharCounter value={unit.note} max={maxPremiumVideoNoteChars} />
                     <HealthWarning detections={healthDetections} field={`videos.${unitIndex}.note`} />
                     {contactFields.has(noteField) ? contactError : null}
                     {problemIDs.has(`note-${unit.key}`) ? <span role="alert" className="block text-sm text-red-400">{L("動画{n}：この動画について見てほしいことを入力してください", { n: unitIndex + 1 })}</span> : null}
@@ -1043,13 +1040,13 @@ export function PremiumRequestForm() {
           <div data-problem="guard">{guard.warning}</div>
           <label className="block space-y-1">
             <span className="block text-xs font-semibold text-slate-300">{L("自己ベスト")}</span>
-            <Input name="pb" data-contact-field="pb" value={pb} onChange={(e) => setPb(e.target.value)} placeholder={L("例：11.20、1:58.30")} maxLength={100} aria-invalid={contactFields.has("pb") || undefined} disabled={pending} />
+            <Input name="pb" data-contact-field="pb" value={pb} onChange={(e) => setPb(e.target.value)} placeholder={L("例：11.20、1:58.30")} charLimit={100} aria-invalid={contactFields.has("pb") || undefined} disabled={pending} />
             <HealthWarning detections={healthDetections} field={"pb"} />
 {contactFields.has("pb") ? contactError : null}
           </label>
           <label className="block space-y-1">
             <span className="block text-xs font-semibold text-slate-300">{L("目標タイム")}</span>
-            <Input name="goal_time" data-contact-field="goal_time" value={goalTime} onChange={(e) => setGoalTime(e.target.value)} placeholder={L("例：10.90、1:55.00")} maxLength={100} aria-invalid={contactFields.has("goal_time") || undefined} disabled={pending} />
+            <Input name="goal_time" data-contact-field="goal_time" value={goalTime} onChange={(e) => setGoalTime(e.target.value)} placeholder={L("例：10.90、1:55.00")} charLimit={100} aria-invalid={contactFields.has("goal_time") || undefined} disabled={pending} />
             <HealthWarning detections={healthDetections} field={"goal_time"} />
 {contactFields.has("goal_time") ? contactError : null}
           </label>

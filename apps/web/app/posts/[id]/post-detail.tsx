@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { postDisplayText } from "@/lib/post-display";
 import { L } from "@/lib/i18n";
 
@@ -651,7 +652,7 @@ export function PostDetail({
           </div>
         )}
         {allowComment ? (
-          <form
+          <form onSubmitCapture={validateLength}
             onSubmit={(event) => void form.handleSubmit(onComment)(event)}
             onFocus={() => document.body.setAttribute("data-comment-typing", "")}
             onBlur={(event) => {
@@ -673,7 +674,7 @@ export function PostDetail({
               </div>
             ) : null}
             <div className="mx-auto flex w-full max-w-5xl items-end gap-2 lg:mx-0 lg:max-w-none lg:flex-col lg:items-stretch">
-              <Textarea rows={2} className="min-h-11 flex-1 glass bg-white/8 border-white/20 text-white placeholder:text-slate-300 focus:border-blue-500" placeholder={L("コメントを書く")} {...form.register("body")} />
+              <Textarea charLimit={2000} rows={2} className="min-h-11 flex-1 glass bg-white/8 border-white/20 text-white placeholder:text-slate-300 focus:border-blue-500" placeholder={L("コメントを書く")} {...form.register("body")} />
               <Button type="submit" className="shrink-0 lg:w-full" disabled={commentLock.pending}>
                 {commentLock.pending ? L("送っています") : L("コメントする")}
               </Button>
@@ -713,7 +714,7 @@ function RatingForm({
   const [score, setScore] = useState("");
   const [comment, setComment] = useState("");
   return (
-    <form
+    <form onSubmitCapture={validateLength}
       onSubmit={(event) => {
         event.preventDefault();
         if (!score) return;
@@ -736,7 +737,7 @@ function RatingForm({
       </label>
       <Textarea
         rows={2}
-        maxLength={200}
+        charLimit={200}
         placeholder={L("ひとこと（任意）")}
         aria-label={L("評価コメント")}
         value={comment}

@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { PageLoading } from "@/components/page-loading";
@@ -41,7 +42,7 @@ export function CoachingSupportPanel({ contract, token, guardianToken }: { contr
         {writable && c.status === "completion_pending" && canConfirm ? <Button disabled={pending} onClick={() => void action(c.id,"confirm-completed")}>{L("通話を実施したことを確認")}</Button> : null}
         {writable && !["completed","cancelled"].includes(c.status) ? <button disabled={pending} onClick={() => void action(c.id,"cancel")} className="block text-xs underline">{L("取り消す・実施されなかった（回数を戻す）")}</button> : null}
       </article>)}
-      {isCoach && contract.status === "active" && data.fulfillment_state === "open" && data.usage.calls_reserved + data.usage.calls_completed < data.call_count ? <div className="space-y-3 border-t border-white/20 pt-3"><h3 className="text-sm font-semibold">{L("通話の候補を登録（{call_minutes}分）", { call_minutes: data.call_minutes })}</h3><label className="block text-sm">{L("日時")}<Input aria-label={L("通話の候補日時")} type="datetime-local" value={starts} onChange={(e) => setStarts(e.target.value)} disabled={pending} /></label><label className="block text-sm">{L("参加リンク")}<Input aria-label={L("通話の参加リンク")} type="url" value={url} onChange={(e) => setURL(e.target.value)} disabled={pending} placeholder={L("Google Meet・Zoom・Teams")} /></label><Button disabled={pending || !starts || !url} onClick={() => void propose()}>{L("候補を登録する")}</Button><p className="text-xs text-slate-300">{L("日時変更は取り消してから登録します。参加者との重複予約はできません。")}</p></div> : null}
+      {isCoach && contract.status === "active" && data.fulfillment_state === "open" && data.usage.calls_reserved + data.usage.calls_completed < data.call_count ? <div className="space-y-3 border-t border-white/20 pt-3"><h3 className="text-sm font-semibold">{L("通話の候補を登録（{call_minutes}分）", { call_minutes: data.call_minutes })}</h3><label className="block text-sm">{L("日時")}<Input aria-label={L("通話の候補日時")} type="datetime-local" value={starts} onChange={(e) => setStarts(e.target.value)} disabled={pending} /></label><label className="block text-sm">{L("参加リンク")}<Input aria-label={L("通話の参加リンク")} charLimit={2000} type="url" value={url} onChange={(e) => setURL(e.target.value)} disabled={pending} placeholder={L("Google Meet・Zoom・Teams")} /></label><Button onClickCapture={validateLength} disabled={pending || !starts || !url} onClick={() => void propose()}>{L("候補を登録する")}</Button><p className="text-xs text-slate-300">{L("日時変更は取り消してから登録します。参加者との重複予約はできません。")}</p></div> : null}
       {data.minor ? <p className="text-xs text-slate-300">{L("未成年の通話は保護者が日時と実施を確認します。保護者も通話に参加できます。")}</p> : null}
     </> : <PageLoading label={L("読み込み中…")} />}
     {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}

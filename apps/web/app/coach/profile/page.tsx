@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { useAuth } from "@/components/auth-provider";
@@ -151,10 +152,10 @@ export default function CoachProfilePage() {
           <CoachGalleryForm application={coach} token={token} onSaved={setCoach} />
           <Link href={coachApplyPath} className="block text-sm text-blue-300 underline">{L("登録内容を確認する")}</Link>
           {coach.status === "approved" ? (
-            <form onSubmit={onSubmit} className="space-y-5">
+            <form onSubmitCapture={validateLength} onSubmit={onSubmit} className="space-y-5">
               <label className="block space-y-1 text-sm">
                 <span className="font-semibold">{L("名前")}</span>
-                <Input value={draft.name} maxLength={80} autoComplete="name" required
+                <Input value={draft.name} charLimit={80} autoComplete="name" required
                   onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} />
                 {fieldError("name")}
               </label>
@@ -181,7 +182,7 @@ export default function CoachProfilePage() {
                 <Input
                   value={draft.best_record}
                   required
-                  maxLength={200}
+                  charLimit={200}
                   onChange={(e) => setDraft((d) => ({ ...d, best_record: e.target.value }))}
                 />
                 {fieldError("best_record")}
@@ -196,7 +197,7 @@ export default function CoachProfilePage() {
                   rows={3}
                   value={draft.achievements}
                   required
-                  maxLength={500}
+                  charLimit={500}
                   onChange={(e) => setDraft((d) => ({ ...d, achievements: e.target.value }))}
                 />
                 {fieldError("achievements")}
@@ -207,7 +208,7 @@ export default function CoachProfilePage() {
                 <Textarea
                   rows={3}
                   required
-                  value={draft.sns_urls}
+                  charLimit={300} perLine value={draft.sns_urls}
                   onChange={(e) => setDraft((d) => ({ ...d, sns_urls: e.target.value }))}
                 />
                 <span className="block text-xs text-slate-300">{L("SNSのアカウント名や URL を入力できます。URL は Instagram・X・YouTube・TikTok・Facebook・LINE・note・Threads のものだけです。@で始まるアカウント名は Instagram へのリンクになります。1行に1件ずつ、1〜3件（各300文字以内）入力してください。公開後はコーチの紹介に表示されます。")}</span>
@@ -218,7 +219,7 @@ export default function CoachProfilePage() {
                 <span className="font-semibold">{L("ひとこと")}</span>
                 <Input
                   value={draft.hitokoto}
-                  maxLength={100}
+                  charLimit={100}
                   onChange={(e) => setDraft((d) => ({ ...d, hitokoto: e.target.value }))}
                 />
                 <span className="block text-xs text-slate-300">{L("選手へのひとことを入力できます（任意・100文字以内）。公開後はコーチの紹介に表示されます。")}</span>

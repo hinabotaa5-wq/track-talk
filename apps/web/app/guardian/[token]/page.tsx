@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { FormError } from "@/components/form-error";
@@ -179,7 +180,7 @@ export default function GuardianPage() {
       {consent.status === "consented" ? <><GuardianSupportConsultSection token={token} /><GuardianPersonalSection token={token} /><GuardianConsultationReviews token={token} /></> : null}
 
       {consent.status === "consented" ? (
-        <form onSubmit={onUpdate} className="space-y-5">
+        <form onSubmitCapture={validateLength} onSubmit={onUpdate} className="space-y-5">
           <p className="text-sm text-slate-200">{L("{guardian_name} さんが同意済みです。公開の可否は、このページからいつでも変えられます。", { guardian_name: consent.guardian_name })}</p>
           <label className="flex items-start gap-2 text-sm text-slate-200">
             <input type="checkbox" checked={allowPublish} onChange={(e) => setAllowPublish(e.target.checked)} className="mt-1" />{L("添削の内容を、お子さまが選んだときに他の利用者の参考として公開することを認める（名前などは出ません）")}</label>
@@ -189,7 +190,7 @@ export default function GuardianPage() {
       ) : !consent.can_consent ? (
         <p className="rounded-md border border-white/20 p-3 text-sm text-slate-200">{L("{v0}このリンクでは同意できません（同意に使えるのは、お子さまから届いた同意用のリンクで1回だけです）。もう一度同意する場合は、お子さまにTrackTalkへログインしてもらい、「継続プランの準備」ページ（/me/coaching）から新しいリンクをメールで送ってもらってください。", { v0: consent.status === "revoked" ? L("同意は取り消されています。") : null })}</p>
       ) : (
-        <form onSubmit={onConsent} className="space-y-5">
+        <form onSubmitCapture={validateLength} onSubmit={onConsent} className="space-y-5">
           {consent.status === "declined" ? (
             <p className="text-sm text-slate-300">{L("「同意しない」が選ばれています。考えが変わったときは、ここから同意できます。")}</p>
           ) : null}
@@ -198,7 +199,7 @@ export default function GuardianPage() {
           ) : null}
           <label className="block space-y-1 text-sm">
             <span className="text-slate-300">{L("保護者のお名前")}</span>
-            <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={50} autoComplete="name" />
+            <Input value={name} onChange={(e) => setName(e.target.value)} charLimit={50} autoComplete="name" />
             <FormError message={fields.guardian_name} className="text-red-400" />
           </label>
           <fieldset className="space-y-2">

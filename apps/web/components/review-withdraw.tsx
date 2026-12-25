@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { useConfirm } from "@/components/confirm-dialog";
@@ -32,7 +33,7 @@ export function CoachWithdrawForm({
   const [error, setError] = useState("");
   const { pending, acquire, release } = useActionLock();
   const confirmDialog = useConfirm();
-  const over = reason.length > maxWithdrawReasonChars;
+  const over = [...reason.trim()].length > maxWithdrawReasonChars;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -70,7 +71,7 @@ export function CoachWithdrawForm({
   return (
     <details className="rounded-2xl border border-white/20 bg-white/5 p-4 text-sm">
       <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">{L("この依頼を返却する")}</summary>
-      <form onSubmit={onSubmit} className="mt-3 space-y-3">
+      <form onSubmitCapture={validateLength} onSubmit={onSubmit} className="mt-3 space-y-3">
         <p className="text-xs text-slate-300">{L("動画を確認できない場合や、添削として扱えない依頼を終了し、お支払いを全額返金・取消します。割引クーポンは返還します。")}</p>
         <label className="block space-y-1">
           <span className="text-xs text-slate-300">{L("返却理由")}</span>
@@ -82,7 +83,7 @@ export function CoachWithdrawForm({
         <label className="block space-y-1">
           <span className="text-xs text-slate-300">{L("依頼者へのひとこと（任意）")}</span>
           <Textarea
-            name="reason"
+            name="reason" charLimit={maxWithdrawReasonChars}
             rows={2}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
@@ -90,9 +91,6 @@ export function CoachWithdrawForm({
             placeholder={L("例: 体調を崩してしまい、期限内に見られなくなりました")}
             aria-invalid={over}
           />
-          <span className={`block text-right text-xs ${over ? "text-red-400" : "text-slate-300"}`}>
-            {reason.length}/{maxWithdrawReasonChars}
-          </span>
         </label>
         {error ? <p className="text-sm text-red-400">{error}</p> : null}
         <Button type="submit" variant="secondary" className="w-full" disabled={pending || !reasonCode}>{L("返却する")}</Button>

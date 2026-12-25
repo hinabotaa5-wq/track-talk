@@ -1,4 +1,5 @@
 "use client";
+import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
 import { useState, useSyncExternalStore } from "react";
@@ -65,7 +66,7 @@ export function MfaEnrollSteps({
   }
 
   return (
-    <form method="post" onSubmit={onSubmit} className="space-y-5">
+    <form onSubmitCapture={validateLength} method="post" onSubmit={onSubmit} className="space-y-5">
       <Step n={1} title={L("認証アプリを用意する")}>
         <p className="text-xs text-slate-300">{L("iPhone は、最初から入っている「パスワード」アプリで足ります。新しく入れる必要はありません。Android などは、Google Authenticator(無料)を Google Play から入れてください。すでに認証アプリを使っている人は次へ進みます。")}</p>
       </Step>
@@ -93,7 +94,7 @@ export function MfaEnrollSteps({
       </Step>
 
       <Step n={3} title={L("アプリに出た6桁の数字を入れる")}>
-        <Input inputMode="numeric" autoComplete="one-time-code" placeholder="123456" maxLength={8} value={code} onChange={(e) => onCode(e.target.value)} />
+        <Input inputMode="numeric" autoComplete="one-time-code" placeholder="123456" charLimit={8} value={code} onChange={(e) => onCode(e.target.value)} />
         <Button type="submit" className="w-full" disabled={pending}>{L("設定する")}</Button>
       </Step>
     </form>

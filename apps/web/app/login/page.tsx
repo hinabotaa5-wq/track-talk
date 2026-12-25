@@ -1,5 +1,6 @@
 "use client";
 
+import { validateLength } from "@/lib/validate-length";
 import { callbackErrorMessages, callbackErrorRecoveryLinks } from "@/lib/auth-callback";
 import { authErrorMessage, authUnavailableMessage, captchaNotReadyMessage, genericAuthErrorMessage } from "@/lib/auth-errors";
 import { t } from "@/lib/i18n";
@@ -105,10 +106,10 @@ export default function LoginPage() {
   return (
     <div className="mx-auto max-w-md space-y-4">
       <h1 className="text-2xl font-bold">{t(shown, "login.title")}</h1>
-      <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
+      <form onSubmitCapture={validateLength} method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
         <label className="block space-y-1 text-sm">
           <span className="text-slate-300">{t(shown, "login.email")}</span>
-          <Input type="email" autoComplete="email" aria-label={t(shown, "login.email")} placeholder={t(shown, "login.email")} {...form.register("email")} />
+          <Input charLimit={254} type="email" autoComplete="email" aria-label={t(shown, "login.email")} placeholder={t(shown, "login.email")} {...form.register("email")} />
         </label>
         {form.formState.errors.email ? <p className="text-sm text-red-400">{form.formState.errors.email.message}</p> : null}
         <label className="block space-y-1 text-sm">

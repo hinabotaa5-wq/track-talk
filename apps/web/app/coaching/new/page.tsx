@@ -1,4 +1,5 @@
 "use client";
+import { FormProblems, type FormProblem } from "./form-problems";
 import { purchaseSourceHeaders } from "@/lib/purchase-source";
 import { PurchaseLegalLinks } from "@/components/purchase-legal-links";
 import { coachDisplayText } from "@/lib/coach-display";
@@ -29,7 +30,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { VideoUploadState } from "@/components/video-upload-state";
-import { CharCounter, useTruncationNotice } from "@/components/text-length";
 import { VideoFileInput } from "@/components/video-file-input";
 import { SelectedVideoPreview } from "@/components/selected-video-preview";
 import { useHeaderBackOverride } from "@/components/header-back-override";
@@ -58,7 +58,7 @@ import type { CoachEvent, CoachingMe, ReviewCoachOption, ReviewEstimate, ReviewP
 import { looksLikeContact } from "@/lib/solicitation";
 import { HealthWarning } from "./health-warning";
 import { checkHealthText, type HealthDetection } from "@/lib/health-check";
-import { maxSubjectDescriptionChars, subjectDescriptionError, subjectDescriptionErrorText, subjectDescriptionLabel, subjectDescriptionPlaceholder, subjectDescriptionSoloText, type SubjectDescriptionError } from "@/lib/subject-description";
+import { maxSubjectDescriptionChars, subjectDescriptionError, subjectDescriptionErrorText, subjectDescriptionLabel, subjectDescriptionPlaceholder, subjectDescriptionSoloText } from "@/lib/subject-description";
 import { useActionLock } from "@/lib/use-action-lock";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -141,17 +141,11 @@ function StandardRequestPage() {
   const [event, setEvent] = useState<CoachEvent>(typeof draft.event === "string" && (reviewEvents as readonly string[]).includes(draft.event) ? draft.event as CoachEvent : reviewEvents[0]);
   const [question, setQuestion] = useState(typeof draft.question === "string" ? draft.question : "");
   const [athleteInfo, setAthleteInfo] = useState<ReviewAthleteInfo>(draft.athleteInfo && typeof draft.athleteInfo === "object" ? draft.athleteInfo as ReviewAthleteInfo : {});
-  const [athleteInfoContact, setAthleteInfoContact] = useState<ReviewAthleteInfoKey | null>(null);
   // 動画の中でどの選手か（必須・本体 #1175）。誤りは欄の下に出す。
   const [subjectDescription, setSubjectDescription] = useState(typeof draft.subjectDescription === "string" ? draft.subjectDescription : "");
-  const [subjectError, setSubjectError] = useState<SubjectDescriptionError>(null);
   const [referralCode, setReferralCode] = useState(typeof draft.referralCode === "string" ? draft.referralCode : "");
   const [referralWarning, setReferralWarning] = useState<ReferralWarning>(false);
-  const [contactBlocked, setContactBlocked] = useState(false);
-  const [questionEmpty, setQuestionEmpty] = useState(false);
   // 貼り付け超過で切れた分の通知（本体 #2287）。相談内容と「意識していること」で使う。
-  const { attach: attachQuestionTruncation, ...questionTruncation } = useTruncationNotice(maxQuestionChars);
-  const { attach: attachFocusTruncation, ...focusTruncation } = useTruncationNotice(athleteInfoLimits.focus_note);
   const guard = useSolicitationGuard();
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
@@ -457,48 +451,49 @@ function StandardRequestPage() {
   // 入力を確かめて、最終確認を出す（確認のいらないデモ版はそのまま送る）。
   // 記入漏れが複数あるときは全部にエラーを出し、画面の上から順に最初の箇所へ
   // スクロールする（本体 #2089）。
+  const [attempted, setAttempted] = useState(false);
+  const subjectError = attempted ? subjectDescriptionError(subjectDescription) : null;
+  const questionEmpty = attempted && !question.trim();
+  const contactBlocked = attempted && looksLikeContact(question);
+  const contactKeys = attempted ? reviewAthleteInfoKeys.filter(key => looksLikeContact(athleteInfo[key] ?? "")) : [];
+  function formProblems(): FormProblem[] {
+    const items: FormProblem[] = [];
+    if (!file || file.size > maxVideoBytes) items.push({id:"video",selector:'input[type="file"]',label:videoError || L("動画を選んでください")});
+    const subject = subjectDescriptionError(subjectDescription);
+    if (subject) items.push({id:"subject",selector:'[name="subject_description"]',label:subjectDescriptionErrorText(subject)});
+    function check(id:string,value:string,max:number,label:string) {
+      const over=[...value.trim()].length-max;
+      const selector=`[name="${id}"]`;
+      if(over>0) items.push({id,selector,label:label+" "+L("{max}文字以内で入力してください（{over}文字オーバー）",{max,over})});
+      else if(id==="question" && !value.trim()) items.push({id,selector,label:L("相談内容を記入してください")});
+      else if(id!=="subject_description" && id!=="referral_code" && looksLikeContact(value)) items.push({id,selector,label:label+" "+L("外部の連絡先（URL・メール・SNS IDなど）は送れません。")});
+    }
+    check("subject_description",subjectDescription,maxSubjectDescriptionChars,subjectDescriptionLabel());
+    for(const key of reviewAthleteInfoKeys) check(key,athleteInfo[key]??"",athleteInfoLimits[key],reviewAthleteInfoLabel(key));
+    check("question",question,maxQuestionChars,L("相談内容"));
+    if(referralEligible) check("referral_code",referralCode,32,L("紹介コード"));
+    return items;
+  }
+  function jumpToProblem(problem:FormProblem) {
+    const el=formRef.current?.querySelector(problem.selector);
+    scrollToFirstProblem([{scroll:el,focus:el}]);
+  }
   function onSubmit(e: FormEvent<HTMLFormElement>) {
+    setAttempted(true);
     e.preventDefault();
     const form = e.currentTarget;
-    const field = (name: string) => {
-      const el = form.elements.namedItem(name);
-      return el instanceof HTMLElement ? el : null;
-    };
     const area = (name: string) => form.querySelector(`[data-problem="${name}"]`);
     const consentTarget = (name: string): ProblemTarget => {
       const wrapper = area(name);
       return { scroll: wrapper, focus: wrapper?.querySelector('input[type="checkbox"]') };
     };
-    const problems: ProblemTarget[] = [];
+    const problems: ProblemTarget[] = formProblems().map(({selector}) => {
+      const el=form.querySelector(selector);
+      return {scroll:el,focus:el};
+    });
 
-    // 動画・相談内容の不足は、その欄のすぐ下に出す（本番点検 12/22：動画の不足が相談内容の下に出ていた）。
-    setQuestionEmpty(false);
-    if (!file) {
-      setVideoError(L("動画を選んでください"));
-      problems.push({ scroll: form.querySelector('input[type="file"]') });
-    } else if (file.size > maxVideoBytes) {
-      setVideoError(`${file.name}${L("：")}${L("100MB以内の動画にしてください")}`);
-      problems.push({ scroll: form.querySelector('input[type="file"]') });
-    }
-    // 動画の中でどの選手か（本体 #1175）。未入力・記号だけ・連絡先らしき文字列では確認へ進めない。
-    const subjectProblem = subjectDescriptionError(subjectDescription);
-    if (subjectProblem) {
-      setSubjectError(subjectProblem);
-      problems.push({ scroll: field("subject_description") });
-    }
-    const contactKeys = reviewAthleteInfoKeys.filter((key) => looksLikeContact(athleteInfo[key] ?? ""));
-    if (contactKeys.length > 0) {
-      setAthleteInfoContact(contactKeys[0]);
-      for (const key of contactKeys) problems.push({ scroll: field(key) });
-    }
+    if (!file && !videoError) setVideoError(L("動画を選んでください"));
     if (!coach) problems.push({ scroll: area("coach"), message: L("コーチを選んでください。") });
-    if (looksLikeContact(question)) {
-      setContactBlocked(true);
-      problems.push({ scroll: field("question") });
-    } else if (!question.trim()) {
-      setQuestionEmpty(true);
-      problems.push({ scroll: field("question") });
-    }
     if (!estimate) problems.push({ scroll: area("estimate"), message: L("料金と受付状況を確認してから送信してください。") });
     if (coach && foreignConsentRequired(residenceCountry, coach.country_code) && !foreignConsent) {
       problems.push({ ...consentTarget("foreign-consent"), message: L("海外のコーチへデータを渡すことへの同意が必要です。説明を確認して、チェックを入れてください。") });
@@ -742,6 +737,7 @@ function StandardRequestPage() {
           </fieldset>
 
           <div className="text-sm">
+            <FormProblems plan="standard" problemsNow={attempted ? formProblems() : []} jumpToProblem={jumpToProblem} />
             <VideoFileInput onOpen={() => setVideoError("")}
               label={L("動画（{maxReviewSeconds}秒まで）", { maxReviewSeconds })}
               error={videoError || null}
@@ -764,16 +760,16 @@ function StandardRequestPage() {
               id="review-subject-description"
               name="subject_description"
               value={subjectDescription}
-              onChange={(e) => { setSubjectDescription(e.target.value); setSubjectError(null); }}
+              onChange={(e) => { setSubjectDescription(e.target.value); }}
               placeholder={subjectDescriptionPlaceholder()}
-              maxLength={maxSubjectDescriptionChars}
+              charLimit={maxSubjectDescriptionChars}
               aria-required
               aria-invalid={subjectError ? true : undefined}
               aria-describedby={subjectError ? "review-subject-description-error" : undefined}
               disabled={pending}
             />
             <HealthWarning detections={healthDetections} field={"subject_description"} />
-            <button type="button" onClick={() => { setSubjectDescription(subjectDescriptionSoloText()); setSubjectError(null); setHealthDetections(old => old.filter(d => d.field !== "subject_description")); }} className={chip(subjectDescription === subjectDescriptionSoloText())} disabled={pending}>
+            <button type="button" onClick={() => { setSubjectDescription(subjectDescriptionSoloText()); setHealthDetections(old => old.filter(d => d.field !== "subject_description")); }} className={chip(subjectDescription === subjectDescriptionSoloText())} disabled={pending}>
               {subjectDescriptionSoloText()}
             </button>
             {subjectError ? (
@@ -793,30 +789,27 @@ function StandardRequestPage() {
                       name={key}
                       rows={2}
                       value={athleteInfo[key] ?? ""}
-                      onChange={(e) => { setAthleteInfo({ ...athleteInfo, [key]: e.target.value }); setAthleteInfoContact(null); focusTruncation.notifyChange(e.target.value); }}
-                      onPaste={focusTruncation.onPaste}
-                      ref={attachFocusTruncation}
+                      onChange={(e) => { setAthleteInfo({ ...athleteInfo, [key]: e.target.value }); }}
                       placeholder={athleteInfoPlaceholder(key)}
-                      maxLength={athleteInfoLimits[key]}
-                      aria-invalid={athleteInfoContact === key || undefined}
+                      charLimit={athleteInfoLimits[key]}
+                      aria-invalid={contactKeys.includes(key) || undefined}
                       disabled={pending}
                     />
-                    <CharCounter value={athleteInfo[key] ?? ""} max={athleteInfoLimits[key]} cut={focusTruncation.cut} />
                   </>
                 ) : (
                   <Input
                     inputMode={key === "wind_speed" ? "text" : undefined}
                     name={key}
                     value={athleteInfo[key] ?? ""}
-                    onChange={(e) => { setAthleteInfo({ ...athleteInfo, [key]: e.target.value }); setAthleteInfoContact(null); }}
+                    onChange={(e) => { setAthleteInfo({ ...athleteInfo, [key]: e.target.value }); }}
                     placeholder={athleteInfoPlaceholder(key)}
-                    maxLength={athleteInfoLimits[key]}
-                    aria-invalid={athleteInfoContact === key || undefined}
+                    charLimit={athleteInfoLimits[key]}
+                    aria-invalid={contactKeys.includes(key) || undefined}
                     disabled={pending}
                   />
                 )}
                 <HealthWarning detections={healthDetections} field={key} />
-                {athleteInfoContact === key ? (
+                {contactKeys.includes(key) ? (
                   <span role="alert" className="block text-sm text-red-400">{L("外部の連絡先（URL・メール・SNS IDなど）は送れません。")}</span>
                 ) : null}
               </label>
@@ -837,13 +830,11 @@ function StandardRequestPage() {
               id="review-question"
               name="question"
               value={question}
-              onChange={(e) => { setQuestion(e.target.value); setContactBlocked(false); setQuestionEmpty(false); questionTruncation.notifyChange(e.target.value); }}
-              onPaste={questionTruncation.onPaste}
-              ref={attachQuestionTruncation}
+              onChange={(e) => { setQuestion(e.target.value); }}
               aria-invalid={contactBlocked || questionEmpty || undefined}
               aria-describedby={contactBlocked ? "review-question-contact-error" : questionEmpty ? "review-question-empty-error" : undefined}
               rows={4}
-              maxLength={maxQuestionChars}
+              charLimit={maxQuestionChars}
               required
               disabled={pending}
             />
@@ -855,7 +846,6 @@ function StandardRequestPage() {
             {questionEmpty ? (
               <span id="review-question-empty-error" role="alert" className="block text-sm text-red-400">{L("相談内容を記入してください")}</span>
             ) : null}
-            <CharCounter value={question} max={maxQuestionChars} cut={questionTruncation.cut} />
             {/* 差し戻し（内容確認）があり得ることの事前の見通し（本体 #1178）。注意書きではなく地の文で常時出す。 */}
             <p data-testid="review-info-request-notice" className="text-xs text-slate-300">{L("動画や相談内容だけでは分からない点がある場合、コーチから内容確認の質問が届くことがあります。届いたら24時間以内に答えると、その内容で添削が進みます。期限を過ぎると依頼は終了します。")}</p>
           </div>

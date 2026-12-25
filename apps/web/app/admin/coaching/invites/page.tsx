@@ -1,5 +1,6 @@
 "use client";
 
+import { validateLength } from "@/lib/validate-length";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -123,20 +124,20 @@ export default function CoachInvitesAdmin() {
 
   return <div className="mx-auto max-w-lg space-y-6">
     <div><h1 className="text-2xl font-bold">{L("コーチ招待コード")}</h1><p className="mt-1 text-sm text-slate-200">{L("本人に渡す前に、コーチプロフィールを用意します。")}</p></div>
-    <form onSubmit={submit} className="space-y-4 rounded-xl border border-white/20 bg-white/10 p-4">
-      <label className="block text-sm">{L("運営用メモ（任意）")}<Input value={draft.label} maxLength={80} onChange={(e) => setDraft({ ...draft, label: e.target.value })} />{field("label")}</label>
-      <label className="block text-sm">{L("渡す相手（任意）")}<Input data-testid="invite-intended-for" value={draft.intended_for} maxLength={200} onChange={(e) => setDraft({ ...draft, intended_for: e.target.value })} /><span className="mt-1 block text-xs text-slate-300">{L("誰に・どの方法で渡すかを記録します。使われたときの運営への通知に載ります。本人確認には使いません。")}</span>{field("intended_for")}</label>
-      <label className="block text-sm">{L("渡す相手のメールアドレス（必須）")}<Input data-testid="invite-intended-email" type="email" autoComplete="off" value={draft.intended_email} maxLength={254} onChange={(e) => setDraft({ ...draft, intended_email: e.target.value })} /><span className="mt-1 block text-xs text-slate-300">{L("このメールアドレスでログインしたアカウントだけがコードを使えます。有効期限は発行から30日です。")}</span>{field("intended_email")}</label>
-      <label className="block text-sm">{L("名前")}<Input required value={draft.name} maxLength={80} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />{field("name")}</label>
+    <form onSubmitCapture={validateLength} onSubmit={submit} className="space-y-4 rounded-xl border border-white/20 bg-white/10 p-4">
+      <label className="block text-sm">{L("運営用メモ（任意）")}<Input value={draft.label} charLimit={80} onChange={(e) => setDraft({ ...draft, label: e.target.value })} />{field("label")}</label>
+      <label className="block text-sm">{L("渡す相手（任意）")}<Input data-testid="invite-intended-for" value={draft.intended_for} charLimit={200} onChange={(e) => setDraft({ ...draft, intended_for: e.target.value })} /><span className="mt-1 block text-xs text-slate-300">{L("誰に・どの方法で渡すかを記録します。使われたときの運営への通知に載ります。本人確認には使いません。")}</span>{field("intended_for")}</label>
+      <label className="block text-sm">{L("渡す相手のメールアドレス（必須）")}<Input data-testid="invite-intended-email" type="email" autoComplete="off" value={draft.intended_email} charLimit={254} onChange={(e) => setDraft({ ...draft, intended_email: e.target.value })} /><span className="mt-1 block text-xs text-slate-300">{L("このメールアドレスでログインしたアカウントだけがコードを使えます。有効期限は発行から30日です。")}</span>{field("intended_email")}</label>
+      <label className="block text-sm">{L("名前")}<Input required value={draft.name} charLimit={80} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />{field("name")}</label>
       <fieldset><legend className="text-sm">{L("担当種目(複数可)")}</legend><div className="mt-2 flex flex-wrap gap-2">{coachEvents.map((event) => <button key={event} type="button" aria-pressed={draft.events.includes(event)} onClick={() => toggle(event)} className={`rounded-full border px-3 py-1 text-sm ${draft.events.includes(event) ? "border-blue-400 bg-blue-500/30" : "border-white/25"}`}>{coachEventLabels[event]}</button>)}</div>{field("events")}</fieldset>
-      <label className="block text-sm">{L("記録")}<Input required value={draft.best_record} maxLength={200} onChange={(e) => setDraft({ ...draft, best_record: e.target.value })} />{field("best_record")}</label>
+      <label className="block text-sm">{L("記録")}<Input required value={draft.best_record} charLimit={200} onChange={(e) => setDraft({ ...draft, best_record: e.target.value })} />{field("best_record")}</label>
       <BestRecordDisplayField name="invite-best-record-display" value={draft.best_record_display} onChange={(v) => setDraft({ ...draft, best_record_display: v })} />
       {field("best_record_display")}
-      <label className="block text-sm">{L("成績や指導経験")}<Textarea required rows={3} value={draft.achievements} maxLength={500} onChange={(e) => setDraft({ ...draft, achievements: e.target.value })} />{field("achievements")}</label>
+      <label className="block text-sm">{L("成績や指導経験")}<Textarea required rows={3} value={draft.achievements} charLimit={500} onChange={(e) => setDraft({ ...draft, achievements: e.target.value })} />{field("achievements")}</label>
       <label className="block text-sm">{L("指導歴の年数（任意）")}<Input inputMode="numeric" value={draft.years} onChange={(e) => setDraft({ ...draft, years: e.target.value })} />{field("years")}</label>
-      <label className="block text-sm">{L("SNS・ホームページ")}<Textarea required rows={3} value={draft.sns_urls} onChange={(e) => setDraft({ ...draft, sns_urls: e.target.value })} />{field("sns_urls")}</label>
-      <label className="block text-sm">{L("ひとこと")}<Input value={draft.hitokoto} maxLength={100} onChange={(e) => setDraft({ ...draft, hitokoto: e.target.value })} />{field("hitokoto")}</label>
-      <label className="block text-sm">{L("国コード")}<Input required value={draft.country_code} maxLength={2} onChange={(e) => changeCountry(e.target.value)} />{field("country_code")}</label>
+      <label className="block text-sm">{L("SNS・ホームページ")}<Textarea required rows={3} charLimit={300} perLine value={draft.sns_urls} onChange={(e) => setDraft({ ...draft, sns_urls: e.target.value })} />{field("sns_urls")}</label>
+      <label className="block text-sm">{L("ひとこと")}<Input value={draft.hitokoto} charLimit={100} onChange={(e) => setDraft({ ...draft, hitokoto: e.target.value })} />{field("hitokoto")}</label>
+      <label className="block text-sm">{L("国コード")}<Input required value={draft.country_code} charLimit={2} onChange={(e) => changeCountry(e.target.value)} />{field("country_code")}</label>
       <label className="block text-sm">{L("希望価格の通貨")}<select value={currency} onChange={(e) => { setCurrency(e.target.value as BaseCurrency); setCurrencyTouched(true); }} className="mt-1 w-full rounded-md border border-white/25 glass bg-white/10 px-3 py-2 text-base text-slate-100 outline-none focus:border-blue-400">{baseCurrencies.map((c) => <option key={c} value={c} className="text-slate-900">{priceCurrencyLabels[c]}</option>)}</select></label>
       <label className="block text-sm">{L("希望価格スタンダード（任意）")}<Input inputMode={priceInputMode} value={draft.desired_standard_price_yen} onChange={(e) => setDraft({ ...draft, desired_standard_price_yen: e.target.value })} />{field("desired_standard_price_yen")}</label>
       <label className="block text-sm">{L("希望価格プレミアム（任意）")}<Input inputMode={priceInputMode} value={draft.desired_premium_price_yen} onChange={(e) => setDraft({ ...draft, desired_premium_price_yen: e.target.value })} />{field("desired_premium_price_yen")}</label>
