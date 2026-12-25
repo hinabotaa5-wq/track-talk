@@ -57,29 +57,42 @@ function toHalfWidth(text: string) {
     .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
     .replace(/[．。]/g, ".")
     .replace(/[：]/g, ":")
+    .replace(/[，]/g, ",")
     .replace(/[＋]/g, "+")
     .replace(/[－−ー]/g, "-");
 }
 
-// 見たままの記録("10.85"、"1:58.32"、"7.05"、"5800")を、保存する整数にする。読めなければ null。
+// 小数点に「,」を使う地域（ドイツなど）の小数キーボードで打った「7,05」「1:58,32」を「.」にそろえる。
+// 「,」が1つだけで、後ろが1〜2桁で終わるときだけ小数点とみなす（それ以外は読めない記録として扱う）。
+function decimalCommaToPoint(value: string) {
+  return /^[^,]*,\d{1,2}$/.test(value) ? value.replace(",", ".") : value;
+}
+
+// 見たままの記録("10.85"、"1:58.32"、"1:25:30"、"7.05"、"5800")を、保存する整数にする。読めなければ null。
 export function parseRaceMark(text: string, kind: RaceMarkKind): number | null {
-  const value = toHalfWidth(text).replace(/(秒|m|点|,)/g, "");
+  const unitless = toHalfWidth(text).replace(/(秒|m|点)/g, "");
   if (kind === "points") {
+    // 点数の「,」は桁区切り（5,800）。
+    const value = unitless.replace(/,/g, "");
     return /^\d{1,5}$/.test(value) && Number(value) > 0 ? Number(value) : null;
   }
+  const value = decimalCommaToPoint(unitless);
   if (kind === "distance") {
     const match = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(value);
     if (!match) return null;
     const cm = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
     return cm > 0 ? cm : null;
   }
-  const match = /^(?:(\d{1,2}):)?(\d{1,3})(?:\.(\d{1,2}))?$/.exec(value);
+  // 秒、分:秒、時:分:秒（競歩などの「1:25:30」）。
+  const match = /^(?:(?:(\d{1,2}):)?(\d{1,2}):)?(\d{1,3})(?:\.(\d{1,2}))?$/.exec(value);
   if (!match) return null;
-  const minutes = match[1] ? Number(match[1]) : 0;
-  const seconds = Number(match[2]);
-  // 分を書いたときは、秒は2桁の0〜59。
-  if (match[1] && (match[2].length !== 2 || seconds >= 60)) return null;
-  const hundredths = (minutes * 60 + seconds) * 100 + Number((match[3] ?? "").padEnd(2, "0"));
+  const hours = match[1] ? Number(match[1]) : 0;
+  const minutes = match[2] ? Number(match[2]) : 0;
+  const seconds = Number(match[3]);
+  // 分を書いたときは、秒は2桁の0〜59。時を書いたときは、分も2桁の0〜59。
+  if (match[2] && (match[3].length !== 2 || seconds >= 60)) return null;
+  if (match[1] && (match[2].length !== 2 || minutes >= 60)) return null;
+  const hundredths = ((hours * 60 + minutes) * 60 + seconds) * 100 + Number((match[4] ?? "").padEnd(2, "0"));
   return hundredths > 0 ? hundredths : null;
 }
 
@@ -90,7 +103,15 @@ export function formatRaceMark(mark: number, kind: RaceMarkKind) {
   const whole = Math.floor(mark / 100);
   const fraction = String(mark % 100).padStart(2, "0");
   if (whole < 60) return `${whole}.${fraction}`;
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}.${fraction}`;
+  if (whole < 3600) return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}.${fraction}`;
+  return `${Math.floor(whole / 3600)}:${String(Math.floor(whole / 60) % 60).padStart(2, "0")}:${String(whole % 60).padStart(2, "0")}.${fraction}`;
+}
+
+// グラフの目盛りの形。10分以上のタイム（5000m の「15:02」、競歩の「1:25:30」）は、
+// 左の余白（48）からはみ出さないよう 1/100 秒を省く。点の値そのものは formatRaceMark で出す。
+export function formatRaceAxisMark(mark: number, kind: RaceMarkKind) {
+  const text = formatRaceMark(mark, kind);
+  return kind === "time" && mark >= 60000 ? text.replace(/\.\d{2}$/, "") : text;
 }
 
 // 入力欄に戻すときの形(単位を付けない)。
@@ -100,7 +121,7 @@ export function raceMarkInput(mark: number, kind: RaceMarkKind) {
 
 // 風("+1.8"、"-0.5"、"0")を0.1m/s単位の整数にする。空なら undefined、読めなければ null。
 export function parseRaceWind(text: string): number | null | undefined {
-  const value = toHalfWidth(text).replace(/m\/?s$/i, "");
+  const value = decimalCommaToPoint(toHalfWidth(text).replace(/m\/?s$/i, ""));
   if (value === "") return undefined;
   const match = /^([+-])?(\d)(?:\.(\d))?$/.exec(value);
   if (!match) return null;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatRaceAxisMark,
   formatRaceMark,
   formatRaceWind,
   parseRaceMark,
@@ -48,6 +49,38 @@ describe("race records", () => {
     expect(parseRaceMark("7.055", "distance")).toBeNull();
     expect(parseRaceMark("5,800", "points")).toBe(5800);
     expect(parseRaceMark("58.5", "points")).toBeNull();
+  });
+
+  it("reads hour:minute:second times for long races", () => {
+    expect(parseRaceMark("1:25:30", "time")).toBe(513000);
+    expect(parseRaceMark("1:25:30.5", "time")).toBe(513050);
+    expect(parseRaceMark("２：０５：０９", "time")).toBe(750900);
+    expect(parseRaceMark("1:5:30", "time")).toBeNull();
+    expect(parseRaceMark("1:60:00", "time")).toBeNull();
+    expect(parseRaceMark("1:25:3", "time")).toBeNull();
+    expect(parseRaceMark("1:2:3:4", "time")).toBeNull();
+    expect(formatRaceMark(513000, "time")).toBe("1:25:30.00");
+    expect(formatRaceMark(360000, "time")).toBe("1:00:00.00");
+    expect(formatRaceMark(359999, "time")).toBe("59:59.99");
+    expect(parseRaceMark(raceMarkInput(513050, "time"), "time")).toBe(513050);    // グラフの目盛りは10分以上で 1/100 秒を省く（左の余白に収める）。
+    expect(formatRaceAxisMark(513050, "time")).toBe("1:25:30");
+    expect(formatRaceAxisMark(90205, "time")).toBe("15:02");
+    expect(formatRaceAxisMark(11832, "time")).toBe("1:58.32");
+    expect(formatRaceAxisMark(705, "distance")).toBe("7.05m");
+  });
+
+  it("reads a decimal comma from keyboards that use one", () => {
+    expect(parseRaceMark("7,05", "distance")).toBe(705);
+    expect(parseRaceMark("7，05", "distance")).toBe(705);
+    expect(parseRaceMark("11,20", "time")).toBe(1120);
+    expect(parseRaceMark("1:58,32", "time")).toBe(11832);
+    expect(parseRaceMark("7,055", "distance")).toBeNull();
+    expect(parseRaceMark("7,0,5", "distance")).toBeNull();
+    expect(parseRaceMark("7.0,5", "distance")).toBeNull();
+    expect(parseRaceWind("1,8")).toBe(18);
+    expect(parseRaceWind("-0,5")).toBe(-5);
+    // 点数の「,」は今までどおり桁区切り。
+    expect(parseRaceMark("5,800", "points")).toBe(5800);
   });
 
   it("shows marks the way athletes read them", () => {
