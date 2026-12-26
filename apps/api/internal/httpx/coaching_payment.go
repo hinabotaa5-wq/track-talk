@@ -918,8 +918,8 @@ func (s *Server) adminRefundCoachingContract(w http.ResponseWriter, r *http.Requ
 		MapDBError(w, err)
 		return
 	}
-	if ct.FulfillmentVersion == 1 {
-		s.adminRefundSupport(w, r, ct.ID, req.Kind)
+	if ct.FulfillmentVersion == 1 || ct.FulfillmentVersion == 2 {
+		s.adminRefundSupport(w, r, ct.ID, req.Kind, ct.FulfillmentVersion == 2)
 		return
 	}
 	pay, err := s.q.GetPaidCoachingPayment(r.Context(), &ct.ID)

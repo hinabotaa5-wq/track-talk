@@ -38,7 +38,8 @@ func supportRemaining(ct db.CoachingContract, usage db.SupportUsageRow) int32 {
 // 未提供分は動画回答1組・実施確認済み通話1回を同じ1単位として計算する。
 // 返金額と操作IDを先に確定し、外部返金後に落ちても同額・同一操作で再開する。
 func (s *Server) prepareSupportSettlement(ctx context.Context, id uuid.UUID, kind string) error {
-	return s.tx(ctx, func(q *db.Queries) error {
+	var reconciled *db.CoachingContract
+	err := s.tx(ctx, func(q *db.Queries) error {
 		if err := q.LockCoachPayouts(ctx); err != nil {
 			return err
 		}
@@ -132,10 +133,11 @@ func (s *Server) prepareSupportSettlement(ctx context.Context, id uuid.UUID, kin
 			return err
 		}
 		if capped <= 0 {
-			if kind == "auto" {
-				s.alertSupportAlreadyRefunded(ctx, ct)
+			if err := settleAlreadyRefunded(ctx, q, ct, pay, reason); err != nil {
+				return err
 			}
-			return errSupportAlreadyRefunded
+			reconciled = &ct
+			return nil
 		}
 		amount = capped
 		operation := uuid.New()
@@ -147,6 +149,10 @@ func (s *Server) prepareSupportSettlement(ctx context.Context, id uuid.UUID, kin
 		}
 		return q.DeleteUnpaidContractEarning(ctx, &ct.ID)
 	})
+	if err == nil && reconciled != nil {
+		s.alertSupportAlreadyRefunded(ctx, *reconciled)
+	}
+	return err
 }
 func (s *Server) processSupportRefund(ctx context.Context, id uuid.UUID) error {
 	if !s.stripe.Configured() {
@@ -226,12 +232,16 @@ func (s *Server) settleSupportContracts(ctx context.Context) (int, error) {
 	}
 	return n, nil
 }
-func (s *Server) adminRefundSupport(w http.ResponseWriter, r *http.Request, id uuid.UUID, kind string) {
-	if err := s.prepareSupportSettlement(r.Context(), id, kind); err != nil {
+func (s *Server) adminRefundSupport(w http.ResponseWriter, r *http.Request, id uuid.UUID, kind string, inPerson bool) {
+	prepare, process := s.prepareSupportSettlement, s.processSupportRefund
+	if inPerson {
+		prepare, process = s.prepareInPersonSettlement, s.processInPersonRefund
+	}
+	if err := prepare(r.Context(), id, kind); err != nil {
 		writeCheckoutError(w, err)
 		return
 	}
-	if err := s.processSupportRefund(r.Context(), id); err != nil {
+	if err := process(r.Context(), id); err != nil {
 		slog.Error("support refund", "contract", id, "err", err)
 	}
 	ct, err := s.q.GetCoachingContract(r.Context(), id)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
@@ -21,7 +22,8 @@ func inPersonRemaining(ct db.CoachingContract, usage db.InPersonUsageRow) int32 
 
 // 未実施分は実施確認済みの回数だけで計算し、期間終了48時間後に精算する。
 func (s *Server) prepareInPersonSettlement(ctx context.Context, id uuid.UUID, kind string) error {
-	return s.tx(ctx, func(q *db.Queries) error {
+	var reconciled *db.CoachingContract
+	err := s.tx(ctx, func(q *db.Queries) error {
 		if err := q.LockCoachPayouts(ctx); err != nil {
 			return err
 		}
@@ -74,6 +76,16 @@ func (s *Server) prepareInPersonSettlement(ctx context.Context, id uuid.UUID, ki
 		}
 		amount := inPersonRemaining(ct, usage)
 		reason := "in_person_unprovided"
+		// 手動の残額返金は従来どおり残り日数で計算する。
+		if kind == "remaining" {
+			if ct.Status != "active" && ct.Status != "suspended" {
+				return &ticketRuleError{"conflict", "残りの日数分は、期間中のものだけ返金できます"}
+			}
+			amount, reason = remainingRefund(ct, pay, time.Now()), "admin_remaining"
+			if amount <= 0 {
+				return &ticketRuleError{"conflict", "残りの日数がありません"}
+			}
+		}
 		if kind == "full" {
 			amount = pay.AmountYen
 			reason = "in_person_admin_full"
@@ -94,10 +106,11 @@ func (s *Server) prepareInPersonSettlement(ctx context.Context, id uuid.UUID, ki
 			return err
 		}
 		if capped <= 0 {
-			if kind == "auto" {
-				s.alertSupportAlreadyRefunded(ctx, ct)
+			if err := settleAlreadyRefunded(ctx, q, ct, pay, reason); err != nil {
+				return err
 			}
-			return errSupportAlreadyRefunded
+			reconciled = &ct
+			return nil
 		}
 		amount = capped
 		operation := uuid.New()
@@ -109,6 +122,10 @@ func (s *Server) prepareInPersonSettlement(ctx context.Context, id uuid.UUID, ki
 		}
 		return q.DeleteUnpaidContractEarning(ctx, &ct.ID)
 	})
+	if err == nil && reconciled != nil {
+		s.alertSupportAlreadyRefunded(ctx, *reconciled)
+	}
+	return err
 }
 func (s *Server) processInPersonRefund(ctx context.Context, id uuid.UUID) error {
 	if !s.stripe.Configured() {

@@ -72,7 +72,9 @@ type fakeStripe struct {
 	customerCalls int
 	accountReads  int
 	// 返金に答えるまで待つ時間（同時に送ったときの確かめに使う）。
-	refundDelay time.Duration
+	refundDelay     time.Duration
+	refundRequests  int
+	onRefundRequest func(method string)
 	// 返金の Idempotency-Key ごとの中身。Stripe と同じく、同じキーなら前の返金を返し、中身が違えば断る。
 	refundKeys map[string]url.Values
 	// Idempotency-Key ごとに最初に返した返金 ID（再送では同じ ID を返す）。
@@ -214,6 +216,12 @@ func setupStripeConfigWithProviders(t *testing.T, mutate func(*config.Config), r
 		_ = r.ParseForm()
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if r.URL.Path == "/v1/refunds" {
+			f.refundRequests++
+			if f.onRefundRequest != nil {
+				f.onRefundRequest(r.Method)
+			}
+		}
 		refundStatus := "succeeded"
 		if f.refundResultStatus != "" {
 			refundStatus = f.refundResultStatus
