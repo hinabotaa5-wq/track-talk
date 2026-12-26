@@ -88,3 +88,27 @@ it("起動スクリプトは登録フローの規約類・ログインでのみ�
     delete document.documentElement.dataset.registerFlow;
   }
 });
+
+it("history の更新を知らせるイベントは呼び出しの後で出す（挿入エフェクト中に描き直しを予約しない）", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const box = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(box);
+  const seen = vi.fn();
+  try {
+    history.replaceState(null, "", "/privacy");
+    await act(async () => root.render(<BottomNav />));
+    window.addEventListener("tt:location-changed", seen);
+    history.pushState(null, "", "/privacy?from=register");
+    expect(seen).not.toHaveBeenCalled();
+    await act(async () => {});
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(box.querySelector("nav")).toBeNull();
+  } finally {
+    window.removeEventListener("tt:location-changed", seen);
+    await act(async () => root.unmount());
+    box.remove();
+    history.replaceState(null, "", "/");
+    delete document.documentElement.dataset.registerFlow;
+    vi.unstubAllGlobals();
+  }
+});

@@ -88,6 +88,18 @@ func (s *Server) prepareInPersonSettlement(ctx context.Context, id uuid.UUID, ki
 			}
 			return q.MarkInPersonSettled(ctx, ct.ID)
 		}
+		// Stripe 上で先に返金された分（Dashboard など、DB に記録の無い返金）を超えて返さない。
+		capped, err := s.capSupportRefund(ctx, pay, amount)
+		if err != nil {
+			return err
+		}
+		if capped <= 0 {
+			if kind == "auto" {
+				s.alertSupportAlreadyRefunded(ctx, ct)
+			}
+			return errSupportAlreadyRefunded
+		}
+		amount = capped
 		operation := uuid.New()
 		if _, err := q.PrepareSupportRefund(ctx, db.PrepareSupportRefundParams{ID: ct.ID, SupportRefundAmountYen: &amount, SupportRefundAttemptID: &operation, SupportRefundReason: &reason}); err != nil {
 			return err
