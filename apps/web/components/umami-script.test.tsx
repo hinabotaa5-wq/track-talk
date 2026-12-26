@@ -37,7 +37,7 @@ async function renderAt(path: string) {
 }
 
 describe("UmamiScript（#2189）", () => {
-  it.each(["/", "/coaching", "/coaches/abc", "/competitions", "/me", "/en/coaching"])("一般画面（%s）では従来どおり計測スクリプトを読み込む", async (path) => {
+  it.each(["/", "/coaching", "/coaches/abc", "/competitions", "/me"])("一般画面（%s）では従来どおり計測スクリプトを読み込む", async (path) => {
     await renderAt(path);
     const script = document.getElementById(umamiScriptId) as HTMLScriptElement | null;
     expect(script?.src).toBe(umamiScriptSrc);
@@ -46,7 +46,7 @@ describe("UmamiScript（#2189）", () => {
     expect(script?.dataset.websiteId).toBeTruthy();
   });
 
-  it.each(["/admin", "/admin/ops", "/coach", "/coach/requests/x", "/coach/about", "/en/coach/requests/x"])("管理画面・コーチ画面（%s）では読み込まない", async (path) => {
+  it.each(["/en", "/en/", "/en/coaching", "/admin", "/admin/ops", "/coach", "/coach/requests/x", "/coach/about", "/en/coach/requests/x"])("計測対象外の画面（%s）では読み込まない", async (path) => {
     await renderAt(path);
     expect(document.getElementById(umamiScriptId)).toBeNull();
     expect(document.querySelector(`script[src="${umamiScriptSrc}"]`)).toBeNull();

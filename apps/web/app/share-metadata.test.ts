@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { en } from "@/lib/i18n-en";
-import { metadataDescriptionEn, siteDescriptionEn } from "@/lib/metadata-en";
+import { metadataDescriptionEn } from "@/lib/metadata-en";
 import { coachingDescription, siteDescription, siteTitle } from "@/lib/site";
 import { generateMetadata as home } from "./(home)/page";
 import EnglishHome, { generateMetadata as englishHome } from "./en/page";
@@ -17,11 +17,11 @@ it("uses coaching for both English routes and keeps search indexing rules", asyn
 
 it("pairs each canonical URL with the translated social metadata", async () => {
   const props = { searchParams: Promise.resolve({}) };
-  const homeTitle = "TrackTalk | " + en[siteTitle.split("｜")[1]];
+  expect(await englishHome(props)).toEqual(englishCoaching);
   const reviewTitle = en[String(coaching.title)];
   for (const [metadata, ja, english, translated, title, description] of [
     [await home(props), "/", "/en", false, siteTitle, siteDescription],
-    [await englishHome(props), "/", "/en", true, homeTitle, siteDescriptionEn],
+    [coaching, "/coaching", "/en/coaching", false, coaching.title, coachingDescription],
     [englishCoaching, "/coaching", "/en/coaching", true, reviewTitle, metadataDescriptionEn[coachingDescription]],
   ] as const) {
     expect(description).toBeTruthy();

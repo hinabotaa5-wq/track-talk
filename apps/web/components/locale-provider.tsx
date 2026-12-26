@@ -53,7 +53,9 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
         })
         .catch(() => {
           // 辞書を読めなければ日本語のまま出す（画面を隠し続けない）。
-          if (!cancelled) setApplied("ja");
+          if (cancelled) return;
+          document.documentElement.classList.remove(localePendingClass);
+          setApplied("ja");
         });
     } else {
       // eslint-disable-next-line react-hooks/set-state-in-effect

@@ -52,3 +52,15 @@ describe("priceDisplayCountry", () => {
     expect(priceDisplayCountry(residence, signedIn, english)).toBe(want);
   });
 });
+
+it("価格の桁区切りと小数を区別し、入力途中の記号を取り除かない", () => {
+  for (const currency of ["USD", "GBP", "JPY"] as const) {
+    for (const raw of ["12,50", "５，００", "5$00", "5 00", "10,00,000", "0,500"]) {
+      expect(parseBasePrice(raw, currency)).toBeNull();
+    }
+  }
+  expect(parseBasePrice("＄１，２５０．５０", "USD")?.amount_minor).toBe(125050);
+  expect(parseBasePrice("£12.50", "GBP")?.amount_minor).toBe(1250);
+  expect(parseBasePrice("2,000円", "JPY")?.amount_minor).toBe(2000);
+  expect(parseBasePrice("£12.50", "USD")).toBeNull();
+});

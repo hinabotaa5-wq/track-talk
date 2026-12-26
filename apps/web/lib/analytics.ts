@@ -11,7 +11,12 @@ export const umamiBeforeSendName = "umamiBeforeSend";
 // Umami の自動計測も、送信直前にここで止める。
 // 例外は /coaching のページビューだけ：広告のUTM（source/medium/campaign）だけを
 // 最小payloadで記録し、フォーム内容・個人情報・他のクエリは送らない（#1927）。
+export function isEnglishCoachingLanding(pathname: string): boolean {
+  return /^\/en(?:\/coaching)?\/?$/i.test(pathname.split(/[?#]/)[0]);
+}
+
 export function isCoachingPath(pathname: string): boolean {
+  if (isEnglishCoachingLanding(pathname)) return true;
   // 英語版(/en/coaching)も同じコーチング画面として除外する。
   const path = pathname.split(/[?#]/)[0].replace(/^\/en(?=\/|$)/, "");
   return ["/coaching", "/coaches", "/coach", "/admin/coaching", "/reviews"].some(
@@ -35,7 +40,7 @@ export function isPrivilegedPath(pathname: string): boolean {
 // 参照元（直前の画面）がコーチング系・停止対象のときは参照元を送らない。経路は大文字小文字・連続スラッシュ・%2F をそろえて判定する（本体 #2069）。
 export const umamiBeforeSendScript = `window.${umamiBeforeSendName}=function(type,payload){
   var hide=function(v){return typeof v==="string"?v.split(/[?#]/)[0].replace(/\\/guardian\\/(?!paid(?:[/?#]|$))[^/?#]+/g,"/guardian/:token"):v;};
-  var norm=function(v){return v.replace(/^https?:\\/\\/[^/]+/,"").split(/[?#]/)[0].replace(/%2f/gi,"/").toLowerCase().replace(/\\/{2,}/g,"/").replace(/^\\/en(?=\\/|$)/,"");};
+  var norm=function(v){return v.replace(/^https?:\\/\\/[^/]+/,"").split(/[?#]/)[0].replace(/%2f/gi,"/").toLowerCase().replace(/\\/{2,}/g,"/").replace(/^\\/en\\/?$/,"/coaching").replace(/^\\/en(?=\\/|$)/,"");};
   var coaching=function(v){if(typeof v!=="string")return false;var p=norm(v);return ["/coaching","/coaches","/coach","/admin/coaching","/reviews"].some(function(x){return p===x||p.indexOf(x+"/")===0;});};
   var utm=function(payload){
     if(typeof payload.name==="string")return false;

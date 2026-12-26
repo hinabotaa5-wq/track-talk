@@ -2,7 +2,6 @@ package httpx
 
 import (
 	"context"
-	"log/slog"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
@@ -23,24 +22,4 @@ func (s *Server) prepareInPersonSettlement(ctx context.Context, id uuid.UUID, ki
 
 func (s *Server) processInPersonRefund(ctx context.Context, id uuid.UUID) error {
 	return s.processContractRefund(ctx, id, 2, "in-person-")
-}
-
-func (s *Server) settleInPersonContracts(ctx context.Context) (int, error) {
-	ids, err := s.q.ListInPersonSettlements(ctx)
-	if err != nil {
-		return 0, err
-	}
-	n := 0
-	for _, id := range ids {
-		if err := s.prepareInPersonSettlement(ctx, id, "auto"); err != nil {
-			slog.Error("prepare in-person settlement", "contract", id, "err", err)
-			continue
-		}
-		if err := s.processInPersonRefund(ctx, id); err != nil {
-			slog.Error("process in-person refund", "contract", id, "err", err)
-			continue
-		}
-		n++
-	}
-	return n, nil
 }

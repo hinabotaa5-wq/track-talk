@@ -12,14 +12,16 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-it("API が落ちても静的ページ（特商法・coaching 含む）に見直し日を返す（#1710 T9）", async () => {
+it("API が落ちても静的ページ（coaching 含む）に見直し日を返す（#1710 T9）", async () => {
   apiFetch.mockRejectedValue(new Error("offline"));
   const { default: sitemap, revalidate } = await import("./sitemap");
   const entries = await sitemap();
   expect(revalidate).toBe(3600);
   expect(entries.some(({ url }) => /\/coaches\//.test(url))).toBe(false);
+  expect(entries.some(({ url }) => url.endsWith("/en"))).toBe(false);
+  expect(entries.some(({ url }) => url.endsWith("/legal/commerce"))).toBe(false);
   expect(entries.length).toBeGreaterThan(6);
-  for (const path of ["/en", "/en/coaching", "/coaching", "/legal/commerce", "/terms", "/privacy", "/guidelines", "/legal/us-terms", "/legal/us-privacy", "/legal/consumer-health-data-privacy", "/legal/coach-addendum", "/legal/oss"]) {
+  for (const path of ["/en/coaching", "/coaching", "/terms", "/privacy", "/guidelines", "/legal/us-terms", "/legal/us-privacy", "/legal/consumer-health-data-privacy", "/legal/coach-addendum", "/legal/oss"]) {
     expect(entries).toContainEqual({ url: `https://track-talk.netlify.app${path}`, lastModified: "2026-12-23" });
   }
   expect(entries.every((entry) => entry.lastModified === "2026-12-23")).toBe(true);
