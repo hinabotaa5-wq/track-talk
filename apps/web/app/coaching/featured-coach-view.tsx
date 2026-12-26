@@ -593,15 +593,15 @@ function applySlideViewportHeight(el: HTMLDivElement, heights: readonly (number 
   if (el.style.height !== next) el.style.height = next;
 }
 
-// スライドの左右の透明の余白（本体 #1488）。スライドは隙間なく横に並ぶので、内容が縁に接していると
+// スライドの左右の透明の余白（本体 #1488、#2551 で 2px から 16px へ拡大）。スライドは隙間なく横に並ぶので、内容が縁に接していると
 // （幅いっぱいの実績リストの左の罫線、流れの枠など）、静止位置のわずかなずれで隣のスライドの縁がスライド領域の端に覗く。
-// ずれは、実機で幅が CSS の小数ピクセルになると、スクロール位置がピクセル単位に丸められて起きる（ズーム表示などで最大 1px 弱）。
-// 各スライドの左右に 2px の余白を置き、領域を同じだけ外へ広げるので、内容の位置と幅は変わらない。
-// 隣の内容は領域の端から 2px 以上離れるため、丸めのずれでは覗かない。スライドの幅は領域の幅のまま（w-full）なので、
-// 位置の算出（scrollLeft / clientWidth）と高さ調整（本体 #1406）はそのまま使える。
+// 各スライドの左右に 16px の余白を置き、領域を同じだけ外へ広げるので、内容の位置と幅は変わらない
+// （親 main の px-4 の範囲内なので、ページ全体の横スクロールは発生しない）。
+// 隣の内容は領域の端から 16px 以上離れるため、スワイプが途中位置で止まっても文字の断片だけが端に浮かない。
+// スライドの幅は領域の幅のまま（w-full）なので、位置の算出（scrollLeft / clientWidth）と高さ調整（本体 #1406）はそのまま使える。
 // また、ごく狭い表示幅で内容（長い名前など）がスライドの幅を超えても隣のスライドの側に描かれないよう、横だけ切り取る（縦は切り取らない）。
-export const slideGutterClass = "px-0.5 overflow-x-clip";
-export const slideScrollerGutterClass = "-mx-0.5";
+export const slideGutterClass = "px-4 overflow-x-clip";
+export const slideScrollerGutterClass = "-mx-4";
 
 // 矢印・ドット起点のスムーズスクロールが静まったとみなすまでの間隔（ミリ秒）。スクロール中は毎フレーム scroll が来るので、これだけ途切れたら止まったとみなす。
 const slideSettleMs = 150;
@@ -627,6 +627,9 @@ function CoachSlides({ coaches, current, onChange, children }: { coaches: Public
     // 初回だけ。後の移動は show() とスワイプが担う。
   }, []);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // スワイプの途中位置で止まったままにならないための補正（本体 #2551）。指で押さえている間は補正しない。
+  const touching = useRef(false);
+  const snapTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // FAQ 複製の details 開閉状態（#1825）。1枚で開閉したら他スライドの同じ質問も揃える。
   const faqOpenStates = useRef<boolean[]>([]);
 
@@ -697,7 +700,7 @@ function CoachSlides({ coaches, current, onChange, children }: { coaches: Public
     };
   }, [coaches]);
 
-  useEffect(() => () => clearTimeout(settleTimer.current), []);
+  useEffect(() => () => { clearTimeout(settleTimer.current); clearTimeout(snapTimer.current); }, []);
 
   // スクロール位置に最も近いスライド。
   function positionIndex(el: HTMLDivElement) {
@@ -732,6 +735,28 @@ function CoachSlides({ coaches, current, onChange, children }: { coaches: Public
     }, slideSettleMs);
   }
 
+  // スワイプが静まったら、スナップ位置からずれたまま止まっていないか確かめ、ずれていれば最も近い位置へ補正する（本体 #2551）。
+  // iOS Safari では、スクロール中の高さ書き換えや再描画のタイミングで snap-mandatory の吸着が確定せず、
+  // 途中位置で止まって隣のスライドの縁が見えたままになることがある。指で押さえている間は補正せず、離れてから判定する。
+  function scheduleSnapCorrection() {
+    clearTimeout(snapTimer.current);
+    snapTimer.current = setTimeout(() => {
+      if (touching.current || target.current !== null) return;
+      const el = scroller.current;
+      if (!el || !el.clientWidth) return;
+      // 最後に処理した scroll から動いていれば、まだスクロール中とみなして待ち続ける（本体 #2419 と同じ判定）。
+      if (Math.abs(el.scrollLeft - lastLeft.current) >= 1) {
+        lastLeft.current = el.scrollLeft;
+        scheduleSnapCorrection();
+        return;
+      }
+      const nearest = positionIndex(el) * el.clientWidth;
+      if (Math.abs(el.scrollLeft - nearest) > 1 && typeof el.scrollTo === "function") {
+        el.scrollTo({ left: nearest, behavior: "smooth" });
+      }
+    }, slideSettleMs);
+  }
+
   // スワイプでは、スクロール位置（隣との半分を過ぎたか）から表示中のコーチを決める。
   function handleScroll() {
     const el = scroller.current;
@@ -754,6 +779,7 @@ function CoachSlides({ coaches, current, onChange, children }: { coaches: Public
     }
     const next = positionIndex(el);
     if (next !== current) onChange(next);
+    scheduleSnapCorrection();
   }
 
   function show(next: number) {
@@ -808,7 +834,9 @@ function CoachSlides({ coaches, current, onChange, children }: { coaches: Public
         ref={scroller}
         onScroll={handleScroll}
         // スワイプ・ホイール・キー操作でスクロールを上書きしたら、矢印・ドットの目標を外して位置に従う。
-        onTouchStart={release}
+        onTouchStart={() => { touching.current = true; release(); }}
+        onTouchEnd={() => { touching.current = false; scheduleSnapCorrection(); }}
+        onTouchCancel={() => { touching.current = false; scheduleSnapCorrection(); }}
         onPointerDown={release}
         onWheel={release}
         onKeyDown={release}
