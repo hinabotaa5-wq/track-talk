@@ -141,7 +141,7 @@ func (s *Server) ensureCoachListingSnapshots(ctx context.Context, now time.Time)
 }
 
 // featuredListing は特集の国別順序と容量満杯を返す。
-// US は当日スナップショットがあればその順序、無ければ同じ計算で即時算出する
+// US は当日スナップショットの順序を維持し、未掲載の候補だけを日次順で末尾に足す。
 // (GET で書かない。永続化は tick の仕事)。
 func (s *Server) featuredListing(ctx context.Context, country string) ([]uuid.UUID, map[string]bool, error) {
 	rows, err := s.q.ListCoachListingCandidates(ctx)
@@ -161,20 +161,21 @@ func (s *Server) featuredListing(ctx context.Context, country string) ([]uuid.UU
 		if err != nil {
 			return nil, nil, err
 		}
-		if len(snap) > 0 {
-			for _, row := range snap {
-				if !public[row.CoachID] {
-					continue
-				}
-				ids = append(ids, row.CoachID)
-				if row.CapacityFull {
-					capacityFull[row.CoachID.String()] = true
-				}
+		for _, row := range snap {
+			if !public[row.CoachID] {
+				continue
 			}
-			return ids, capacityFull, nil
+			ids = append(ids, row.CoachID)
+			delete(public, row.CoachID)
+			if row.CapacityFull {
+				capacityFull[row.CoachID.String()] = true
+			}
 		}
 	}
 	for _, e := range orderCoachListing(rows, country, time.Now()) {
+		if !public[e.CoachID] {
+			continue
+		}
 		ids = append(ids, e.CoachID)
 		if e.Entry.CapacityFull {
 			capacityFull[e.CoachID.String()] = true

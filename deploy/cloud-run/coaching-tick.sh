@@ -2,7 +2,7 @@
 # フォーム添削の tick（打診の引受期限（90分）切れ・返却目安切れの処理、
 # commerce 状態機械の失効タイマー・自動遷移 (A05)、同意ログ識別子ハッシュの
 # 期限削除 (A24)）を Cloud Scheduler から1分ごとに呼ぶ設定。
-# setup.sh のあと、Cloud Shell で一度だけ流す。流し直すと秘密の値を作り直して上書きする。
+# setup.sh のあと、Cloud Shell で一度だけ流す。再実行時は既存の秘密（Secret Manager 参照を含む）を使う。
 #   PROJECT_ID=<プロジェクトID> bash deploy/cloud-run/coaching-tick.sh
 set -euo pipefail
 
@@ -14,11 +14,9 @@ JOB=track-talk-coaching-tick
 gcloud config set project "$PROJECT_ID"
 gcloud services enable cloudscheduler.googleapis.com
 
-SECRET=$(openssl rand -hex 32)
+source "$(dirname "$0")/scheduler-secret.sh"
+load_scheduler_secret COACHING_TICK_SECRET
 API_URL=$(gcloud run services describe "$API" --region "$REGION" --format='value(status.url)')
-
-echo "== API に秘密の値を入れる"
-gcloud run services update "$API" --region "$REGION" --update-env-vars "COACHING_TICK_SECRET=$SECRET" --quiet
 
 echo "== 1分ごとに呼ぶジョブ"
 # Cloud Scheduler は月3ジョブまで無料。

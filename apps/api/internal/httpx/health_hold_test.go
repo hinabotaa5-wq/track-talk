@@ -161,6 +161,15 @@ func TestHealthHoldMask(t *testing.T) {
 				execSQLArgs(t, `UPDATE review_requests SET health_hold_at=now()-interval '2 hours',resubmit_by=now()-interval '1 hour' WHERE id=$1`, id)
 			}
 			assertSuspended(t, h, owner, coach, admin, id)
+			// API 切り替え中の旧版の書き込みも成功し、写しは残らない。
+			var returned string
+			queryRowArgs(t, `INSERT INTO health_review_items
+ (id,source_kind,source_id,author_id,level,masked_text,review_deadline_at)
+ VALUES (gen_random_uuid(),'clarification',$1,$2,'yellow','fixture2330',now())
+ ON CONFLICT (source_kind,source_id) DO UPDATE SET updated_at=now() RETURNING source_id`, []any{id, cid}, &returned)
+			if returned != id {
+				t.Fatal("legacy insert did not return the request ID")
+			}
 			masked := holdAction(t, h, admin, id, "mask", 200)
 			if masked != holdAction(t, h, admin, id, "mask", 200) {
 				t.Fatal("mask changed on retry")

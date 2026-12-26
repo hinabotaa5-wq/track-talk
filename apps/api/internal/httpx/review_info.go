@@ -155,10 +155,6 @@ func (s *Server) requestReviewInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	var detection *db.HealthDetection
 	if healthOutcome.detected() {
-		if _, err := quarantineHealthText(r.Context(), q, "clarification", rr.ID.String(), rr.ID.String(), p.ID, healthOutcome, time.Now()); err != nil {
-			MapDBError(w, err)
-			return
-		}
 		if detection, err = recordHealthDetection(r.Context(), q, rr.ID, healthDetectionAnswer, healthDetectionInfoRequest, healthOutcome, time.Now()); err != nil {
 			MapDBError(w, err)
 			return
@@ -178,7 +174,7 @@ func (s *Server) requestReviewInfo(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	// 差し戻しの質問を訳す（海外コーチのときだけ。失敗しても差し戻しは成功のまま）。
-	// 審査中は翻訳へ渡さない。
+	// 健康情報検知時は翻訳へ渡さない。
 	if !healthOutcome.detected() {
 		s.translateReviewAfterWrite(r.Context(), rr)
 	}
@@ -294,10 +290,6 @@ func (s *Server) resubmitReviewRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	var detection *db.HealthDetection
 	if healthOutcome.detected() {
-		if _, err := quarantineHealthText(r.Context(), q, "review_request", rr.ID.String(), rr.ID.String(), rr.RequesterID, healthOutcome, time.Now()); err != nil {
-			MapDBError(w, err)
-			return
-		}
 		if detection, err = recordHealthDetection(r.Context(), q, rr.ID, healthDetectionApplication, healthDetectionResubmission, healthOutcome, time.Now()); err != nil {
 			MapDBError(w, err)
 			return

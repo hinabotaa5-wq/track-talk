@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 見慣れない DB 接続の見回りを Cloud Scheduler から15分ごとに呼ぶ設定。
-# setup.sh のあと、Cloud Shell で一度だけ流す。流し直すと秘密の値を作り直して上書きする。
+# setup.sh のあと、Cloud Shell で一度だけ流す。再実行時は既存の秘密（Secret Manager 参照を含む）を使う。
 #   PROJECT_ID=<プロジェクトID> bash deploy/cloud-run/security-check.sh
 set -euo pipefail
 
@@ -12,11 +12,9 @@ JOB=track-talk-security-check
 gcloud config set project "$PROJECT_ID"
 gcloud services enable cloudscheduler.googleapis.com
 
-SECRET=$(openssl rand -hex 32)
+source "$(dirname "$0")/scheduler-secret.sh"
+load_scheduler_secret SECURITY_CHECK_SECRET
 API_URL=$(gcloud run services describe "$API" --region "$REGION" --format='value(status.url)')
-
-echo "== API に秘密の値を入れる"
-gcloud run services update "$API" --region "$REGION" --update-env-vars "SECURITY_CHECK_SECRET=$SECRET" --quiet
 
 echo "== 15分ごとに呼ぶジョブ"
 # Cloud Scheduler は月3ジョブまで無料。既存のジョブと合わせて超える分は1ジョブ約$0.10/月。

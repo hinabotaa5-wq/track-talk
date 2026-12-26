@@ -391,3 +391,37 @@ func TestPublicCoachesExcludeCoachesWithoutReviewEvent(t *testing.T) {
 		t.Fatalf("long-jump-only coach is listed: %s", rec.Body.String())
 	}
 }
+
+func TestFeaturedUSAppendsAfterSnapshot(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, _ := setupStripeConfig(t, func(c *config.Config) { c.CoachingCoachList = true })
+	admin := adminToken(t, h)
+	a, _ := onDutyCoach(t, h, admin)
+	b, _ := onDutyCoach(t, h, admin)
+	setFeaturedForTest(t, a, 1)
+	setFeaturedForTest(t, b, 2)
+	us := func() []string {
+		rec := doJSON(t, h, http.MethodGet, "/v1/coaching/featured-coaches?country=US", "", nil)
+		var out struct {
+			IDs []string `json:"coach_ids"`
+		}
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &out) != nil {
+			t.Fatalf("US %d", rec.Code)
+		}
+		return out.IDs
+	}
+	if ids := us(); len(ids) != 2 || ids[0] == ids[1] {
+		t.Fatalf("no snapshot %v", ids)
+	}
+	execSQLArgs(t, `INSERT INTO coach_listing_snapshots(snapshot_date,country,coach_id,position,sellable,capacity_full,active_singles)
+ VALUES ((now() AT TIME ZONE 'Asia/Tokyo')::date,'US',$1,1,true,false,0),
+ ((now() AT TIME ZONE 'Asia/Tokyo')::date,'US',$2,2,true,false,0)`, b, a)
+	c, _ := onDutyCoach(t, h, admin)
+	setFeaturedForTest(t, c, 3)
+	if ids := us(); len(ids) != 3 || ids[0] != b.String() || ids[1] != a.String() || ids[2] != c.String() {
+		t.Fatalf("US %v", ids)
+	}
+	if ids := featuredEndpointIDs(t, h, ""); len(ids) != 3 || ids[0] != a.String() || ids[1] != b.String() || ids[2] != c.String() {
+		t.Fatalf("JP %v", ids)
+	}
+}
