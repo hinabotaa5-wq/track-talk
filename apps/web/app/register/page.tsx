@@ -246,17 +246,17 @@ export default function RegisterPage() {
       <form onSubmitCapture={validateLength} method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
         <label className="block space-y-1 text-sm">
           <span className="text-slate-300">{t(shown, "register.email")}</span>
-          <Input charLimit={254} type="email" autoComplete="email" aria-label={t(shown, "register.email")} placeholder={t(shown, "register.email")} {...form.register("email")} />
+          <Input charLimit={254} type="email" autoComplete="email" aria-label={t(shown, "register.email")} {...form.register("email")} />
         </label>
         {form.formState.errors.email ? <p className="text-sm text-red-400">{form.formState.errors.email.message}</p> : null}
         <label className="block space-y-1 text-sm">
           <span className="text-slate-300">{t(shown, "register.password")}</span>
-          <Input type="password" autoComplete="new-password" aria-label={t(shown, "register.password")} placeholder={t(shown, "register.password")} {...form.register("password")} />
+          <Input type="password" autoComplete="new-password" aria-label={t(shown, "register.password")} {...form.register("password")} />
         </label>
         {form.formState.errors.password ? <p className="text-sm text-red-400">{form.formState.errors.password.message}</p> : null}
         <details className="space-y-2 text-sm">
           <summary className="cursor-pointer text-blue-300">{L("国外への個人情報の提供について")}</summary>
-          <OverseasConsentNotice />
+          <OverseasConsentNotice fromRegister />
         </details>
         {country !== "US" ? (
           <label className="flex cursor-pointer items-start gap-2 text-sm">
@@ -266,7 +266,7 @@ export default function RegisterPage() {
               checked={agreed}
               onChange={(e) => setAgreed(e.target.checked)}
             />
-            <ServiceConsentText variant="jp" />
+            <ServiceConsentText variant="jp" fromRegister />
           </label>
         ) : null}
         <label className="flex cursor-pointer items-start gap-2 text-sm">
@@ -286,6 +286,7 @@ export default function RegisterPage() {
             onHealthChange={setUsHealthAgreed}
             disabled={pending}
             showHealthConsent={healthConsentRequired}
+            fromRegister
           />
         ) : null}
         {captcha.widget}
@@ -307,7 +308,7 @@ export default function RegisterPage() {
         />
       ) : null}
       <p className="text-sm">
-        {t(shown, "register.hasAccount")} <Link href="/login" className="inline-block text-blue-400 transition active:scale-[0.98]">{t(shown, "register.login")}</Link>
+        {t(shown, "register.hasAccount")} <Link href="/login?from=register" className="inline-block text-blue-400 transition active:scale-[0.98]">{t(shown, "register.login")}</Link>
       </p>
     </div>
   );

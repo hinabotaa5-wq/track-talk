@@ -25,8 +25,8 @@ export async function stubCloudinaryUpload(page: Page) {
 // （規約・プライバシーと CHDPP）の3つだけになる。
 export async function signInAsNewAdult(page: Page, { usResident = false }: { usResident?: boolean } = {}) {
   await page.goto("/login?next=/coaching");
-  await page.getByPlaceholder("メール").fill("runner@example.com");
-  await page.getByPlaceholder("パスワード").fill("password1");
+  await page.getByLabel("メール", { exact: true }).fill("runner@example.com");
+  await page.getByLabel("パスワード", { exact: true }).fill("password1");
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
   await completeFirstSignIn(page, { usResident });
 }

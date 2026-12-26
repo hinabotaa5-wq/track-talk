@@ -16,6 +16,7 @@ export function UsLegalConsentCheckboxes({
   onHealthChange,
   disabled,
   showHealthConsent = true,
+  fromRegister = false,
 }: {
   termsPrivacyChecked: boolean;
   healthChecked: boolean;
@@ -25,7 +26,10 @@ export function UsLegalConsentCheckboxes({
   // 健康データ同意は WA/NV 居住者向け。登録画面では州で出し分ける（#1837）。
   // 既定は従来どおり表示し、同意画面・申込画面の挙動は変えない。
   showHealthConsent?: boolean;
+  // 新規登録から開いた規約系ページでは下のメニューを出さない（#2551 修正6）。
+  fromRegister?: boolean;
 }) {
+  const from = fromRegister ? "?from=register" : "";
   return (
     <div className="space-y-2">
       <label className="flex cursor-pointer items-start gap-2 text-sm">
@@ -37,9 +41,9 @@ export function UsLegalConsentCheckboxes({
           onChange={(e) => onTermsPrivacyChange(e.target.checked)}
         />
         <span>
-          <Link href="/legal/us-terms" className="text-blue-400 underline">{L("米国向け利用規約")}</Link>
+          <Link href={`/legal/us-terms${from}`} className="text-blue-400 underline">{L("米国向け利用規約")}</Link>
           {L("と")}
-          <Link href="/legal/us-privacy" className="text-blue-400 underline">{L("米国向けプライバシーポリシー")}</Link>
+          <Link href={`/legal/us-privacy${from}`} className="text-blue-400 underline">{L("米国向けプライバシーポリシー")}</Link>
           {L("に同意する")}
         </span>
       </label>
@@ -53,7 +57,7 @@ export function UsLegalConsentCheckboxes({
           onChange={(e) => onHealthChange(e.target.checked)}
         />
         <span>
-          <Link href="/legal/consumer-health-data-privacy" className="text-blue-400 underline">{L("消費者健康データプライバシーポリシー")}</Link>
+          <Link href={`/legal/consumer-health-data-privacy${from}`} className="text-blue-400 underline">{L("消費者健康データプライバシーポリシー")}</Link>
           {L("に同意する")}
         </span>
       </label>

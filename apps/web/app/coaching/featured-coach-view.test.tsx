@@ -1914,21 +1914,21 @@ describe("本体 #1406：特集スライドの高さを表示中のコーチに�
     mockThree();
     await renderIDs(threeIDs);
     const scrollerClasses = scroller().className.split(/\s+/);
-    // 領域は左右に 2px 広げる。スライドは領域の幅のまま（w-full）で、内側に同じ 2px の余白を持つ。
-    expect(scrollerClasses).toContain("-mx-0.5");
+    // 領域は左右に 16px 広げる。スライドは領域の幅のまま（w-full）で、内側に同じ 16px の余白を持つ（本体 #2551）。
+    expect(scrollerClasses).toContain("-mx-4");
     for (const slide of slides()) {
       const classes = slide.className.split(/\s+/);
       expect(classes).toContain("w-full");
       expect(classes).toContain("shrink-0");
-      expect(classes).toContain("px-0.5");
+      expect(classes).toContain("px-4");
       // 狭い幅で内容がスライドを超えても隣の側に描かれないよう、横だけ切り取る。縦は切り取らない（高さは #1406 の仕組みに任せる）。
       expect(classes).toContain("overflow-x-clip");
       expect(classes).not.toContain("overflow-hidden");
       expect(classes).not.toContain("overflow-y-hidden");
     }
     // 余白は左右対称で、領域の外への広げ幅と一致する（内容の位置が変わらないことの裏付け）。
-    expect(slideGutterClass.split(/\s+/)).toContain("px-0.5");
-    expect(slideScrollerGutterClass).toBe("-mx-0.5");
+    expect(slideGutterClass.split(/\s+/)).toContain("px-4");
+    expect(slideScrollerGutterClass).toBe("-mx-4");
     // 位置と高さの算出は従来どおり（領域の幅で割る）。2枚目へ動かすと 2枚目の高さになる。
     await act(async () => {
       scroller().scrollLeft = 360;
@@ -1936,6 +1936,33 @@ describe("本体 #1406：特集スライドの高さを表示中のコーチに�
     });
     expect(viewportHeight()).toBe("300px");
     expect(slides().map((slide) => slide.getAttribute("aria-hidden"))).toEqual(["true", "false", "true"]);
+  });
+
+  it("本体 #2551：スワイプが途中位置で止まったら、静まった後に最も近いスナップ位置へ補正する（指で押さえている間は補正しない）", async () => {
+    mockThree();
+    await renderIDs(threeIDs);
+    const el = scroller();
+    const wait = async () => { await act(async () => { await new Promise((resolve) => setTimeout(resolve, 250)); }); };
+    // 指で押さえたまま途中位置（1枚目の途中）で止まっても補正しない。
+    await act(async () => {
+      el.dispatchEvent(new Event("touchstart", { bubbles: true }));
+      el.scrollLeft = 100;
+      el.dispatchEvent(new Event("scroll"));
+    });
+    await wait();
+    expect(el.scrollLeft).toBe(100);
+    // 指を離して静まったら、最も近いスナップ位置（先頭）へ補正する。
+    await act(async () => { el.dispatchEvent(new Event("touchend", { bubbles: true })); });
+    await wait();
+    expect(el.scrollLeft).toBe(0);
+    // 半分を過ぎた位置で止まったら、次のスライドの位置へ補正する。
+    await act(async () => {
+      el.scrollLeft = 300;
+      el.dispatchEvent(new Event("scroll"));
+    });
+    await wait();
+    expect(el.scrollLeft).toBe(360);
+    expect(visibleName()).toBe("🇯🇵 テスト次郎");
   });
 
   it("T2：ドットで切り替えると、領域の高さが切替先のスライドの高さになる", async () => {

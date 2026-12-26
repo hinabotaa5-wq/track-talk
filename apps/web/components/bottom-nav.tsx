@@ -189,8 +189,16 @@ const bottomNavHidden = new Set([
   "/posts/practice",
 ]);
 
-export function hidesBottomNav(pathname: string) {
-  return bottomNavHidden.has(pathname);
+// 新規登録画面から開いたページは、種類を問わず登録の途中の画面として下の
+// メニューを出さない（#2551 修正6）。識別子 ?from=register は遷移先ページ内の
+// リンクにも引き継がれる（components/register-flow.tsx）。タブの本体画面では
+// 流れを終了して出す。他の場所から同じページを開いたときは従来どおり出す。
+const tabRootPaths = new Set(["/", "/coaching", "/memo", "/competitions"]);
+
+export function hidesBottomNav(pathname: string, search = "") {
+  if (bottomNavHidden.has(pathname)) return true;
+  if (tabRootPaths.has(pathname)) return false;
+  return new URLSearchParams(search).get("from") === "register";
 }
 
 // 選択中タブの背後で滑るガラスのピル（本体 #2417）。ピル幅は1タブ分から左右の内側余白0.5remを引いた幅で、
@@ -206,11 +214,14 @@ export function bottomNavPillStyle(index: number, count: number) {
 
 export function BottomNav() {
   const pathname = usePathname();
+  // useSearchParams はレイアウトで使うと Suspense が要るので、Header と同じく location から読む。
+  // パスが変わるたびに描き直されるので、その時点のクエリが取れる。
+  const search = useSyncExternalStore(noSubscribe, () => window.location.search, () => "");
   const { session } = useAuth();
   const locale = useLocale();
   const guardedClick = useGuardedLinkClick();
   const current = useCurrentMainTab(pathname);
-  if (hidesBottomNav(pathname)) return null;
+  if (hidesBottomNav(pathname, search)) return null;
   // ピルは pathname 変化（遷移完了）で動く。タップ直後には動かさない（離脱ガードで止まったときにピルだけ移るのを防ぐ）。
   const activeIndex = mainTabs.findIndex((tab) => tab.id === current);
 

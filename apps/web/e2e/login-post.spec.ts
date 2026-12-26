@@ -6,8 +6,8 @@ test("login then post page redirects to coaching while community is closed", asy
 
   await page.goto("/login?next=/posts/new");
   // 未ログイン時の言語選択プロンプトは米国からのアクセス時だけ出る（本体 #565）。国の判定がない CI では出ない。
-  await page.getByPlaceholder("メール").fill("runner@example.com");
-  await page.getByPlaceholder("パスワード").fill("password1");
+  await page.getByLabel("メール", { exact: true }).fill("runner@example.com");
+  await page.getByLabel("パスワード", { exact: true }).fill("password1");
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
   // 登録画面を通らずにログインした人も、規約などと国外への提供に同意する（国外提供は別のチェック、#2316 1H-04）。
   await expect(page.getByRole("heading", { name: "利用にあたっての同意" })).toBeVisible({ timeout: 20_000 });

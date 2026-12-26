@@ -29,8 +29,8 @@ const idaho = { line1: "150 N Capitol Blvd", city: "Boise", state: "ID", postal:
 // stripe-usd-payment.spec.ts で同意・種目・生まれた年は済んでいる。単独で走らせたときだけ、最初のログインの手順を通す。
 async function signIn(page: Page) {
   await page.goto("/login?next=/coaching");
-  await page.getByPlaceholder("メール").fill("runner@example.com");
-  await page.getByPlaceholder("パスワード").fill("password1");
+  await page.getByLabel("メール", { exact: true }).fill("runner@example.com");
+  await page.getByLabel("パスワード", { exact: true }).fill("password1");
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
   await expect(page).not.toHaveURL(/\/login/, { timeout: 30_000 });
   // 同意がまだの利用者には、ログインのあとで同意の画面が出る。
