@@ -21,8 +21,8 @@ async function selectCountry(page: Page, value: string, ready: () => Promise<voi
 }
 
 async function submitEmailRegistration(page: Page) {
-  await page.getByPlaceholder("メール", { exact: true }).fill("a01@example.test");
-  await page.getByPlaceholder("パスワード（8文字以上）").fill("synthetic-signup-password");
+  await page.getByLabel("メール", { exact: true }).fill("a01@example.test");
+  await page.getByLabel("パスワード（8文字以上）", { exact: true }).fill("synthetic-signup-password");
   // 日本申告では日本語文書＋国外提供、米国申告では国外提供＋US 規約・プライバシー
   // （CHDPP は WA・NV のみ）に同意する。米国申告で日本語文書の同意は取らない（R-01）。
   for (const checkbox of await page.getByRole("checkbox").all()) await checkbox.check();
@@ -69,14 +69,14 @@ test("US requires a state and holds email signup until the age check passes", as
     await expect(page.getByLabel("居住している州・地域")).toBeVisible({ timeout: 1_000 });
   });
   await expect(page.getByLabel("生年月日")).toHaveCount(0);
-  await expect(page.getByPlaceholder("メール", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("メール", { exact: true })).toHaveCount(0);
   await expect(page.locator('optgroup[label="米国50州とワシントンDC"] option')).toHaveCount(51);
   await page.getByLabel("居住している州・地域").selectOption("DC");
   await expect(page.getByRole("button", { name: "Googleで登録" })).toHaveCount(0);
   await page.getByLabel("生年月日").fill("2008-12-14");
   await page.getByRole("button", { name: "年齢を確認" }).click();
   await expect(page.getByText("ご利用いただけません", { exact: true })).toBeVisible();
-  await expect(page.getByPlaceholder("メール", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("メール", { exact: true })).toHaveCount(0);
   await page.getByLabel("生年月日").fill("2008-12-13");
   await page.getByRole("button", { name: "年齢を確認" }).click();
   await expect(page.getByLabel("生年月日")).toHaveCount(0);
@@ -109,7 +109,7 @@ for (const declaration of ["PR", "other"] as const) {
     }
     await expect(page.getByText("この居住地からは登録できません", { exact: true })).toBeVisible();
     await expect(page.getByLabel("生年月日")).toHaveCount(0);
-    await expect(page.getByPlaceholder("メール", { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel("メール", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /登録/ })).toHaveCount(0);
   });
 }
