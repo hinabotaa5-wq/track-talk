@@ -1,0 +1,98 @@
+package httpx_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/config"
+)
+
+func TestPrivacyNoticesAndCounts(t *testing.T) {
+	h := setupConfig(t, func(c *config.Config) { c.CoachingTickSecret = "tick-secret" })
+	admin := adminToken(t, h)
+	user := uuid.New()
+	tok := token(t, user)
+	doJSON(t, h, "GET", "/v1/me", tok, nil)
+	create := func() uuid.UUID {
+		rec := doJSON(t, h, "POST", "/v1/me/privacy-requests", tok, map[string]any{"kind": "access", "detail": "private-fixture"})
+		var row struct{ ID uuid.UUID }
+		if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &row) != nil || row.ID == uuid.Nil {
+			t.Fatalf("create %d", rec.Code)
+		}
+		return row.ID
+	}
+	count := func(n int64) {
+		t.Helper()
+		if got := getAdminCounts(t, h, admin).PrivacyPending; got != n {
+			t.Fatalf("pending %d want %d", got, n)
+		}
+	}
+	id := create()
+	mails := func(n int) {
+		t.Helper()
+		got := identityViewMails(id)
+		if len(got) != n {
+			t.Fatalf("mail count %d want %d", len(got), n)
+		}
+		for _, m := range got {
+			if strings.Contains(m.Text, user.String()) || strings.Contains(m.Text, "private-fixture") || !strings.Contains(m.Text, "/admin/privacy") || !strings.Contains(m.Text, "回答期限") {
+				t.Fatal("invalid notice fields")
+			}
+		}
+	}
+	run := func() {
+		t.Helper()
+		if r := tick(t, h, "tick-secret"); r.Code != 200 {
+			t.Fatalf("tick %d", r.Code)
+		}
+	}
+	mails(1)
+	count(1)
+	execSQLArgs(t, "UPDATE privacy_rights_requests SET received_at=now()-interval '38 days' WHERE id=$1", id)
+	run()
+	run()
+	mails(2)
+	execSQLArgs(t, "UPDATE privacy_rights_requests SET extended=true,received_at=now()-interval '47 days' WHERE id=$1", id)
+	run()
+	mails(2)
+	execSQLArgs(t, "UPDATE privacy_rights_requests SET received_at=now()-interval '83 days' WHERE id=$1", id)
+	run()
+	mails(3)
+	execSQLArgs(t, "UPDATE privacy_rights_requests SET received_at=now()-interval '91 days' WHERE id=$1", id)
+	run()
+	execSQLArgs(t, "DELETE FROM mail_sends WHERE idempotency_key LIKE 'privacy-%'")
+	run()
+	mails(4)
+	if r := doJSON(t, h, "POST", "/v1/admin/privacy-requests/"+id.String()+"/deny", admin, map[string]any{"note": "private-fixture"}); r.Code != 200 {
+		t.Fatal(r.Code)
+	}
+	count(0)
+	execSQLArgs(t, "UPDATE privacy_rights_requests SET overdue_notified_deadline=NULL WHERE id=$1", id)
+	run()
+	mails(4)
+	if r := doJSON(t, h, "POST", "/v1/me/privacy-requests/"+id.String()+"/appeal", tok, nil); r.Code != 200 {
+		t.Fatal(r.Code)
+	}
+	count(1)
+	run()
+	mails(5)
+	execSQLArgs(t, "UPDATE privacy_rights_requests SET appeal_received_at=now()-interval '53 days' WHERE id=$1", id)
+	run()
+	mails(6)
+	execSQLArgs(t, "UPDATE privacy_rights_requests SET appeal_received_at=now()-interval '61 days' WHERE id=$1", id)
+	run()
+	run()
+	mails(7)
+	execSQLArgs(t, "UPDATE privacy_rights_requests SET status='completed',overdue_notified_deadline=NULL WHERE id=$1", id)
+	run()
+	count(0)
+	mails(7)
+	testMailDown.Store(true)
+	defer testMailDown.Store(false)
+	id = create()
+	count(1)
+	mails(0)
+}

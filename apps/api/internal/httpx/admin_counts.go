@@ -20,6 +20,7 @@ func (s *Server) adminCounts(w http.ResponseWriter, r *http.Request) {
 	}
 	JSON(w, http.StatusOK, map[string]any{
 		"reports_open":               c.ReportsOpen,
+		"privacy_pending":            c.PrivacyPending,
 		"feedback_unseen":            c.FeedbackUnseen,
 		"contact_unseen":             c.ContactUnseen,
 		"requests_unresponded":       c.RequestsUnresponded,

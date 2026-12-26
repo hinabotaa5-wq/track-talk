@@ -304,7 +304,9 @@ JOIN coaching_contracts ct ON ct.id = pay.contract_id
 WHERE pay.status = 'paid'
   AND pay.paid_at <= now() - interval '1 minute'
   AND (pay.must_refund
-       OR ct.status NOT IN ('active', 'suspended', 'ended')
+       -- 精算で閉じた契約の支払いは、保存済みの操作IDで再開する。未開始返金の別キーでは返さない。
+       OR (ct.status NOT IN ('active', 'suspended', 'ended')
+           AND NOT (ct.fulfillment_version IN (1, 2) AND ct.fulfillment_state IN ('refund_pending', 'refund_failed')))
        OR EXISTS (SELECT 1 FROM coaching_payments o WHERE o.contract_id = pay.contract_id AND o.id <> pay.id
                   AND o.status <> 'pending' AND NOT o.must_refund AND o.paid_at < pay.paid_at))
 ORDER BY pay.updated_at, pay.id

@@ -80,3 +80,19 @@ SELECT EXISTS (
     WHERE recipient_hash = sqlc.arg(recipient_hash)::text
        OR (sqlc.narg(user_id)::uuid IS NOT NULL AND user_id = sqlc.narg(user_id)::uuid)
 );
+
+-- name: ListPrivacyNoticeCandidates :many
+-- 通常の最短期限の7日前から。本文・利用者IDを通知処理に渡さない。
+SELECT id, kind, status, received_at, extended, appeal_received_at,
+       reminded_deadline, overdue_notified_deadline
+FROM privacy_rights_requests
+WHERE status IN ('received','processing','appealed')
+  AND received_at <= sqlc.arg(as_of)::timestamptz - interval '38 days'
+ORDER BY received_at, id;
+
+-- name: MarkPrivacyDeadlineNotice :exec
+UPDATE privacy_rights_requests
+SET reminded_deadline = CASE WHEN NOT sqlc.arg(overdue)::boolean THEN sqlc.arg(deadline)::timestamptz ELSE reminded_deadline END,
+    overdue_notified_deadline = CASE WHEN sqlc.arg(overdue)::boolean THEN sqlc.arg(deadline)::timestamptz ELSE overdue_notified_deadline END
+WHERE id = sqlc.arg(id)::uuid AND status = sqlc.arg(status)::text AND extended = sqlc.arg(extended)::boolean
+  AND appeal_received_at IS NOT DISTINCT FROM sqlc.narg(appeal_received_at)::timestamptz;

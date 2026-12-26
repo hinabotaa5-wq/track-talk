@@ -918,8 +918,8 @@ func (s *Server) adminRefundCoachingContract(w http.ResponseWriter, r *http.Requ
 		MapDBError(w, err)
 		return
 	}
-	if ct.FulfillmentVersion == 1 {
-		s.adminRefundSupport(w, r, ct.ID, req.Kind)
+	if ct.FulfillmentVersion == 1 || ct.FulfillmentVersion == 2 {
+		s.adminRefundSupport(w, r, ct.ID, req.Kind, ct.FulfillmentVersion == 2)
 		return
 	}
 	pay, err := s.q.GetPaidCoachingPayment(r.Context(), &ct.ID)
@@ -967,13 +967,17 @@ func (s *Server) adminRefundCoachingContract(w http.ResponseWriter, r *http.Requ
 	if ended, err := s.q.GetCoachingContract(r.Context(), ct.ID); err == nil {
 		ct = ended
 	}
+	s.notifyContractRefund(r.Context(), ct)
+	JSON(w, http.StatusOK, map[string]any{"contract": s.contractJSON(ct), "payment": paymentJSON(pay)})
+}
+
+func (s *Server) notifyContractRefund(ctx context.Context, ct db.CoachingContract) {
 	msg := push.Message{
 		Title: "パーソナル指導を返金しました",
 		URL:   "/coaching/personal/" + ct.ID.String(),
 		Tag:   "contract-" + ct.ID.String(),
 	}
-	s.notify(r.Context(), ct.RequesterID, notifyImportant, msg, 24*time.Hour)
+	s.notify(ctx, ct.RequesterID, notifyImportant, msg, 24*time.Hour)
 	msg.URL = "/coach"
-	s.notify(r.Context(), ct.CoachID, notifyImportant, msg, 24*time.Hour)
-	JSON(w, http.StatusOK, map[string]any{"contract": s.contractJSON(ct), "payment": paymentJSON(pay)})
+	s.notify(ctx, ct.CoachID, notifyImportant, msg, 24*time.Hour)
 }

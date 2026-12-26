@@ -72,7 +72,10 @@ type fakeStripe struct {
 	customerCalls int
 	accountReads  int
 	// 返金に答えるまで待つ時間（同時に送ったときの確かめに使う）。
-	refundDelay time.Duration
+	refundDelay     time.Duration
+	refundRequests  int
+	onRefundRequest func(method string)
+	hideRefunds     bool
 	// 返金の Idempotency-Key ごとの中身。Stripe と同じく、同じキーなら前の返金を返し、中身が違えば断る。
 	refundKeys map[string]url.Values
 	// Idempotency-Key ごとに最初に返した返金 ID（再送では同じ ID を返す）。
@@ -214,6 +217,12 @@ func setupStripeConfigWithProviders(t *testing.T, mutate func(*config.Config), r
 		_ = r.ParseForm()
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if r.URL.Path == "/v1/refunds" {
+			f.refundRequests++
+			if f.onRefundRequest != nil {
+				f.onRefundRequest(r.Method)
+			}
+		}
 		refundStatus := "succeeded"
 		if f.refundResultStatus != "" {
 			refundStatus = f.refundResultStatus
@@ -381,6 +390,10 @@ func setupStripeConfigWithProviders(t *testing.T, mutate func(*config.Config), r
 			f.refundListQueries = append(f.refundListQueries, r.URL.Query())
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": append([]map[string]any{}, f.listedRefunds...), "has_more": false})
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/refunds":
+			if f.hideRefunds {
+				_, _ = w.Write([]byte(`{"data":[],"has_more":false}`))
+				return
+			}
 			refunds := []map[string]any{}
 			for i, form := range f.refunds {
 				if form.Get("payment_intent") == r.URL.Query().Get("payment_intent") {

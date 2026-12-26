@@ -6,11 +6,25 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cat > "$work/gcloud" <<'STUB'
 #!/usr/bin/env bash
+# 作成した値はログに書き出さない。
+if [[ "$*" == "scheduler jobs create"* ]]; then
+  for arg in "$@"; do
+    case "$arg" in
+      X-*=test-*) echo "$arg" >> "$STUB_LOG" ;;
+      X-*=*) echo "header-set" >> "$STUB_LOG" ;;
+    esac
+  done
+  exit 0
+fi
 echo "$*" >> "$STUB_LOG"
 case "$*" in
   "run services describe"*--format=json*)
-    printf '{"spec":{"template":{"spec":{"containers":[{"env":[%s]}]}}}}' "$STUB_ENV" ;;
+    printf '{"spec":{"template":{"spec":{"serviceAccountName":"test@example.test","containers":[{"env":[%s]}]}}}}' "$STUB_ENV" ;;
   "run services describe"*) echo https://api.example.test ;;
+  "secrets create"*)
+    [[ "$*" == *"--data-file=-"* && $(wc -c) == 64 ]] || exit 2
+    [[ ${FAIL_STAGE:-} != create ]] || exit 1 ;;
+  "secrets add-iam-policy-binding"*) [[ ${FAIL_STAGE:-} != iam ]] || exit 1 ;;
   "secrets versions access"*) echo test-reference ;;
   "scheduler jobs describe"*) exit 1 ;;
 esac
@@ -40,6 +54,19 @@ for job in security-check coaching-tick monthly-reminder; do
   if grep -Eq 'run services update|scheduler jobs' "$STUB_LOG"; then exit 1; fi
 
   run_job ''
-  grep -qF -- "--update-env-vars $name=" "$STUB_LOG"
+  secret="track-talk-api-${name,,}"
+  secret=${secret//_/-}
+  grep -qF "secrets create $secret " "$STUB_LOG"
+  grep -qF -- "--member=serviceAccount:test@example.test --role=roles/secretmanager.secretAccessor" "$STUB_LOG"
+  grep -qF -- "--set-secrets $name=$secret:1" "$STUB_LOG"
+  grep -qF header-set "$STUB_LOG"
+  if grep -qF -- '--update-env-vars' "$STUB_LOG"; then exit 1; fi
+  run_job '{"name":"OTHER","valueFrom":{"secretKeyRef":{"name":"other"}}}'
+  grep -qF -- "--update-secrets $name=$secret:1" "$STUB_LOG"
+  for failure in create iam; do
+    if FAIL_STAGE=$failure run_job ''; then exit 1; fi
+    if grep -Eq 'run services update|scheduler jobs|--update-env-vars|header-set' "$STUB_LOG"; then exit 1; fi
+    grep -qF 'Secret Manager API' "$work/output"
+  done
   echo "$job OK"
 done

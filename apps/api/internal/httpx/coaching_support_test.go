@@ -242,6 +242,11 @@ func TestSupportUnprovidedRefundAndNetEarnings(t *testing.T) {
 	if len(f.refundList()) != 1 || f.refundList()[0].Get("amount") != "6000" {
 		t.Fatalf("refund %+v", f.refundList())
 	}
+	var partial bool
+	queryRowArgs(t, `SELECT status='partially_refunded' AND refunded_yen=6000 FROM coaching_payments WHERE contract_id=$1`, []any{root}, &partial)
+	if !partial {
+		t.Fatal("unexpected app-only refund")
+	}
 	var amount int
 	queryRowArgs(t, `SELECT amount_yen FROM coach_earnings WHERE contract_id=$1`, []any{root}, &amount)
 	if amount != 2250 { // 提供済み3,000円分の75%

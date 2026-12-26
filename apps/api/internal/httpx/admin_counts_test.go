@@ -15,6 +15,7 @@ import (
 
 type adminCountsView struct {
 	ReportsOpen         int64 `json:"reports_open"`
+	PrivacyPending      int64 `json:"privacy_pending"`
 	FeedbackUnseen      int64 `json:"feedback_unseen"`
 	ContactUnseen       int64 `json:"contact_unseen"`
 	RequestsUnresponded int64 `json:"requests_unresponded"`
@@ -33,7 +34,7 @@ func getAdminCounts(t *testing.T, h http.Handler, tok string) adminCountsView {
 	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
 		t.Fatal(err)
 	}
-	if len(raw) != 6 {
+	if len(raw) != 7 {
 		t.Fatalf("keys %v", raw)
 	}
 	var out adminCountsView

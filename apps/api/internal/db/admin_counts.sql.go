@@ -12,6 +12,7 @@ import (
 const countAdminUnhandled = `-- name: CountAdminUnhandled :one
 SELECT
   (SELECT count(*) FROM reports WHERE status = 'open')::bigint AS reports_open,
+  (SELECT count(*) FROM privacy_rights_requests WHERE status IN ('received', 'processing', 'appealed'))::bigint AS privacy_pending,
   (SELECT count(*) FROM inquiries WHERE source = 'feedback' AND admin_seen_at IS NULL AND responded_at IS NULL)::bigint AS feedback_unseen,
   (SELECT count(*) FROM inquiries WHERE source = 'contact' AND admin_seen_at IS NULL AND responded_at IS NULL)::bigint AS contact_unseen,
   (SELECT count(*) FROM inquiries WHERE source = 'product_request' AND responded_at IS NULL)::bigint AS requests_unresponded,
@@ -25,6 +26,7 @@ SELECT
 
 type CountAdminUnhandledRow struct {
 	ReportsOpen              int64 `json:"reports_open"`
+	PrivacyPending           int64 `json:"privacy_pending"`
 	FeedbackUnseen           int64 `json:"feedback_unseen"`
 	ContactUnseen            int64 `json:"contact_unseen"`
 	RequestsUnresponded      int64 `json:"requests_unresponded"`
@@ -38,6 +40,7 @@ func (q *Queries) CountAdminUnhandled(ctx context.Context) (CountAdminUnhandledR
 	var i CountAdminUnhandledRow
 	err := row.Scan(
 		&i.ReportsOpen,
+		&i.PrivacyPending,
 		&i.FeedbackUnseen,
 		&i.ContactUnseen,
 		&i.RequestsUnresponded,

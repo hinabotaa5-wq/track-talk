@@ -38,7 +38,42 @@ func supportRemaining(ct db.CoachingContract, usage db.SupportUsageRow) int32 {
 // 未提供分は動画回答1組・実施確認済み通話1回を同じ1単位として計算する。
 // 返金額と操作IDを先に確定し、外部返金後に落ちても同額・同一操作で再開する。
 func (s *Server) prepareSupportSettlement(ctx context.Context, id uuid.UUID, kind string) error {
-	return s.tx(ctx, func(q *db.Queries) error {
+	return s.prepareContractSettlement(ctx, id, kind, 1)
+}
+
+var errRefundChanged = errors.New("contract or payment changed during refund")
+
+type refundSnapshot struct {
+	ct     db.CoachingContract
+	pay    db.CoachingPayment
+	amount int32
+	reason string
+}
+
+func (r *refundSnapshot) sameContract(ct db.CoachingContract) bool {
+	return ct.FulfillmentState == r.ct.FulfillmentState && ct.Status == r.ct.Status &&
+		ct.UpdatedAt.Equal(r.ct.UpdatedAt) && ct.PriceYen == r.ct.PriceYen
+}
+
+func (r *refundSnapshot) samePayment(pay db.CoachingPayment) bool {
+	return pay.ID == r.pay.ID && pay.AmountYen == r.pay.AmountYen && pay.RefundedYen == r.pay.RefundedYen &&
+		pay.UpdatedAt.Equal(r.pay.UpdatedAt) &&
+		pay.PaymentIntentID != nil && r.pay.PaymentIntentID != nil && *pay.PaymentIntentID == *r.pay.PaymentIntentID
+}
+
+func markContractSettled(ctx context.Context, q *db.Queries, ct db.CoachingContract) error {
+	if ct.FulfillmentVersion == 2 {
+		return q.MarkInPersonSettled(ctx, ct.ID)
+	}
+	return q.MarkSupportSettled(ctx, ct.ID)
+}
+
+func (s *Server) prepareContractSettlement(ctx context.Context, id uuid.UUID, kind string, version int16) error {
+	var reconciled *db.CoachingContract
+	var before *refundSnapshot
+	var capped int32
+	// 1回目は返金候補の読み取り。Stripe から戻った後に同じ判定と金額計算をやり直す。
+	check := func(q *db.Queries) error {
 		if err := q.LockCoachPayouts(ctx); err != nil {
 			return err
 		}
@@ -46,8 +81,14 @@ func (s *Server) prepareSupportSettlement(ctx context.Context, id uuid.UUID, kin
 		if err != nil {
 			return err
 		}
-		if ct.FulfillmentVersion != 1 {
+		if ct.FulfillmentVersion != version {
+			if version == 2 {
+				return &ticketRuleError{"invalid_in_person", "対面指導の契約を選んでください"}
+			}
 			return &ticketRuleError{"invalid_support", "大会サポートの契約を選んでください"}
+		}
+		if before != nil && !before.sameContract(ct) {
+			return errRefundChanged
 		}
 		if ct.FulfillmentState == "refund_pending" {
 			return nil
@@ -56,7 +97,11 @@ func (s *Server) prepareSupportSettlement(ctx context.Context, id uuid.UUID, kin
 			if ct.FulfillmentState != "open" {
 				return nil
 			}
-			eligible, err := q.ListSupportSettlements(ctx)
+			list := q.ListSupportSettlements
+			if version == 2 {
+				list = q.ListInPersonSettlements
+			}
+			eligible, err := list(ctx)
 			if err != nil {
 				return err
 			}
@@ -79,18 +124,48 @@ func (s *Server) prepareSupportSettlement(ctx context.Context, id uuid.UUID, kin
 			return &ticketRuleError{"payout_recorded", "送金に含めた報酬があります。運営で個別に確認してください"}
 		}
 		pay, err := q.GetPaidCoachingPayment(ctx, &ct.ID)
-		if errors.Is(err, pgx.ErrNoRows) && kind == "auto" {
-			return q.MarkSupportSettled(ctx, ct.ID)
+		if errors.Is(err, pgx.ErrNoRows) && kind == "auto" && before == nil {
+			return markContractSettled(ctx, q, ct)
 		}
 		if err != nil {
 			return err
 		}
-		usage, err := q.SupportUsage(ctx, ct.ID)
+		pay, err = q.LockPaidCoachingPayment(ctx, pay.ID)
 		if err != nil {
 			return err
 		}
-		amount := supportRemaining(ct, usage)
+		if pay.MustRefund || pay.ContractID == nil || *pay.ContractID != id {
+			return errRefundChanged
+		}
+		if before != nil && !before.samePayment(pay) {
+			return errRefundChanged
+		}
+		var amount int32
 		reason := "support_unprovided"
+		if version == 2 {
+			usage, err := q.InPersonUsage(ctx, id)
+			if err != nil {
+				return err
+			}
+			amount = inPersonRemaining(ct, usage)
+			reason = "in_person_unprovided"
+			// 手動の残額返金は従来どおり残り日数で計算する。
+			if kind == "remaining" {
+				if ct.Status != "active" && ct.Status != "suspended" {
+					return &ticketRuleError{"conflict", "残りの日数分は、期間中のものだけ返金できます"}
+				}
+				amount, reason = remainingRefund(ct, pay, time.Now()), "admin_remaining"
+				if amount <= 0 {
+					return &ticketRuleError{"conflict", "残りの日数がありません"}
+				}
+			}
+		} else {
+			usage, err := q.SupportUsage(ctx, id)
+			if err != nil {
+				return err
+			}
+			amount = supportRemaining(ct, usage)
+		}
 		if kind == "end" {
 			// 運営が途中で終えた1ヶ月プラン。解約料は取らず、未経過分を日割りで全額返金する。
 			// コーチ都合だけは、経過分も含めて全額を返金する。
@@ -102,57 +177,95 @@ func (s *Server) prepareSupportSettlement(ctx context.Context, id uuid.UUID, kin
 				amount = pay.AmountYen
 			}
 			if amount <= 0 {
+				if before != nil {
+					return errRefundChanged
+				}
 				if _, err := q.EndSupportWithoutRefund(ctx, ct.ID); err != nil {
 					return err
 				}
-				return q.MarkSupportSettled(ctx, ct.ID)
+				return markContractSettled(ctx, q, ct)
 			}
 		}
 		if kind == "full" {
 			amount = pay.AmountYen
 			reason = "support_admin_full"
+			if version == 2 {
+				reason = "admin_full"
+			}
 		}
-		if kind == "auto" && ct.Status == "active" {
+		if version == 1 && kind == "auto" && ct.Status == "active" {
 			amount = pay.AmountYen
 			reason = "support_no_response"
 		}
-		if ct.FulfillmentState == "refund_failed" && ct.SupportRefundAmountYen != nil {
+		if ct.FulfillmentState == "refund_failed" {
+			if ct.SupportRefundAmountYen == nil || ct.SupportRefundReason == nil {
+				return errRefundChanged
+			}
 			amount = *ct.SupportRefundAmountYen
 			reason = *ct.SupportRefundReason
+		}
+		if before != nil && (amount != before.amount || reason != before.reason) {
+			return errRefundChanged
 		}
 		if amount <= 0 {
 			if kind != "auto" {
 				return &ticketRuleError{"nothing_to_refund", "すべて提供済みのため未提供分はありません"}
 			}
-			return q.MarkSupportSettled(ctx, ct.ID)
+			return markContractSettled(ctx, q, ct)
 		}
-		// Stripe 上で先に返金された分（Dashboard など、DB に記録の無い返金）を超えて返さない。
-		capped, err := s.capSupportRefund(ctx, pay, amount)
-		if err != nil {
-			return err
+		if before == nil {
+			before = &refundSnapshot{ct: ct, pay: pay, amount: amount, reason: reason}
+			return nil
 		}
 		if capped <= 0 {
-			if kind == "auto" {
-				s.alertSupportAlreadyRefunded(ctx, ct)
+			if err := settleAlreadyRefunded(ctx, q, ct, pay, reason); err != nil {
+				return err
 			}
-			return errSupportAlreadyRefunded
+			reconciled = &ct
+			return nil
 		}
 		amount = capped
 		operation := uuid.New()
 		if _, err := q.PrepareSupportRefund(ctx, db.PrepareSupportRefundParams{ID: ct.ID, SupportRefundAmountYen: &amount, SupportRefundAttemptID: &operation, SupportRefundReason: &reason}); err != nil {
 			return err
 		}
-		if err := q.CancelSupportCalls(ctx, ct.ID); err != nil {
+		cancel := q.CancelSupportCalls
+		if version == 2 {
+			cancel = q.CancelInPersonSessions
+		}
+		if err := cancel(ctx, ct.ID); err != nil {
 			return err
 		}
 		return q.DeleteUnpaidContractEarning(ctx, &ct.ID)
-	})
+	}
+	if err := s.tx(ctx, check); err != nil || before == nil {
+		return err
+	}
+	var err error
+	capped, err = s.capSupportRefund(ctx, before.pay, before.amount)
+	if err != nil {
+		return err
+	}
+	err = s.tx(ctx, check)
+	if err == nil && reconciled != nil {
+		s.alertSupportAlreadyRefunded(ctx, *reconciled)
+	}
+	return err
 }
+
 func (s *Server) processSupportRefund(ctx context.Context, id uuid.UUID) error {
+	return s.processContractRefund(ctx, id, 1, "support-")
+}
+
+// refund_pending と保存済みの操作IDが返金の予約。外部通信中は送金・契約・支払のロックを持たない。
+func (s *Server) processContractRefund(ctx context.Context, id uuid.UUID, version int16, prefix string) error {
 	if !s.stripe.Configured() {
 		return nil
 	}
-	return s.tx(ctx, func(q *db.Queries) error {
+	var before *refundSnapshot
+	var result string
+	var total int32
+	check := func(q *db.Queries) error {
 		if err := q.LockCoachPayouts(ctx); err != nil {
 			return err
 		}
@@ -160,7 +273,10 @@ func (s *Server) processSupportRefund(ctx context.Context, id uuid.UUID) error {
 		if err != nil {
 			return err
 		}
-		if ct.FulfillmentState != "refund_pending" {
+		if ct.FulfillmentVersion != version || ct.FulfillmentState != "refund_pending" {
+			if before != nil {
+				return errRefundChanged
+			}
 			return nil
 		}
 		if ct.SupportRefundAttemptID == nil || ct.SupportRefundAmountYen == nil || ct.SupportRefundReason == nil {
@@ -174,39 +290,79 @@ func (s *Server) processSupportRefund(ctx context.Context, id uuid.UUID) error {
 		if err != nil {
 			return err
 		}
-		if pay.PaymentIntentID == nil {
-			return errors.New("support payment missing intent")
+		if pay.PaymentIntentID == nil || pay.MustRefund || pay.ContractID == nil || *pay.ContractID != id || *ct.SupportRefundAmountYen <= 0 || *ct.SupportRefundAmountYen > pay.AmountYen {
+			return errRefundChanged
 		}
-		operation := "support-" + ct.SupportRefundAttemptID.String()
-		remote, err := s.stripe.FindRefundByOperation(ctx, *pay.PaymentIntentID, operation)
-		if err != nil {
-			return fmt.Errorf("%w: %w", errStripe, err)
+		earning, err := q.GetContractEarning(ctx, &id)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
 		}
-		if remote == nil {
-			created, err := s.stripe.CreateRefundWithMetadata(ctx, *pay.PaymentIntentID, int(*ct.SupportRefundAmountYen), operation)
-			if err != nil {
-				return fmt.Errorf("%w: %w", errStripe, err)
-			}
-			remote = &created
+		if earning.PayoutID != nil {
+			return errRefundChanged
 		}
-		if remote.ID == "" || remote.Amount != int(*ct.SupportRefundAmountYen) {
-			return errors.New("support refund amount mismatch")
+		if before == nil {
+			before = &refundSnapshot{ct: ct, pay: pay, amount: *ct.SupportRefundAmountYen, reason: *ct.SupportRefundReason}
+			return nil
 		}
-		switch remote.Status {
+		if !before.sameContract(ct) || !before.samePayment(pay) ||
+			*ct.SupportRefundAttemptID != *before.ct.SupportRefundAttemptID ||
+			*ct.SupportRefundAmountYen != before.amount || *ct.SupportRefundReason != before.reason {
+			return errRefundChanged
+		}
+		switch result {
+		case "failed", "canceled":
+			return q.FailSupportRefund(ctx, id)
 		case "succeeded":
-			if _, err := q.RecordCoachingRefund(ctx, db.RecordCoachingRefundParams{ID: pay.ID, RefundedYen: *ct.SupportRefundAmountYen, RefundReason: *ct.SupportRefundReason}); err != nil {
+			if _, err := q.RecordCoachingRefund(ctx, db.RecordCoachingRefundParams{ID: pay.ID, RefundedYen: total, RefundReason: before.reason}); err != nil {
 				return err
 			}
 			if err := q.DeleteUnpaidContractEarning(ctx, &id); err != nil {
 				return err
 			}
-			return q.MarkSupportSettled(ctx, id)
-		case "failed", "canceled":
-			return q.FailSupportRefund(ctx, id)
+			return markContractSettled(ctx, q, ct)
 		}
 		return nil
-	})
+	}
+	if err := s.tx(ctx, check); err != nil || before == nil {
+		return err
+	}
+	operation := prefix + before.ct.SupportRefundAttemptID.String()
+	intent := *before.pay.PaymentIntentID
+	remote, err := s.stripe.FindRefundByOperation(ctx, intent, operation)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errStripe, err)
+	}
+	if remote == nil {
+		// 検索中に他の処理が確定していないか再確認。同時作成時も同じ冪等キーを使う。
+		if err := s.tx(ctx, check); err != nil {
+			return err
+		}
+		created, err := s.stripe.CreateRefundWithMetadata(ctx, intent, int(before.amount), operation)
+		if err != nil {
+			return fmt.Errorf("%w: %w", errStripe, err)
+		}
+		remote = &created
+	}
+	if remote.ID == "" || remote.Amount != int(before.amount) {
+		return errors.New("support refund amount mismatch")
+	}
+	result = remote.Status
+	if result == "succeeded" {
+		total, err = s.confirmedSupportTotal(ctx, before.pay, *remote)
+		if err != nil {
+			return err
+		}
+	}
+	if err := s.tx(ctx, check); err != nil {
+		return err
+	}
+	// 対面指導の手動返金だけは、従来どおり当事者にも知らせる。残額ゼロ時は運営通知のみ。
+	if version == 2 && result == "succeeded" && (before.reason == "admin_full" || before.reason == "admin_remaining") {
+		s.notifyContractRefund(ctx, before.ct)
+	}
+	return nil
 }
+
 func (s *Server) settleSupportContracts(ctx context.Context) (int, error) {
 	ids, err := s.q.ListSupportSettlements(ctx)
 	if err != nil {
@@ -226,12 +382,16 @@ func (s *Server) settleSupportContracts(ctx context.Context) (int, error) {
 	}
 	return n, nil
 }
-func (s *Server) adminRefundSupport(w http.ResponseWriter, r *http.Request, id uuid.UUID, kind string) {
-	if err := s.prepareSupportSettlement(r.Context(), id, kind); err != nil {
+func (s *Server) adminRefundSupport(w http.ResponseWriter, r *http.Request, id uuid.UUID, kind string, inPerson bool) {
+	prepare, process := s.prepareSupportSettlement, s.processSupportRefund
+	if inPerson {
+		prepare, process = s.prepareInPersonSettlement, s.processInPersonRefund
+	}
+	if err := prepare(r.Context(), id, kind); err != nil {
 		writeCheckoutError(w, err)
 		return
 	}
-	if err := s.processSupportRefund(r.Context(), id); err != nil {
+	if err := process(r.Context(), id); err != nil {
 		slog.Error("support refund", "contract", id, "err", err)
 	}
 	ct, err := s.q.GetCoachingContract(r.Context(), id)

@@ -104,7 +104,7 @@ const createPrivacyRightsRequest = `-- name: CreatePrivacyRightsRequest :one
 INSERT INTO privacy_rights_requests (id, user_id, kind, detail)
 VALUES ($1::uuid, $2::uuid,
         $3::text, $4::text)
-RETURNING id, user_id, kind, status, detail, received_at, extended, denial_note, denied_at, appeal_received_at, appeal_decided_at, completed_at, created_at, updated_at
+RETURNING id, user_id, kind, status, detail, received_at, extended, denial_note, denied_at, appeal_received_at, appeal_decided_at, completed_at, created_at, updated_at, reminded_deadline, overdue_notified_deadline
 `
 
 type CreatePrivacyRightsRequestParams struct {
@@ -137,6 +137,8 @@ func (q *Queries) CreatePrivacyRightsRequest(ctx context.Context, arg CreatePriv
 		&i.CompletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RemindedDeadline,
+		&i.OverdueNotifiedDeadline,
 	)
 	return i, err
 }
@@ -163,7 +165,7 @@ func (q *Queries) DenyPrivacyRightsRequest(ctx context.Context, arg DenyPrivacyR
 }
 
 const getPrivacyRightsRequest = `-- name: GetPrivacyRightsRequest :one
-SELECT id, user_id, kind, status, detail, received_at, extended, denial_note, denied_at, appeal_received_at, appeal_decided_at, completed_at, created_at, updated_at FROM privacy_rights_requests
+SELECT id, user_id, kind, status, detail, received_at, extended, denial_note, denied_at, appeal_received_at, appeal_decided_at, completed_at, created_at, updated_at, reminded_deadline, overdue_notified_deadline FROM privacy_rights_requests
 WHERE id = $1::uuid
 `
 
@@ -185,6 +187,8 @@ func (q *Queries) GetPrivacyRightsRequest(ctx context.Context, id uuid.UUID) (Pr
 		&i.CompletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RemindedDeadline,
+		&i.OverdueNotifiedDeadline,
 	)
 	return i, err
 }
@@ -226,7 +230,7 @@ func (q *Queries) IsPromotionalEmailSuppressedForUser(ctx context.Context, arg I
 }
 
 const listAdminPrivacyRightsRequests = `-- name: ListAdminPrivacyRightsRequests :many
-SELECT id, user_id, kind, status, detail, received_at, extended, denial_note, denied_at, appeal_received_at, appeal_decided_at, completed_at, created_at, updated_at FROM privacy_rights_requests
+SELECT id, user_id, kind, status, detail, received_at, extended, denial_note, denied_at, appeal_received_at, appeal_decided_at, completed_at, created_at, updated_at, reminded_deadline, overdue_notified_deadline FROM privacy_rights_requests
 ORDER BY received_at DESC, id DESC
 LIMIT 100
 `
@@ -255,6 +259,8 @@ func (q *Queries) ListAdminPrivacyRightsRequests(ctx context.Context) ([]Privacy
 			&i.CompletedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.RemindedDeadline,
+			&i.OverdueNotifiedDeadline,
 		); err != nil {
 			return nil, err
 		}
@@ -267,7 +273,7 @@ func (q *Queries) ListAdminPrivacyRightsRequests(ctx context.Context) ([]Privacy
 }
 
 const listMyPrivacyRightsRequests = `-- name: ListMyPrivacyRightsRequests :many
-SELECT id, user_id, kind, status, detail, received_at, extended, denial_note, denied_at, appeal_received_at, appeal_decided_at, completed_at, created_at, updated_at FROM privacy_rights_requests
+SELECT id, user_id, kind, status, detail, received_at, extended, denial_note, denied_at, appeal_received_at, appeal_decided_at, completed_at, created_at, updated_at, reminded_deadline, overdue_notified_deadline FROM privacy_rights_requests
 WHERE user_id = $1::uuid
 ORDER BY received_at DESC, id DESC
 LIMIT 50
@@ -297,6 +303,58 @@ func (q *Queries) ListMyPrivacyRightsRequests(ctx context.Context, userID uuid.U
 			&i.CompletedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.RemindedDeadline,
+			&i.OverdueNotifiedDeadline,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPrivacyNoticeCandidates = `-- name: ListPrivacyNoticeCandidates :many
+SELECT id, kind, status, received_at, extended, appeal_received_at,
+       reminded_deadline, overdue_notified_deadline
+FROM privacy_rights_requests
+WHERE status IN ('received','processing','appealed')
+  AND received_at <= $1::timestamptz - interval '38 days'
+ORDER BY received_at, id
+`
+
+type ListPrivacyNoticeCandidatesRow struct {
+	ID                      uuid.UUID  `json:"id"`
+	Kind                    string     `json:"kind"`
+	Status                  string     `json:"status"`
+	ReceivedAt              time.Time  `json:"received_at"`
+	Extended                bool       `json:"extended"`
+	AppealReceivedAt        *time.Time `json:"appeal_received_at"`
+	RemindedDeadline        *time.Time `json:"reminded_deadline"`
+	OverdueNotifiedDeadline *time.Time `json:"overdue_notified_deadline"`
+}
+
+// 通常の最短期限の7日前から。本文・利用者IDを通知処理に渡さない。
+func (q *Queries) ListPrivacyNoticeCandidates(ctx context.Context, asOf time.Time) ([]ListPrivacyNoticeCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, listPrivacyNoticeCandidates, asOf)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPrivacyNoticeCandidatesRow
+	for rows.Next() {
+		var i ListPrivacyNoticeCandidatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Status,
+			&i.ReceivedAt,
+			&i.Extended,
+			&i.AppealReceivedAt,
+			&i.RemindedDeadline,
+			&i.OverdueNotifiedDeadline,
 		); err != nil {
 			return nil, err
 		}
@@ -343,6 +401,35 @@ func (q *Queries) ListPrivacyPropagationRecords(ctx context.Context, requestID u
 		return nil, err
 	}
 	return items, nil
+}
+
+const markPrivacyDeadlineNotice = `-- name: MarkPrivacyDeadlineNotice :exec
+UPDATE privacy_rights_requests
+SET reminded_deadline = CASE WHEN NOT $1::boolean THEN $2::timestamptz ELSE reminded_deadline END,
+    overdue_notified_deadline = CASE WHEN $1::boolean THEN $2::timestamptz ELSE overdue_notified_deadline END
+WHERE id = $3::uuid AND status = $4::text AND extended = $5::boolean
+  AND appeal_received_at IS NOT DISTINCT FROM $6::timestamptz
+`
+
+type MarkPrivacyDeadlineNoticeParams struct {
+	Overdue          bool       `json:"overdue"`
+	Deadline         time.Time  `json:"deadline"`
+	ID               uuid.UUID  `json:"id"`
+	Status           string     `json:"status"`
+	Extended         bool       `json:"extended"`
+	AppealReceivedAt *time.Time `json:"appeal_received_at"`
+}
+
+func (q *Queries) MarkPrivacyDeadlineNotice(ctx context.Context, arg MarkPrivacyDeadlineNoticeParams) error {
+	_, err := q.db.Exec(ctx, markPrivacyDeadlineNotice,
+		arg.Overdue,
+		arg.Deadline,
+		arg.ID,
+		arg.Status,
+		arg.Extended,
+		arg.AppealReceivedAt,
+	)
+	return err
 }
 
 const suppressPromotionalEmail = `-- name: SuppressPromotionalEmail :exec

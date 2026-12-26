@@ -2,6 +2,7 @@
 -- 管理画面のバッジ用。通報は未対応、feedback と contact は未読（応答済みを除く）を数える。
 SELECT
   (SELECT count(*) FROM reports WHERE status = 'open')::bigint AS reports_open,
+  (SELECT count(*) FROM privacy_rights_requests WHERE status IN ('received', 'processing', 'appealed'))::bigint AS privacy_pending,
   (SELECT count(*) FROM inquiries WHERE source = 'feedback' AND admin_seen_at IS NULL AND responded_at IS NULL)::bigint AS feedback_unseen,
   (SELECT count(*) FROM inquiries WHERE source = 'contact' AND admin_seen_at IS NULL AND responded_at IS NULL)::bigint AS contact_unseen,
   (SELECT count(*) FROM inquiries WHERE source = 'product_request' AND responded_at IS NULL)::bigint AS requests_unresponded,
