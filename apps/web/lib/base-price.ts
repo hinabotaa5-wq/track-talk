@@ -12,18 +12,24 @@ export function baseCurrencyForCountry(country: string): BaseCurrency {
 }
 
 // Parse decimal text into minor units; never multiply a floating point amount.
-function normalize(raw: string): string {
- return raw.replace(/[,，\s円¥￥$＄£￡]/g, "").replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/．/g, ".");
+function normalize(raw: string, currency: BaseCurrency): string {
+ const text = raw.trim().replace(/[０-９，．￥＄￡]/g, (c) => c.normalize("NFKC"));
+ const symbol = currency === "JPY" ? "¥" : currency === "USD" ? "$" : "£";
+ const amount = text.startsWith(symbol) ? text.slice(1).trimStart()
+   : currency === "JPY" && text.endsWith("円") ? text.slice(0, -1).trimEnd() : text;
+ // コンマは3桁区切りだけを許可。小数コンマや途中の空白・通貨記号を連結しない。
+ if (!/^(?:[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+)(?:\.[0-9]{1,2})?$/.test(amount)) return "";
+ return amount.replaceAll(",", "");
 }
 
 export function basePriceError(raw: string, currency: BaseCurrency): string {
- const text=normalize(raw);
+ const text=normalize(raw, currency);
  if (!(currency === "JPY" ? /^\d{1,10}$/ : /^\d{1,10}(\.\d{1,2})?$/).test(text)) return currency === "JPY" ? L("金額を整数で入力してください") : L("金額を正しく入力してください");
  return currency === "JPY" ? L("価格は500円以上で入力してください") : L("価格は5ドルまたは5ポンド以上で入力してください");
 }
 
 export function parseBasePrice(raw: string, currency: BaseCurrency): BasePrice | null {
- const text=normalize(raw);
+ const text=normalize(raw, currency);
  if (!(currency === "JPY" ? /^\d{1,10}$/ : /^\d{1,10}(\.\d{1,2})?$/).test(text)) return null;
   const [whole, fraction = ""] = text.split(".");
   const minor = currency === "JPY" ? BigInt(whole) : BigInt(whole) * BigInt(100) + BigInt(fraction.padEnd(2, "0"));
