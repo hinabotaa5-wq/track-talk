@@ -55,7 +55,21 @@ func TestPrivacyAnonymizationMigration(t *testing.T) {
  (gen_random_uuid(),$2,'access','appealed','fixture',now()-interval '3 years',now()-interval '3 years',now()-interval '30 months')`, id, user)
 	exec(`INSERT INTO privacy_propagation_records(request_id,target,executor,method,completed_at)
  VALUES ($1,'backup','fixture','fixture',now()-interval '2 years')`, id)
+	checkConstraints := func(valid bool) {
+		t.Helper()
+		var count int
+		err := tx.QueryRow(ctx, `SELECT count(*) FROM pg_constraint
+			WHERE convalidated = $1 AND (
+				(conrelid = 'privacy_rights_requests'::regclass AND conname = 'privacy_anonymous')
+				OR (conrelid = 'privacy_propagation_records'::regclass AND conname = 'privacy_propagation_records_request_id_fkey'))`, valid).Scan(&count)
+		if err != nil || count != 2 {
+			t.Fatalf("validated=%t constraints=%d err=%v", valid, count, err)
+		}
+	}
 	apply("000330_privacy_anonymization.up")
+	checkConstraints(false)
+	apply("000331_validate_privacy_anonymization.up")
+	checkConstraints(true)
 	var clean, active bool
 	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM privacy_rights_requests r JOIN privacy_propagation_records p ON p.request_id=r.id
  WHERE r.id<>$1 AND r.user_id IS NULL AND r.anonymized_at IS NOT NULL AND r.detail='' AND p.method='' AND p.executor=''),
@@ -63,10 +77,15 @@ func TestPrivacyAnonymizationMigration(t *testing.T) {
 	if err != nil || !clean || !active {
 		t.Fatalf("backfill=%t appeal=%t err=%v", clean, active, err)
 	}
+	apply("000331_validate_privacy_anonymization.down")
+	checkConstraints(false)
 	apply("000330_privacy_anonymization.down")
 	var restored bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM privacy_rights_requests WHERE status='denied' AND (id=$1 OR user_id=$2 OR detail<>''))`, id, user).Scan(&restored); err != nil || restored {
 		t.Fatalf("down restored data=%t err=%v", restored, err)
 	}
 	apply("000330_privacy_anonymization.up")
+	checkConstraints(false)
+	apply("000331_validate_privacy_anonymization.up")
+	checkConstraints(true)
 }

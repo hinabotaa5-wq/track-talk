@@ -6,12 +6,13 @@ ALTER TABLE privacy_rights_requests
         (user_id IS NULL) = (anonymized_at IS NOT NULL)
         AND (anonymized_at IS NULL OR
              (status IN ('completed', 'denied') AND detail = '' AND denial_note = ''))
-    );
+    ) NOT VALID;
 
 ALTER TABLE privacy_propagation_records
     DROP CONSTRAINT privacy_propagation_records_request_id_fkey,
-    ADD FOREIGN KEY (request_id) REFERENCES privacy_rights_requests(id)
-        ON UPDATE CASCADE ON DELETE CASCADE;
+    ADD CONSTRAINT privacy_propagation_records_request_id_fkey
+        FOREIGN KEY (request_id) REFERENCES privacy_rights_requests(id)
+        ON UPDATE CASCADE ON DELETE CASCADE NOT VALID;
 
 -- 旧版は異議の再却下時に appeal_decided_at を入れないため、最新の denied_at も見る。
 -- 親をロックしてから伝播記録を処理し、異議受付や子行追加との競合を直列化する。
