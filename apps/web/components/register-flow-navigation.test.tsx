@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { BottomNav } from "./bottom-nav";
-import { RegisterFlowLinks } from "./register-flow";
+import { RegisterFlowLinks, registerFlowStartupScript } from "./register-flow";
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
@@ -38,6 +38,53 @@ it("規約リンクの onClick を維持し、同じパスで登録クエリが�
     await act(async () => root.unmount());
     box.remove();
     history.replaceState(null, "", "/");
+    delete document.documentElement.dataset.registerFlow;
     vi.unstubAllGlobals();
+  }
+});
+
+it("同じパスでクエリだけ変わる遷移でもタブ表示が切り替わる", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const box = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(box);
+  try {
+    history.replaceState(null, "", "/privacy");
+    await act(async () => root.render(<BottomNav />));
+    expect(box.querySelector("nav")).toBeTruthy();
+    expect(document.documentElement.dataset.registerFlow).toBeUndefined();
+    // pushState 経由で from=register が付く（popstate は出ない）。
+    await act(async () => history.pushState(null, "", "/privacy?from=register"));
+    expect(box.querySelector("nav")).toBeNull();
+    expect(document.documentElement.dataset.registerFlow).toBe("1");
+    // replaceState 経由で外れる。
+    await act(async () => history.replaceState(null, "", "/privacy"));
+    expect(box.querySelector("nav")).toBeTruthy();
+    expect(document.documentElement.dataset.registerFlow).toBeUndefined();
+  } finally {
+    await act(async () => root.unmount());
+    box.remove();
+    history.replaceState(null, "", "/");
+    delete document.documentElement.dataset.registerFlow;
+    vi.unstubAllGlobals();
+  }
+});
+
+it("起動スクリプトは登録フローの規約類・ログインでのみ印を付ける", () => {
+  try {
+    for (const url of ["/terms?from=register", "/privacy?from=register", "/legal/us-terms?from=register", "/login?from=register"]) {
+      delete document.documentElement.dataset.registerFlow;
+      history.replaceState(null, "", url);
+      eval(registerFlowStartupScript);
+      expect(document.documentElement.dataset.registerFlow).toBe("1");
+    }
+    for (const url of ["/terms", "/coaching?from=register", "/contact?from=register", "/register"]) {
+      delete document.documentElement.dataset.registerFlow;
+      history.replaceState(null, "", url);
+      eval(registerFlowStartupScript);
+      expect(document.documentElement.dataset.registerFlow).toBeUndefined();
+    }
+  } finally {
+    history.replaceState(null, "", "/");
+    delete document.documentElement.dataset.registerFlow;
   }
 });

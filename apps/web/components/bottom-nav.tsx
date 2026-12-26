@@ -3,7 +3,7 @@ import { L } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
 
 import { MainTabLink } from "./main-tab-link";
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import { readAccountOrigin } from "@/lib/account-origin";
 import { mainTabLabel, t } from "@/lib/i18n";
 import { lastTabChangedEvent, readLastTab } from "@/lib/last-tab";
@@ -67,9 +67,30 @@ const noSubscribe = () => () => {};
 // HTML に下部メニューと余白が入らず、JS 実行後に現れて高さがずれる (#2555)。
 // サーバー側スナップショット "" で最初の HTML に含める。ページ移動のたびに
 // 描き直されて読み直し、戻る・進む (popstate) でも読み直す。
+// 同じページでクエリだけ変わる移動は popstate が出ないため、
+// history.pushState / replaceState を検知して読み直す（#2557）。
+const locationChangedEvent = "tt:location-changed";
+let historyPatched = false;
+function patchHistory() {
+  if (historyPatched) return;
+  historyPatched = true;
+  for (const name of ["pushState", "replaceState"] as const) {
+    const original = history[name];
+    history[name] = function (this: History, ...args: Parameters<History[typeof name]>) {
+      const result = original.apply(this, args);
+      window.dispatchEvent(new Event(locationChangedEvent));
+      return result;
+    };
+  }
+}
 function subscribeLocationSearch(callback: () => void) {
+  patchHistory();
   window.addEventListener("popstate", callback);
-  return () => window.removeEventListener("popstate", callback);
+  window.addEventListener(locationChangedEvent, callback);
+  return () => {
+    window.removeEventListener("popstate", callback);
+    window.removeEventListener(locationChangedEvent, callback);
+  };
 }
 function useLocationSearch() {
   return useSyncExternalStore(subscribeLocationSearch, () => window.location.search, () => "");
@@ -224,13 +245,20 @@ export function BottomNav() {
   const locale = useLocale();
   const guardedClick = useGuardedLinkClick();
   const current = useCurrentMainTab(pathname);
+  // 起動スクリプトが付けた印（最初の描画から隠すための CSS 用）を遷移のたびに
+  // 同期する。登録フローから出たら外し、メニューが戻るようにする（#2557）。
+  const registerFlow = isRegisterFlow(pathname, search);
+  useLayoutEffect(() => {
+    if (registerFlow) document.documentElement.dataset.registerFlow = "1";
+    else delete document.documentElement.dataset.registerFlow;
+  }, [registerFlow]);
   if (hidesBottomNav(pathname, search)) return null;
   // ピルは pathname 変化（遷移完了）で動く。タップ直後には動かさない（離脱ガードで止まったときにピルだけ移るのを防ぐ）。
   const activeIndex = mainTabs.findIndex((tab) => tab.id === current);
 
   return (
     <>
-      <div className="h-[calc(3.5rem+env(safe-area-inset-bottom))] md:hidden [body[data-comment-typing]_&]:hidden" aria-hidden />
+      <div className="h-[calc(3.5rem+env(safe-area-inset-bottom))] md:hidden [body[data-comment-typing]_&]:hidden" aria-hidden data-bottom-nav-spacer="" />
       {/* 画面下端に固定した全幅バー。選択中タブの背後のピルだけが滑って移動する（本体 #2417）。 */}
       <nav
         className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-500/25 bg-surface/90 backdrop-blur-md md:hidden [body[data-comment-typing]_&]:hidden [body:has([data-application]_input:focus,[data-application]_textarea:focus)_&]:hidden"
