@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 月1回の記録のお知らせ(プッシュ通知)を、Cloud Scheduler から毎月1日の19時(日本時間)に呼ぶ設定。
-# setup.sh のあと、Cloud Shell で一度だけ流す。流し直すと秘密の値を作り直して上書きする。
+# setup.sh のあと、Cloud Shell で一度だけ流す。再実行時は既存の秘密（Secret Manager 参照を含む）を使う。
 #   PROJECT_ID=<プロジェクトID> bash deploy/cloud-run/monthly-reminder.sh
 set -euo pipefail
 
@@ -12,11 +12,9 @@ JOB=track-talk-monthly-reminder
 gcloud config set project "$PROJECT_ID"
 gcloud services enable cloudscheduler.googleapis.com
 
-SECRET=$(openssl rand -hex 32)
+source "$(dirname "$0")/scheduler-secret.sh"
+load_scheduler_secret REMINDER_SECRET
 API_URL=$(gcloud run services describe "$API" --region "$REGION" --format='value(status.url)')
-
-echo "== API に秘密の値を入れる"
-gcloud run services update "$API" --region "$REGION" --update-env-vars "REMINDER_SECRET=$SECRET" --quiet
 
 echo "== 毎月1日の19時に呼ぶジョブ"
 # Cloud Scheduler は月3ジョブまで無料(coaching-tick と合わせて2つ)。
