@@ -256,7 +256,7 @@ export default function RegisterPage() {
         {form.formState.errors.password ? <p className="text-sm text-red-400">{form.formState.errors.password.message}</p> : null}
         <details className="space-y-2 text-sm">
           <summary className="cursor-pointer text-blue-300">{L("国外への個人情報の提供について")}</summary>
-          <OverseasConsentNotice />
+          <OverseasConsentNotice fromRegister />
         </details>
         {country !== "US" ? (
           <label className="flex cursor-pointer items-start gap-2 text-sm">
@@ -266,7 +266,7 @@ export default function RegisterPage() {
               checked={agreed}
               onChange={(e) => setAgreed(e.target.checked)}
             />
-            <ServiceConsentText variant="jp" />
+            <ServiceConsentText variant="jp" fromRegister />
           </label>
         ) : null}
         <label className="flex cursor-pointer items-start gap-2 text-sm">
@@ -286,6 +286,7 @@ export default function RegisterPage() {
             onHealthChange={setUsHealthAgreed}
             disabled={pending}
             showHealthConsent={healthConsentRequired}
+            fromRegister
           />
         ) : null}
         {captcha.widget}
@@ -307,7 +308,7 @@ export default function RegisterPage() {
         />
       ) : null}
       <p className="text-sm">
-        {t(shown, "register.hasAccount")} <Link href="/login" className="inline-block text-blue-400 transition active:scale-[0.98]">{t(shown, "register.login")}</Link>
+        {t(shown, "register.hasAccount")} <Link href="/login?from=register" className="inline-block text-blue-400 transition active:scale-[0.98]">{t(shown, "register.login")}</Link>
       </p>
     </div>
   );

@@ -9,14 +9,17 @@ import Link from "next/link";
 // 全文英訳があるが US 同意対象に含めない法務判断（document-consent.ts 参照）。
 // 日本語文書へのリンクは ?document=ja で明示し、英語表示の日本居住者でも
 // 同意対象の日本語文書そのものを読める形にする。
-export function ServiceConsentText({ variant = "jp" }: { variant?: "jp" | "us" }) {
+export function ServiceConsentText({ variant = "jp", fromRegister = false }: { variant?: "jp" | "us"; fromRegister?: boolean }) {
+  // 新規登録から開いた規約系ページでは下のメニューを出さない（#2551 修正6）。
+  const from = fromRegister ? "&from=register" : "";
+  const fromOnly = fromRegister ? "?from=register" : "";
   if (variant === "us") {
     return <OverseasProvisionConsentText />;
   }
   return (
     <span>
       {currentLocale() === "en" ? "I agree to the " : null}
-      <Link href="/terms?document=ja" className="text-blue-400 underline">{L("利用規約")}</Link>{L("・")}<Link href="/guidelines" className="text-blue-400 underline">{L("コミュニティガイドライン")}</Link>{L("・")}<Link href="/privacy?document=ja" className="text-blue-400 underline">{L("プライバシーポリシー")}</Link>{L("に同意する。")}</span>
+      <Link href={`/terms?document=ja${from}`} className="text-blue-400 underline">{L("利用規約")}</Link>{L("・")}<Link href={`/guidelines${fromOnly}`} className="text-blue-400 underline">{L("コミュニティガイドライン")}</Link>{L("・")}<Link href={`/privacy?document=ja${from}`} className="text-blue-400 underline">{L("プライバシーポリシー")}</Link>{L("に同意する。")}</span>
   );
 }
 

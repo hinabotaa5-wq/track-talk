@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 const flags = vi.hoisted(() => ({ injuryEnabled: false }));
 vi.mock("@/lib/features", () => ({ get injuryEnabled() { return flags.injuryEnabled; } }));
-import { activeMainTab, headerBackFallback, isCoachChildPage, hasBackOnlyHeader, hidesHeader, mainTabs, mainTabHref, showsBackButton, showsHeaderAccountActions } from "./bottom-nav";
+import { activeMainTab, hidesBottomNav, headerBackFallback, isCoachChildPage, hasBackOnlyHeader, hidesHeader, mainTabs, mainTabHref, showsBackButton, showsHeaderAccountActions } from "./bottom-nav";
 
 describe("mainTabHref", () => {
   it("詳細や利用履歴でも所属タブを維持する", () => {
@@ -200,5 +200,28 @@ describe("下部の全幅バーと滑る選択ピル（本体 #2417）", () => {
     expect(bottomNavPillStyle(-1, 3).opacity).toBe(0);
     expect(source).toContain("const activeIndex = mainTabs.findIndex((tab) => tab.id === current);");
     expect(source).toContain("style={bottomNavPillStyle(activeIndex, mainTabs.length)}");
+  });
+});
+
+describe("hidesBottomNav（#2551 修正6）", () => {
+  it("新規登録から開いたページは種類を問わず下のメニューを出さない", () => {
+    for (const path of ["/terms", "/guidelines", "/privacy", "/legal/us-terms", "/legal/us-privacy", "/legal/consumer-health-data-privacy", "/guide", "/contact", "/legal/commerce", "/legal/coach-terms", "/login"]) {
+      expect(hidesBottomNav(path, "?from=register"), path).toBe(true);
+      expect(hidesBottomNav(path, "?document=ja&from=register"), path).toBe(true);
+      // 他の場所から開いたときは従来どおり出す。
+      expect(hidesBottomNav(path), path).toBe(false);
+      expect(hidesBottomNav(path, "?document=ja"), path).toBe(false);
+      expect(hidesBottomNav(path, "?from=me"), path).toBe(false);
+    }
+  });
+  it("タブの本体画面では流れを終了して出す", () => {
+    for (const path of ["/", "/coaching", "/memo", "/competitions"]) {
+      expect(hidesBottomNav(path, "?from=register"), path).toBe(false);
+    }
+  });
+  it("従来の非表示画面はそのまま", () => {
+    expect(hidesBottomNav("/register")).toBe(true);
+    expect(hidesBottomNav("/upload")).toBe(true);
+    expect(hidesBottomNav("/login")).toBe(false);
   });
 });

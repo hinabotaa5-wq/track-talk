@@ -10,6 +10,7 @@ import { CoachEmailCodeGate } from "@/components/coach-email-code-gate";
 import { Header } from "@/components/header";
 import { SkipLink } from "@/components/skip-link";
 import { BottomNav } from "@/components/bottom-nav";
+import { RegisterFlowLinks } from "@/components/register-flow";
 import { ScrollTopOnTabChange } from "@/components/scroll-top-on-tab-change";
 import { LastTabRestorer } from "@/components/last-tab-restorer";
 import { ResumeRecovery } from "@/components/resume-recovery";
@@ -150,6 +151,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           </main>
           <ScreenLoader />
           <BottomNav />
+          <RegisterFlowLinks />
           <ScrollTopOnTabChange />
           <CaretGuard />
           <InstallGuide />
