@@ -4336,6 +4336,7 @@ export const en: Readonly<Record<string, string>> = {
   "この相談は支払いを待っていません": "This consultation is not awaiting payment.",
   "この相談は終了しています": "This consultation has ended.",
   "すべて提供済みのため未提供分はありません": "Everything has been provided, so there is no undelivered portion.",
+  "Stripe ですでに全額返金されています。運営で個別に確認してください": "This payment has already been fully refunded in Stripe. The operator will review it individually.",
   "まだ支払いが確定していません": "Payment has not been confirmed yet.",
   "クーポンの内容が変わりました。画面を更新してください": "The coupon details have changed. Reload the page.",
   "コーチまたは利用者のほかの対面と日時が重なっています": "This overlaps with another in-person session for the coach or the athlete.",

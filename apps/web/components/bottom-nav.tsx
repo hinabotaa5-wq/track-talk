@@ -78,7 +78,9 @@ function patchHistory() {
     const original = history[name];
     history[name] = function (this: History, ...args: Parameters<History[typeof name]>) {
       const result = original.apply(this, args);
-      window.dispatchEvent(new Event(locationChangedEvent));
+      // Next は URL の更新を useInsertionEffect の中で呼ぶ。そこで同期にイベントを出すと
+      // 描き直しの予約が挿入エフェクト中に入り、React（開発版）が警告するので、後ろにずらす。
+      queueMicrotask(() => window.dispatchEvent(new Event(locationChangedEvent)));
       return result;
     };
   }
