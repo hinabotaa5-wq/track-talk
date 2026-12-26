@@ -16,7 +16,7 @@ describe("umamiBeforeSend", () => {
     const send = load();
     for (const referrer of [
       "https://track-talk.netlify.app/coaching/requests/0b0e7c4e-1111-4222-8333-444455556666",
-      "/en/coaching/requests/x",
+      "/en/coaching/requests/x", "/en", "https://track-talk.netlify.app/en/?utm_source=ad",
       "/coach/requests/y",
       "/coaches/z",
       "/admin/users",
@@ -84,7 +84,10 @@ describe("umamiBeforeSend", () => {
     }
     expect(send("event", { url: "/en/coaching?utm_campaign=x", name: "search_submitted" })).toBe(false);
     expect(send("event", { url: "/en/coaching?utm_campaign=x", name: "push_guide_shown" })).toBe(false);
-    expect(send("event", { url: "/en" })).toEqual({ url: "/en", referrer: undefined });
+    for (const url of ["/en", "/en/", "/en?utm_source=ig", "https://track-talk.netlify.app/en/"]) {
+      expect(send("event", { url })).toBe(false);
+      expect(send("event", { url, name: "push_guide_shown" })).toBe(false);
+    }
   });
 
   it("strips identifiers and device details from push guide events", () => {

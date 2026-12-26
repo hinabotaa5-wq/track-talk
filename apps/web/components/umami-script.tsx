@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { isPrivilegedPath, umamiBeforeSendName } from "@/lib/analytics";
+import { isEnglishCoachingLanding, isPrivilegedPath, umamiBeforeSendName } from "@/lib/analytics";
 
 export const umamiScriptId = "umami-script";
 export const umamiScriptSrc = "https://cloud.umami.is/script.js";
@@ -12,9 +12,14 @@ export const umamiScriptSrc = "https://cloud.umami.is/script.js";
 // 画面内の遷移で権限のある画面へ来たときは、読み込み済みのスクリプトをメモリから外すため文書ごと読み直す
 // （読み直した文書は proxy が計測を許可しない CSP を返し、ここでも読み込まない）。
 // 読み込みは従来の next/script の lazyOnload と同じく、ページの load 後の空き時間に行う。
+// 英語トップは /en/coaching と同じ画面。広告UTM例外のある /coaching と区別する。
+function skipScript(path: string) {
+  return isPrivilegedPath(path) || isEnglishCoachingLanding(path);
+}
+
 export function UmamiScript() {
   const pathname = usePathname() ?? "/";
-  const privileged = isPrivilegedPath(pathname);
+  const excluded = skipScript(pathname);
   // 文書を読み込んだときの画面が権限のある画面だったか（本体 #2420）。この部品はルートのレイアウトにあり文書ごとに1回だけ作られるので、
   // 最初の描画の経路が文書の経路になる。権限のある画面の文書は proxy が計測を許可しない CSP を返しているため、
   // 未ログインで /coach・/admin から画面内の移動で /login へ来たときなど、文書を読み直すまでは一般画面でも読み込まない
@@ -22,7 +27,7 @@ export function UmamiScript() {
   const [documentPrivileged] = useState(() => typeof window !== "undefined" && isPrivilegedPath(window.location.pathname));
 
   useEffect(() => {
-    if (privileged) {
+    if (excluded) {
       if (document.getElementById(umamiScriptId)) window.location.reload();
       return;
     }
@@ -31,7 +36,7 @@ export function UmamiScript() {
     let cancelled = false;
     const load = () => {
       // 待っている間に権限のある画面へ移っていたら読み込まない。
-      if (cancelled || isPrivilegedPath(window.location.pathname) || document.getElementById(umamiScriptId)) return;
+      if (cancelled || skipScript(window.location.pathname) || document.getElementById(umamiScriptId)) return;
       const script = document.createElement("script");
       script.id = umamiScriptId;
       script.src = umamiScriptSrc;
@@ -51,7 +56,7 @@ export function UmamiScript() {
       cancelled = true;
       window.removeEventListener("load", idle);
     };
-  }, [privileged, documentPrivileged]);
+  }, [excluded, documentPrivileged]);
 
   return null;
 }
