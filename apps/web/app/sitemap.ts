@@ -25,7 +25,6 @@ const staticPages = [
     ? PREFECTURES.filter((item) => isPrefecturePageCode(item.code)).map((item) => prefecturePageHref(item.code))
     : []),
   "/coaching",
-  "/en",
   "/en/coaching",
   "/guidelines",
   "/terms",

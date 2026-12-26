@@ -32,7 +32,6 @@ export async function coachingScreen(locale: Locale) {
               name: "陸上フォーム診断（動画添削）", // i18n-data
               serviceType: "陸上競技のフォーム診断", // i18n-data
               provider: { "@type": "Organization", name: "TrackTalk", url: siteUrl },
-              areaServed: "JP",
               url: `${siteUrl}/coaching`,
               description: coachingDescription,
               inLanguage: "ja",
@@ -42,8 +41,7 @@ export async function coachingScreen(locale: Locale) {
               name: "Track and field form review (video review)",
               serviceType: "Track and field form review",
               provider: { "@type": "Organization", name: "TrackTalk", url: siteUrl },
-              areaServed: "JP",
-              url: `${siteUrl}/coaching`,
+              url: `${siteUrl}/en/coaching`,
               description: metadataDescriptionEn[coachingDescription],
               inLanguage: "en",
             },
