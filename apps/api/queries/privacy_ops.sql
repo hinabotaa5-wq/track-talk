@@ -12,10 +12,10 @@ LIMIT 50;
 
 -- name: GetPrivacyRightsRequest :one
 SELECT * FROM privacy_rights_requests
-WHERE id = sqlc.arg(id)::uuid;
+WHERE anonymized_at IS NULL AND id = sqlc.arg(id)::uuid;
 
 -- name: ListAdminPrivacyRightsRequests :many
-SELECT * FROM privacy_rights_requests
+SELECT * FROM privacy_rights_requests WHERE anonymized_at IS NULL
 ORDER BY received_at DESC, id DESC
 LIMIT 100;
 
@@ -96,3 +96,6 @@ SET reminded_deadline = CASE WHEN NOT sqlc.arg(overdue)::boolean THEN sqlc.arg(d
     overdue_notified_deadline = CASE WHEN sqlc.arg(overdue)::boolean THEN sqlc.arg(deadline)::timestamptz ELSE overdue_notified_deadline END
 WHERE id = sqlc.arg(id)::uuid AND status = sqlc.arg(status)::text AND extended = sqlc.arg(extended)::boolean
   AND appeal_received_at IS NOT DISTINCT FROM sqlc.narg(appeal_received_at)::timestamptz;
+
+-- name: AnonymizePrivacyRequests :one
+SELECT anonymize_privacy_requests(sqlc.arg(as_of)::timestamptz)::bigint AS affected;

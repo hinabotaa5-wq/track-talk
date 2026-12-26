@@ -12,6 +12,17 @@ import (
 	"github.com/google/uuid"
 )
 
+const anonymizePrivacyRequests = `-- name: AnonymizePrivacyRequests :one
+SELECT anonymize_privacy_requests($1::timestamptz)::bigint AS affected
+`
+
+func (q *Queries) AnonymizePrivacyRequests(ctx context.Context, asOf time.Time) (int64, error) {
+	row := q.db.QueryRow(ctx, anonymizePrivacyRequests, asOf)
+	var affected int64
+	err := row.Scan(&affected)
+	return affected, err
+}
+
 const appealPrivacyRightsRequest = `-- name: AppealPrivacyRightsRequest :execrows
 UPDATE privacy_rights_requests
 SET status = 'appealed', appeal_received_at = now(), updated_at = now()
@@ -104,7 +115,7 @@ const createPrivacyRightsRequest = `-- name: CreatePrivacyRightsRequest :one
 INSERT INTO privacy_rights_requests (id, user_id, kind, detail)
 VALUES ($1::uuid, $2::uuid,
         $3::text, $4::text)
-RETURNING id, user_id, kind, status, detail, received_at, extended, denial_note, denied_at, appeal_received_at, appeal_decided_at, completed_at, created_at, updated_at, reminded_deadline, overdue_notified_deadline
+RETURNING id, user_id, kind, status, detail, received_at, extended, denial_note, denied_at, appeal_received_at, appeal_decided_at, completed_at, created_at, updated_at, reminded_deadline, overdue_notified_deadline, anonymized_at
 `
 
 type CreatePrivacyRightsRequestParams struct {
@@ -139,6 +150,7 @@ func (q *Queries) CreatePrivacyRightsRequest(ctx context.Context, arg CreatePriv
 		&i.UpdatedAt,
 		&i.RemindedDeadline,
 		&i.OverdueNotifiedDeadline,
+		&i.AnonymizedAt,
 	)
 	return i, err
 }
@@ -165,8 +177,8 @@ func (q *Queries) DenyPrivacyRightsRequest(ctx context.Context, arg DenyPrivacyR
 }
 
 const getPrivacyRightsRequest = `-- name: GetPrivacyRightsRequest :one
-SELECT id, user_id, kind, status, detail, received_at, extended, denial_note, denied_at, appeal_received_at, appeal_decided_at, completed_at, created_at, updated_at, reminded_deadline, overdue_notified_deadline FROM privacy_rights_requests
-WHERE id = $1::uuid
+SELECT id, user_id, kind, status, detail, received_at, extended, denial_note, denied_at, appeal_received_at, appeal_decided_at, completed_at, created_at, updated_at, reminded_deadline, overdue_notified_deadline, anonymized_at FROM privacy_rights_requests
+WHERE anonymized_at IS NULL AND id = $1::uuid
 `
 
 func (q *Queries) GetPrivacyRightsRequest(ctx context.Context, id uuid.UUID) (PrivacyRightsRequest, error) {
@@ -189,6 +201,7 @@ func (q *Queries) GetPrivacyRightsRequest(ctx context.Context, id uuid.UUID) (Pr
 		&i.UpdatedAt,
 		&i.RemindedDeadline,
 		&i.OverdueNotifiedDeadline,
+		&i.AnonymizedAt,
 	)
 	return i, err
 }
@@ -230,7 +243,7 @@ func (q *Queries) IsPromotionalEmailSuppressedForUser(ctx context.Context, arg I
 }
 
 const listAdminPrivacyRightsRequests = `-- name: ListAdminPrivacyRightsRequests :many
-SELECT id, user_id, kind, status, detail, received_at, extended, denial_note, denied_at, appeal_received_at, appeal_decided_at, completed_at, created_at, updated_at, reminded_deadline, overdue_notified_deadline FROM privacy_rights_requests
+SELECT id, user_id, kind, status, detail, received_at, extended, denial_note, denied_at, appeal_received_at, appeal_decided_at, completed_at, created_at, updated_at, reminded_deadline, overdue_notified_deadline, anonymized_at FROM privacy_rights_requests WHERE anonymized_at IS NULL
 ORDER BY received_at DESC, id DESC
 LIMIT 100
 `
@@ -261,6 +274,7 @@ func (q *Queries) ListAdminPrivacyRightsRequests(ctx context.Context) ([]Privacy
 			&i.UpdatedAt,
 			&i.RemindedDeadline,
 			&i.OverdueNotifiedDeadline,
+			&i.AnonymizedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -273,7 +287,7 @@ func (q *Queries) ListAdminPrivacyRightsRequests(ctx context.Context) ([]Privacy
 }
 
 const listMyPrivacyRightsRequests = `-- name: ListMyPrivacyRightsRequests :many
-SELECT id, user_id, kind, status, detail, received_at, extended, denial_note, denied_at, appeal_received_at, appeal_decided_at, completed_at, created_at, updated_at, reminded_deadline, overdue_notified_deadline FROM privacy_rights_requests
+SELECT id, user_id, kind, status, detail, received_at, extended, denial_note, denied_at, appeal_received_at, appeal_decided_at, completed_at, created_at, updated_at, reminded_deadline, overdue_notified_deadline, anonymized_at FROM privacy_rights_requests
 WHERE user_id = $1::uuid
 ORDER BY received_at DESC, id DESC
 LIMIT 50
@@ -305,6 +319,7 @@ func (q *Queries) ListMyPrivacyRightsRequests(ctx context.Context, userID uuid.U
 			&i.UpdatedAt,
 			&i.RemindedDeadline,
 			&i.OverdueNotifiedDeadline,
+			&i.AnonymizedAt,
 		); err != nil {
 			return nil, err
 		}

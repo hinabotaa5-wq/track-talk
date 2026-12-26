@@ -17,6 +17,7 @@ import (
 )
 
 type storageCleanupResult struct {
+	PrivacyAnonymized      int64 `json:"privacy_requests_anonymized"`
 	USCheckoutApplications int64 `json:"us_checkout_applications"`
 	TranslationItems       int64 `json:"translation_items_deleted"`
 	DocumentConsents       int64 `json:"document_consents_deleted"`
@@ -134,6 +135,9 @@ func (s *Server) runStorageCleanup(ctx context.Context) storageCleanupResult {
 	// （生まれた年だけの人は12月末日まで）。生年月・生まれた年を確認できない退会済みの旧記録だけ、最後の取引から5年で消す。
 	legacyCutoff := now.AddDate(-guardianRecordRetentionYears, 0, 0)
 	dbStages := []jobStage{
+		{"privacy_requests", count(&out.PrivacyAnonymized, func(ctx context.Context) (int64, error) {
+			return s.q.AnonymizePrivacyRequests(ctx, now)
+		})},
 		{"us_checkout_applications", count(&out.USCheckoutApplications, func(ctx context.Context) (int64, error) { return s.q.ClearExpiredUSCheckoutApplications(ctx, now) })},
 		{"translation_items", count(&out.TranslationItems, s.cleanupTranslationItems)},
 		{"notifications", count(&out.Notifications, s.q.DeleteOldNotifications)},

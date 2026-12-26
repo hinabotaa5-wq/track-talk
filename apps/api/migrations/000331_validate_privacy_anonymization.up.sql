@@ -1,0 +1,3 @@
+-- 000330 で追加した制約は、既存行の検証を別トランザクションに分離する。
+ALTER TABLE privacy_rights_requests VALIDATE CONSTRAINT privacy_anonymous;
+ALTER TABLE privacy_propagation_records VALIDATE CONSTRAINT privacy_propagation_records_request_id_fkey;
