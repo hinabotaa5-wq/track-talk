@@ -180,3 +180,39 @@ func TestSupportWaitsForRefundList(t *testing.T) {
 		t.Fatal("failed to reconcile on retry")
 	}
 }
+
+func TestExternalRefundWaitsForFinalStatus(t *testing.T) {
+	for _, tc := range []struct {
+		prior, status, final string
+		requests             int
+	}{
+		{"9000", "pending", "failed", 2}, {"3000", "requires_action", "succeeded", 2}, {"9000", "pending", "succeeded", 1},
+	} {
+		t.Run(tc.prior+tc.final, func(t *testing.T) {
+			h, f, id := settlementFixture(t, false, tc.prior)
+			f.mu.Lock()
+			f.refundKeepStatus = true
+			f.refundStatuses = map[string]string{"re_external": tc.status}
+			f.mu.Unlock()
+			execSQLArgs(t, "UPDATE coaching_contracts SET ends_at=now()-interval '49 hours' WHERE id=$1", id)
+			check := func(state string, yen int, calls int) {
+				t.Helper()
+				if tick(t, h, "tick-secret").Code != 200 {
+					t.Fatal("tick")
+				}
+				var got string
+				var amount int
+				queryRowArgs(t, "SELECT ct.fulfillment_state,pay.refunded_yen FROM coaching_contracts ct JOIN coaching_payments pay ON pay.contract_id=ct.id WHERE ct.id=$1", []any{id}, &got, &amount)
+				if got != state || amount != yen || len(f.refundList()) != calls {
+					t.Fatalf("state=%s refunded=%d calls=%d", got, amount, len(f.refundList()))
+				}
+			}
+			check("open", 0, 1)
+			f.mu.Lock()
+			f.refundStatuses["re_external"] = tc.final
+			f.mu.Unlock()
+			check("settled", 9000, tc.requests)
+			check("settled", 9000, tc.requests)
+		})
+	}
+}

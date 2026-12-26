@@ -12,17 +12,25 @@ import (
 // 継続プラン（大会サポート・対面指導）の返金額を、Stripe 上でまだ返金できる額に収める。
 // 外部の返金も合算し、精算済み支払額とコーチ報酬の計算を一致させる。
 
-// stripeRefundedTotal は、失敗・取り消しを除いた返金の合計（成功・処理中・要対応を含む）。
-// 準備時の上限判定・成功後の支払記録の両方で使う。
-func stripeRefundedTotal(refunds []stripe.Refund) int32 {
+var errExternalRefundPending = &ticketRuleError{"refund_in_progress", "Stripe の返金処理が完了してから再度お試しください"}
+
+// 未確定額を成功額に含めず、失敗後に返金不足が生じないよう追加返金の準備も待つ。
+func stripeRefundedTotal(refunds []stripe.Refund, paid int32) (int32, error) {
 	var total int32
 	for _, r := range refunds {
-		if r.Status == "failed" || r.Status == "canceled" {
+		switch r.Status {
+		case "failed", "canceled":
 			continue
+		case "succeeded":
+			if r.Amount <= 0 || r.Amount > int(paid-total) {
+				return 0, errors.New("invalid support refund amount")
+			}
+			total += int32(r.Amount)
+		default:
+			return 0, errExternalRefundPending
 		}
-		total += int32(r.Amount)
 	}
-	return total
+	return total, nil
 }
 
 // capSupportRefund は、返金しようとする額を「支払額 − ほかの返金」までに抑えた額を返す。
@@ -35,7 +43,11 @@ func (s *Server) capSupportRefund(ctx context.Context, pay db.CoachingPayment, a
 	if err != nil {
 		return 0, fmt.Errorf("%w: %w", errStripe, err)
 	}
-	return min(amount, max(pay.AmountYen-stripeRefundedTotal(refunds), 0)), nil
+	total, err := stripeRefundedTotal(refunds, pay.AmountYen)
+	if err != nil {
+		return 0, err
+	}
+	return min(amount, pay.AmountYen-total), nil
 }
 
 // 精算だけを確定すると paid のままの支払いに報酬が付く。支払記録も同じ取引で合わせる。
@@ -77,7 +89,10 @@ func (s *Server) confirmedSupportTotal(ctx context.Context, pay db.CoachingPayme
 	}
 	for _, refund := range refunds {
 		if refund.ID == created.ID && refund.Amount == created.Amount && refund.Status == "succeeded" {
-			total := stripeRefundedTotal(refunds)
+			total, err := stripeRefundedTotal(refunds, pay.AmountYen)
+			if err != nil {
+				return 0, err
+			}
 			if total < int32(created.Amount) || total > pay.AmountYen {
 				return 0, errors.New("invalid support refund total")
 			}

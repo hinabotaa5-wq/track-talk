@@ -21,8 +21,13 @@ func TestStripeRefundedTotalSkipsFailedAndCanceled(t *testing.T) {
 		{ID: "re_4", Amount: 2000, Status: "failed"},
 		{ID: "re_5", Amount: 4000, Status: "canceled"},
 	}
-	if got := stripeRefundedTotal(refunds); got != 1800 {
-		t.Fatalf("refunded total = %d, want 1800", got)
+	for _, r := range refunds[1:3] {
+		if _, err := stripeRefundedTotal([]stripe.Refund{refunds[0], r}, 10000); err != errExternalRefundPending {
+			t.Fatalf("%s: %v", r.Status, err)
+		}
+	}
+	if got, err := stripeRefundedTotal(append(refunds[3:], refunds[0]), 10000); err != nil || got != 1000 {
+		t.Fatalf("total=%d err=%v", got, err)
 	}
 }
 
