@@ -18,7 +18,7 @@ export const coachingFaqItems = [
   },
   {
     question: "クーポンは使えますか？",
-    answer: "友達が初回購入で紹介コードを使うと友達は20%OFF、紹介した方には友達1人ごとに20%OFFクーポン1枚を付与します（最低利用額・割引上限なし、期限は有効化から6か月、1回の申込みに1枚、紹介コード割引とクーポンは併用不可）。発行済みの25%OFFクーポン・固定額クーポンは発行時の条件で使えます。",
+    answer: "友達が初回購入で紹介コードを使うと友達は20%OFF、紹介した方には友達1人ごとに20%OFFクーポン1枚を付与します（最低利用額・割引上限なし、期限は有効化から6か月、1回の申込みに1枚、紹介コード割引とクーポンは併用不可）。",
   },
   {
     question: "どこから申し込めますか？",
@@ -59,7 +59,7 @@ export const coachingFaqItemsEn = [
   },
   {
     question: "Can I use a coupon?",
-    answer: "When a friend uses your code on their first purchase, they get 20% OFF and you receive one 20% OFF coupon for each friend, valid for 6 months after activation with no minimum purchase or discount cap. One coupon per request; the referral-code discount and coupons cannot be combined. Previously issued 25% OFF and fixed-value coupons keep their original terms.",
+    answer: "When a friend uses your code on their first purchase, they get 20% OFF and you receive one 20% OFF coupon for each friend, valid for 6 months after activation with no minimum purchase or discount cap. One coupon per request; the referral-code discount and coupons cannot be combined.",
   },
   {
     question: "Where can I request a review from?",
