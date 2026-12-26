@@ -2044,7 +2044,7 @@ type PrivacyPropagationRecord struct {
 
 type PrivacyRightsRequest struct {
 	ID                      uuid.UUID  `json:"id"`
-	UserID                  uuid.UUID  `json:"user_id"`
+	UserID                  *uuid.UUID `json:"user_id"`
 	Kind                    string     `json:"kind"`
 	Status                  string     `json:"status"`
 	Detail                  string     `json:"detail"`
@@ -2059,6 +2059,7 @@ type PrivacyRightsRequest struct {
 	UpdatedAt               time.Time  `json:"updated_at"`
 	RemindedDeadline        *time.Time `json:"reminded_deadline"`
 	OverdueNotifiedDeadline *time.Time `json:"overdue_notified_deadline"`
+	AnonymizedAt            *time.Time `json:"anonymized_at"`
 }
 
 type Product struct {
