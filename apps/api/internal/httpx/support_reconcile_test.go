@@ -81,3 +81,22 @@ func TestSupportZeroBalance(t *testing.T) {
 		})
 	}
 }
+
+func TestSupportExternalAndAppRefundTotal(t *testing.T) {
+	for _, inPerson := range []bool{false, true} {
+		h, f, id := settlementFixture(t, inPerson, "3000")
+		execSQLArgs(t, "UPDATE coaching_contracts SET ends_at=now()-interval '49 hours' WHERE id=$1", id)
+		if tick(t, h, "tick-secret").Code != 200 {
+			t.Fatal("tick")
+		}
+		refunds := f.refundList()
+		if len(refunds) != 2 || refunds[1].Get("amount") != "6000" {
+			t.Fatal("expected remaining balance only")
+		}
+		var ok bool
+		queryRowArgs(t, `SELECT status='refunded' AND refunded_yen=9000 AND NOT EXISTS(SELECT FROM coach_earnings WHERE contract_id=$1) FROM coaching_payments WHERE contract_id=$1`, []any{id}, &ok)
+		if !ok {
+			t.Fatal("external refund missing from balance")
+		}
+	}
+}

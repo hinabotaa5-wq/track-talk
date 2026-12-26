@@ -200,7 +200,11 @@ func (s *Server) processSupportRefund(ctx context.Context, id uuid.UUID) error {
 		}
 		switch remote.Status {
 		case "succeeded":
-			if _, err := q.RecordCoachingRefund(ctx, db.RecordCoachingRefundParams{ID: pay.ID, RefundedYen: *ct.SupportRefundAmountYen, RefundReason: *ct.SupportRefundReason}); err != nil {
+			total, err := s.confirmedSupportTotal(ctx, pay, *remote)
+			if err != nil {
+				return err
+			}
+			if _, err := q.RecordCoachingRefund(ctx, db.RecordCoachingRefundParams{ID: pay.ID, RefundedYen: total, RefundReason: *ct.SupportRefundReason}); err != nil {
 				return err
 			}
 			if err := q.DeleteUnpaidContractEarning(ctx, &id); err != nil {

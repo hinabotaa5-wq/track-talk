@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/hinata/track-talk/apps/api/internal/db"
@@ -9,9 +10,7 @@ import (
 )
 
 // 継続プラン（大会サポート・対面指導）の返金額を、Stripe 上でまだ返金できる額に収める。
-// coaching_payments はアプリ自身の返金（RecordCoachingRefund）しか記録しないので、
-// Dashboard などで先に一部返金されていても DB の refunded_yen は 0 のまま。
-// そのまま支払額の全額を返金しようとすると Stripe が金額超過で断り、tick ごとにやり直し続ける。
+// 外部の返金も合算し、精算済み支払額とコーチ報酬の計算を一致させる。
 
 // stripeRefundedTotal は、失敗・取り消しを除いた返金の合計（成功・処理中・要対応を含む）。
 // 返金の準備は refund_pending の前に行うので、ここに数える返金はこの精算のものではない
@@ -69,4 +68,22 @@ func (s *Server) alertSupportAlreadyRefunded(ctx context.Context, ct db.Coaching
 	s.alertOps(ctx, "継続プランの全額返金を確認し精算済みにしました",
 		"Stripe 上の返金可能額が0円のため、追加の返金をせず精算済みにしました。返金と契約の状態を確認してください。\n\ncontract: "+ct.ID.String(),
 		"support-already-refunded-"+ct.ID.String())
+}
+
+// 成功した返金が一覧に反映されるまで確定を待つ。再試行は同じ操作IDを検索する。
+func (s *Server) confirmedSupportTotal(ctx context.Context, pay db.CoachingPayment, created stripe.Refund) (int32, error) {
+	refunds, err := s.stripe.ListPaymentIntentRefunds(ctx, *pay.PaymentIntentID)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %w", errStripe, err)
+	}
+	for _, refund := range refunds {
+		if refund.ID == created.ID && refund.Amount == created.Amount && refund.Status == "succeeded" {
+			total := stripeRefundedTotal(refunds)
+			if total < int32(created.Amount) || total > pay.AmountYen {
+				return 0, errors.New("invalid support refund total")
+			}
+			return total, nil
+		}
+	}
+	return 0, errors.New("support refund not yet confirmed in list")
 }
