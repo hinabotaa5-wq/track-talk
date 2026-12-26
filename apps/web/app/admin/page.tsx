@@ -114,8 +114,8 @@ function useAdminList<T>(path: string, key: "reports" | "inquiries", enabled: bo
 // 一覧の meta.total（全件数）とは別物で、通報は status=open、問い合わせ系は未読（応答済みを除く）の件数。
 // 取得に失敗したらバッジを出さないだけで、画面は止めない。
 // coaches はコーチタブの要対応（本体 #2385）：審査待ちのコーチ応募数＋承認待ちの価格申請数（応募時の希望価格は含まない）。
-type AdminCounts = { reports: number; feedback: number; contact: number; coaches: number };
-const noAdminCounts: AdminCounts = { reports: 0, feedback: 0, contact: 0, coaches: 0 };
+type AdminCounts = { privacy: number; reports: number; feedback: number; contact: number; coaches: number };
+const noAdminCounts: AdminCounts = { privacy: 0, reports: 0, feedback: 0, contact: 0, coaches: 0 };
 
 function badgeCount(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
@@ -131,6 +131,7 @@ function useAdminCounts(enabled: boolean, token: string | null) {
       .then((d) => {
         if (cancelled) return;
         setCounts({
+          privacy: badgeCount(d?.privacy_pending),
           reports: badgeCount(d?.reports_open),
           feedback: badgeCount(d?.feedback_unseen),
           contact: badgeCount(d?.contact_unseen),
@@ -856,13 +857,15 @@ function CoachGalleryAdminForm({
 const noContract = "00000000-0000-0000-0000-000000000000";
 
 // 管理サブページへの導線（本体 #1278 R4）。表の行リンク形にそろえる。
-function AdminNavLink({ href, children }: { href: string; children: React.ReactNode }) {
+function AdminNavLink({ href, children, count = 0 }: { href: string; children: string; count?: number }) {
   return (
     <Link
       href={href}
+      aria-label={count ? `${children}（未対応${count}件）` : undefined}
       className="flex items-center justify-between gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-semibold text-slate-100 transition hover:bg-white/15 active:scale-[0.98]"
     >
       <span className="min-w-0">{children}</span>
+      <CountBadge count={count} className="ml-auto" />
       <ChevronRight className="size-4 shrink-0 text-slate-300" aria-hidden />
     </Link>
   );
@@ -985,7 +988,7 @@ export default function AdminPage() {
     { id: "contact", label: "お問い合わせ", badge: unhandled.contact, icon: Mail },
     // 応募の審査待ち＋価格申請の承認待ち（本体 #2385）。価格申請の承認は別ページなので、戻って開き直すと読み直される。
     { id: "coaches", label: "コーチ", badge: unhandled.coaches, icon: UserRound },
-    { id: "personal", label: "パーソナル", icon: PersonStanding },
+    { id: "personal", label: "パーソナル", badge: unhandled.privacy, icon: PersonStanding },
     // 送金の API はコーチングを提供するまで 404 なので、タブも出さない。
     ...(coachingEnabled ? ([{ id: "payouts", label: "送金", icon: CreditCard }] as { id: Tab; label: string; icon: LucideIcon }[]) : []),
     { id: "stats", label: "利用状況", icon: LayoutGrid },
@@ -1002,7 +1005,7 @@ export default function AdminPage() {
             type="button"
             role="tab"
             aria-selected={tab === t.id}
-            aria-label={t.badge ? `${t.label}（${t.id === "reports" || t.id === "coaches" ? "未対応" : "未読"}${t.badge}件）` : undefined}
+            aria-label={t.badge ? `${t.label}（${t.id === "reports" || t.id === "coaches" || t.id === "personal" ? "未対応" : "未読"}${t.badge}件）` : undefined}
             onClick={() => setTab(t.id)}
             className={`relative flex min-w-0 items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition active:scale-[0.98] ${
               tab === t.id ? "border-blue-400 bg-blue-500/30 text-pure-white" : "border-white/25 bg-white/10 text-slate-200"
@@ -1017,7 +1020,7 @@ export default function AdminPage() {
         ))}
       </div>
       {tab === "coaches" ? <><div className="space-y-2"><AdminNavLink href="/admin/coaching/prices">{L("コーチの価格申請")}</AdminNavLink><AdminNavLink href="/admin/coaching/invites">{L("コーチ招待コード")}</AdminNavLink><AdminNavLink href="/admin/coaching/coach-matrix">コーチ判定マトリクス（米国）</AdminNavLink></div><CoachesAdmin token={token} onReviewed={reloadCounts} /></> : null}
-      {tab === "personal" ? <><CoachingContractsAdmin token={token} /><div className="space-y-2"><AdminNavLink href="/admin/coaching/reconciliation">コーチングの会計照合</AdminNavLink><AdminNavLink href="/admin/coaching/consultations">追加相談・返金管理</AdminNavLink><AdminNavLink href="/admin/coaching/identity">コーチの特商法の登録情報</AdminNavLink><AdminNavLink href="/admin/privacy">プライバシー請求の管理</AdminNavLink></div></> : null}
+      {tab === "personal" ? <><CoachingContractsAdmin token={token} /><div className="space-y-2"><AdminNavLink href="/admin/coaching/reconciliation">コーチングの会計照合</AdminNavLink><AdminNavLink href="/admin/coaching/consultations">追加相談・返金管理</AdminNavLink><AdminNavLink href="/admin/coaching/identity">コーチの特商法の登録情報</AdminNavLink><AdminNavLink href="/admin/privacy" count={unhandled.privacy}>プライバシー請求の管理</AdminNavLink></div></> : null}
       {tab === "payouts" ? <><AdminNavLink href="/admin/coaching/payments">スタンダード・追加質問の返金管理</AdminNavLink><AdminNavLink href="/admin/ops">運用監視</AdminNavLink><AdminNavLink href="/admin/coaching/health-review">健康情報の審査</AdminNavLink><AdminNavLink href="/admin/coaching/answer-similarity">回答の類似の記録</AdminNavLink><AdminNavLink href="/admin/coaching/rewards">合意通貨の報酬明細</AdminNavLink><PayoutsAdmin token={token} /></> : null}
       {tab === "stats" ? <AdminStatsView token={token} /> : null}
       {tab === "announce" ? <AnnouncementsAdmin token={token} /> : null}

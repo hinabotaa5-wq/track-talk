@@ -397,6 +397,7 @@ func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, []str
 			out.ReviewPaymentsReleased, err = s.settleReviewPayments(ctx)
 			return err
 		}},
+		{"privacy_deadlines", func(ctx context.Context) error { return s.notifyPrivacyDeadlines(ctx, time.Now()) }},
 		{"settle_support_contracts", func(ctx context.Context) (err error) {
 			out.SupportSettled, err = s.settleSupportContracts(ctx)
 			return err

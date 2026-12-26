@@ -1113,6 +1113,7 @@ function tabBadge(label: string) {
 
 function mockCounts(counts: unknown, reports: Record<string, unknown>[] = []) {
   mocks.api.mockImplementation((path: string) => {
+    if (path === "/v1/admin/coaching/contracts") return Promise.resolve({ contracts: [], blocked_accounts: [] });
     if (path === "/v1/admin/counts") {
       return typeof counts === "function" ? (counts as () => Promise<unknown>)() : counts instanceof Error ? Promise.reject(counts) : Promise.resolve(counts);
     }
@@ -1279,4 +1280,13 @@ it("コーチの応募を承認すると要対応数を読み直し、0件にな
   expect(calledPaths().filter((p) => p === "/v1/admin/counts")).toHaveLength(2);
   expect(tabBadge("コーチ")).toBeNull();
   confirmSpy.mockRestore();
+});
+
+it("未完了のプライバシー請求をパーソナルタブと管理リンクに表示する", async () => {
+  mockCounts({ privacy_pending: 3 });
+  await act(async () => root.render(<ConfirmProvider><Page /></ConfirmProvider>));
+  expect(tabBadge("パーソナル")?.textContent).toBe("3");
+  expect(tabButton("パーソナル").getAttribute("aria-label")).toBe("パーソナル（未対応3件）");
+  await act(async () => tabButton("パーソナル").click());
+  expect(container.querySelector('a[href="/admin/privacy"] [data-testid="count-badge"]')?.textContent).toBe("3");
 });

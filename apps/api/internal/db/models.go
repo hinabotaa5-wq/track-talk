@@ -2043,20 +2043,22 @@ type PrivacyPropagationRecord struct {
 }
 
 type PrivacyRightsRequest struct {
-	ID               uuid.UUID  `json:"id"`
-	UserID           uuid.UUID  `json:"user_id"`
-	Kind             string     `json:"kind"`
-	Status           string     `json:"status"`
-	Detail           string     `json:"detail"`
-	ReceivedAt       time.Time  `json:"received_at"`
-	Extended         bool       `json:"extended"`
-	DenialNote       string     `json:"denial_note"`
-	DeniedAt         *time.Time `json:"denied_at"`
-	AppealReceivedAt *time.Time `json:"appeal_received_at"`
-	AppealDecidedAt  *time.Time `json:"appeal_decided_at"`
-	CompletedAt      *time.Time `json:"completed_at"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
+	ID                      uuid.UUID  `json:"id"`
+	UserID                  uuid.UUID  `json:"user_id"`
+	Kind                    string     `json:"kind"`
+	Status                  string     `json:"status"`
+	Detail                  string     `json:"detail"`
+	ReceivedAt              time.Time  `json:"received_at"`
+	Extended                bool       `json:"extended"`
+	DenialNote              string     `json:"denial_note"`
+	DeniedAt                *time.Time `json:"denied_at"`
+	AppealReceivedAt        *time.Time `json:"appeal_received_at"`
+	AppealDecidedAt         *time.Time `json:"appeal_decided_at"`
+	CompletedAt             *time.Time `json:"completed_at"`
+	CreatedAt               time.Time  `json:"created_at"`
+	UpdatedAt               time.Time  `json:"updated_at"`
+	RemindedDeadline        *time.Time `json:"reminded_deadline"`
+	OverdueNotifiedDeadline *time.Time `json:"overdue_notified_deadline"`
 }
 
 type Product struct {

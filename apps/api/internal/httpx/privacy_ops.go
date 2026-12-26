@@ -22,10 +22,11 @@ import (
 // B6 の突合完了は主張しない。
 
 func privacyRequestJSON(row db.PrivacyRightsRequest) map[string]any {
+	_, deadline := privacyDeadline(row.ReceivedAt, row.Extended, row.AppealReceivedAt)
 	return map[string]any{
 		"id": row.ID, "kind": row.Kind, "status": row.Status,
 		"detail": row.Detail, "received_at": row.ReceivedAt,
-		"deadline":           privacyops.RightsRequest{ReceivedAt: row.ReceivedAt, Extended: row.Extended}.Deadline(),
+		"deadline":           deadline,
 		"denial_note":        row.DenialNote,
 		"completed_at":       row.CompletedAt,
 		"appeal_received_at": row.AppealReceivedAt,
@@ -65,6 +66,7 @@ func (s *Server) createPrivacyRequest(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	s.notifyPrivacyReceipt(r.Context(), row)
 	JSON(w, http.StatusCreated, privacyRequestJSON(row))
 }
 
@@ -108,6 +110,7 @@ func (s *Server) appealPrivacyRequest(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	s.notifyPrivacyReceipt(r.Context(), row)
 	JSON(w, http.StatusOK, privacyRequestJSON(row))
 }
 
