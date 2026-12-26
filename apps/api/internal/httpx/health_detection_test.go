@@ -251,7 +251,7 @@ func TestHealthDetectionPremiumResponse(t *testing.T) {
 	}
 }
 
-// コーチの差し戻しと選手の再提出で検知すると、従来どおり審査キューに入り（保存はマスキング後）、
+// コーチの差し戻しと選手の再提出で検知すると、写しを残さず、
 // 一覧にも載って、運営への通知はベルとプッシュで届く。
 func TestHealthDetectionInfoRequestAndResubmission(t *testing.T) {
 	fakeCoachingCloudinary(t)
@@ -285,7 +285,7 @@ func TestHealthDetectionInfoRequestAndResubmission(t *testing.T) {
 	}
 	var queued int
 	queryRowArgs(t, `SELECT count(*) FROM health_review_items WHERE source_id=$1`, []any{id}, &queued)
-	if queued != 2 {
+	if queued != 0 {
 		t.Fatalf("queue items %d", queued)
 	}
 }

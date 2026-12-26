@@ -6,25 +6,13 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/commerce"
 	"github.com/hinata/track-talk/apps/api/internal/db"
-	"github.com/hinata/track-talk/apps/api/internal/push"
 	"github.com/jackc/pgx/v5"
 )
-
-// A14 (CM-08): 健康情報フィルタの実経路接続。
-//   - 判定は既存 commerce.ScanHealthText そのまま。語彙・閾値は発明しない (B10)。
-//   - 検知時は原文を保存・ログ出力せず、マスキング後テキストだけを
-//     審査キュー (health_review_items) と元の保存先の両方に残す。
-//   - 隔離の対象は原文。マスキング後テキストの共有は審査前でも行うが、
-//     翻訳へ渡すのもマスキング後のみで、コーチへの通知は審査解除まで送らない。
-//     割当・期限など既存 JP 経路の進行は壊さない (推奨判断。B10 の基準確定時に再判定)。
-//   - 審査判断は運営のみ。停止・返金はフィルタ単独では決めず、運営の
-//     stop_and_refund 判断で返金要求として記録する (実行は A12)。
 
 type healthDetection struct {
 	Field string   `json:"field"`
@@ -35,7 +23,6 @@ type healthScanOutcome struct {
 	Level      commerce.FilterLevel
 	RedCount   int
 	YellowHits int
-	MaskedText string
 	Detections []healthDetection
 }
 
@@ -43,7 +30,6 @@ type healthScanOutcome struct {
 // returned masked fields are what may be stored; originals never persist.
 func scanHealthFields(fields map[string]*string) healthScanOutcome {
 	out := healthScanOutcome{Level: commerce.FilterClear}
-	var masked []string
 	names := []string{"question", "body", "focus_note", "body_condition", "subject_description", "title", "pb", "goal_time", "wind_speed", "race_time"}
 	seen := map[string]bool{}
 	for _, name := range names {
@@ -65,7 +51,6 @@ func scanHealthFields(fields map[string]*string) healthScanOutcome {
 		*ptr = scan.MaskedText
 		if scan.Level != commerce.FilterClear {
 			out.Detections = append(out.Detections, healthDetection{Field: name, Terms: scan.Terms})
-			masked = append(masked, name+": "+scan.MaskedText)
 			out.RedCount += scan.RedCount
 			out.YellowHits += scan.YellowHits
 			if scan.Level == commerce.FilterRed {
@@ -75,7 +60,6 @@ func scanHealthFields(fields map[string]*string) healthScanOutcome {
 			}
 		}
 	}
-	out.MaskedText = strings.Join(masked, "\n")
 	return out
 }
 
@@ -86,16 +70,14 @@ func scanHealthTextField(name string, ptr *string) healthScanOutcome {
 	return scanHealthFields(map[string]*string{name: ptr})
 }
 
-// mergeHealthOutcomes combines per-field outcomes into one queue verdict.
+// mergeHealthOutcomes combines per-field outcomes into one verdict.
 func mergeHealthOutcomes(outcomes ...healthScanOutcome) healthScanOutcome {
 	out := healthScanOutcome{Level: commerce.FilterClear}
-	var masked []string
 	for _, o := range outcomes {
 		if !o.detected() {
 			continue
 		}
 		out.Detections = append(out.Detections, o.Detections...)
-		masked = append(masked, o.MaskedText)
 		out.RedCount += o.RedCount
 		out.YellowHits += o.YellowHits
 		if o.Level == commerce.FilterRed {
@@ -104,7 +86,6 @@ func mergeHealthOutcomes(outcomes ...healthScanOutcome) healthScanOutcome {
 			out.Level = commerce.FilterYellow
 		}
 	}
-	out.MaskedText = strings.Join(masked, "\n")
 	return out
 }
 
@@ -199,222 +180,6 @@ func (s *Server) healthCheck(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	JSON(w, http.StatusOK, map[string]any{"detections": detections})
-}
-
-// quarantineHealthText records a detected submission in the review queue.
-// Only masked text is stored. Clear text records nothing.
-func quarantineHealthText(ctx context.Context, q *db.Queries, sourceKind, sourceID, orderID string, authorID uuid.UUID, outcome healthScanOutcome, uploadedAt time.Time) (db.HealthReviewItem, error) {
-	if !outcome.detected() {
-		return db.HealthReviewItem{}, nil
-	}
-	var orderPtr *string
-	if orderID != "" {
-		orderPtr = &orderID
-	}
-	return q.InsertHealthReviewItem(ctx, db.InsertHealthReviewItemParams{
-		ID: uuid.New(), SourceKind: sourceKind, SourceID: sourceID, OrderID: orderPtr,
-		AuthorID: authorID, Level: string(outcome.Level),
-		RedCount: int32(outcome.RedCount), YellowCount: int32(outcome.YellowHits),
-		MaskedText: outcome.MaskedText, UploadedAt: uploadedAt,
-		ReviewDeadlineAt: uploadedAt.Add(commerce.ReviewDeadline),
-	})
-}
-
-// notifyAdminsHealthReview tells operators a review item arrived.
-// The content is never included.
-func (s *Server) notifyAdminsHealthReview(ctx context.Context, level commerce.FilterLevel) {
-	ids, err := s.q.ListAdminProfileIDs(ctx)
-	if err != nil {
-		return
-	}
-	msg := push.Message{
-		Title: "健康情報の審査待ちがあります",
-		Body:  "審査キューを開いて確認してください（" + string(level) + "）",
-		URL:   "/admin/coaching/health-review",
-		Tag:   "health-review",
-	}
-	for _, id := range ids {
-		s.notify(ctx, id, notifyImportant, msg, 7*24*time.Hour)
-	}
-}
-
-func healthReviewItemJSON(item db.HealthReviewItem, now time.Time) map[string]any {
-	quarantine := commerce.QuarantineReleased
-	if item.Status == "quarantined" {
-		quarantine = commerce.Quarantined
-	}
-	sub := commerce.Submission{
-		ID: item.ID.String(), UploadedAt: item.UploadedAt,
-		Quarantine: quarantine,
-		Scan:       commerce.ScanResult{Level: commerce.FilterLevel(item.Level), MaskedText: item.MaskedText},
-	}
-	return map[string]any{
-		"id": item.ID, "source_kind": item.SourceKind, "source_id": item.SourceID,
-		"order_id": item.OrderID, "author_id": item.AuthorID, "level": item.Level,
-		"red_count": item.RedCount, "yellow_count": item.YellowCount,
-		"masked_text": item.MaskedText, "status": item.Status,
-		"refund_state": item.RefundState, "uploaded_at": item.UploadedAt,
-		"review_deadline_at": item.ReviewDeadlineAt,
-		"review_expired":     sub.ReviewExpired(now),
-		"auto_refund_due":    sub.AutoRefundDue(now),
-		"decided_by":         item.DecidedBy, "decided_at": item.DecidedAt,
-		"decision": item.Decision,
-	}
-}
-
-func (s *Server) adminHealthReviewQueue(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireAdmin(w, r); !ok {
-		return
-	}
-	var rows []db.HealthReviewItem
-	var err error
-	if r.URL.Query().Get("all") == "1" {
-		rows, err = s.q.ListHealthReviewItems(r.Context())
-	} else {
-		rows, err = s.q.ListHealthReviewQueue(r.Context())
-	}
-	if err != nil {
-		MapDBError(w, err)
-		return
-	}
-	now := time.Now()
-	out := make([]map[string]any, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, healthReviewItemJSON(row, now))
-	}
-	JSON(w, http.StatusOK, map[string]any{"items": out})
-}
-
-type healthReviewDecideReq struct {
-	Decision string `json:"decision"`
-}
-
-// adminDecideHealthReview records the operator's final judgment.
-// release_masked / release_as_is lift the quarantine; stop_and_refund
-// keeps the material quarantined, requests a refund (executed by A12)
-// and leaves deletion to the purge endpoint / account deletion cascade.
-func (s *Server) adminDecideHealthReview(w http.ResponseWriter, r *http.Request) {
-	admin, ok := s.requireAdmin(w, r)
-	if !ok {
-		return
-	}
-	id, ok := parseUUIDParam(w, r, "id")
-	if !ok {
-		return
-	}
-	var req healthReviewDecideReq
-	if err := DecodeJSON(r, &req); err != nil {
-		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
-		return
-	}
-	decision := commerce.ReviewDecision(req.Decision)
-	var status, refundState string
-	switch decision {
-	case commerce.ReleaseMasked:
-		status, refundState = "released_masked", "none"
-	case commerce.ReleaseAsIs:
-		status, refundState = "released_as_is", "none"
-	case commerce.StopAndRefund:
-		status, refundState = "stop_and_refund", "requested"
-	default:
-		FieldError(w, map[string]string{"decision": "審査判断を選んでください"})
-		return
-	}
-	var item db.HealthReviewItem
-	err := s.tx(r.Context(), func(q *db.Queries) error {
-		current, err := q.GetHealthReviewItem(r.Context(), id)
-		if err != nil {
-			return err
-		}
-		// Domain guard: only an operator may decide a quarantined item.
-		sub, err := commerce.NewSubmission(current.ID.String(),
-			derefString(current.OrderID), current.SourceID, current.UploadedAt,
-			commerce.ScanResult{Level: commerce.FilterLevel(current.Level), MaskedText: current.MaskedText})
-		if err != nil {
-			// order_id may be empty for chat items; the guard only needs
-			// a non-empty placeholder to validate the transition.
-			sub, err = commerce.NewSubmission(current.ID.String(), current.SourceID,
-				current.SourceID, current.UploadedAt,
-				commerce.ScanResult{Level: commerce.FilterLevel(current.Level), MaskedText: current.MaskedText})
-			if err != nil {
-				return err
-			}
-		}
-		if current.Status != "quarantined" {
-			sub.Quarantine = commerce.QuarantineReleased
-		}
-		if _, err := sub.ApplyReview(decision, commerce.Record{
-			ID: uuid.NewString(), IdempotencyKey: "health-review:" + id.String(),
-			ReasonCode: string(decision), ActorKind: commerce.ActorOperator,
-			ActorID: admin.ID.String(), At: time.Now(),
-		}); err != nil {
-			return err
-		}
-		item, err = q.DecideHealthReviewItem(r.Context(), db.DecideHealthReviewItemParams{
-			Status: status, Decision: req.Decision, RefundState: refundState,
-			DecidedBy: admin.ID, DecidedAt: time.Now(), ID: id,
-		})
-		if err != nil {
-			return err
-		}
-		return recordAdminAction(r.Context(), q, r, admin.ID, "health_review.decide",
-			"health_review_item", item.ID,
-			map[string]any{"status": current.Status, "level": current.Level},
-			map[string]any{"status": item.Status, "decision": req.Decision, "refund_state": refundState})
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		Error(w, http.StatusNotFound, "not_found", "審査項目が見つかりません")
-		return
-	}
-	if errors.Is(err, commerce.ErrConflict) {
-		Error(w, http.StatusConflict, "already_decided", "審査済みです")
-		return
-	}
-	if err != nil {
-		MapDBError(w, err)
-		return
-	}
-	// Tell the author the review finished, without any content.
-	s.notify(r.Context(), item.AuthorID, notifyImportant, push.Message{
-		Title: "内容確認が終わりました",
-		Body:  "TrackTalk を開いて確認してください",
-		URL:   "/me",
-		Tag:   "health-review-decided-" + item.ID.String(),
-	}, 7*24*time.Hour)
-	JSON(w, http.StatusOK, map[string]any{"item": healthReviewItemJSON(item, time.Now())})
-}
-
-// adminPurgeHealthReview propagates deletion to the review queue: even
-// the masked text is erased, leaving only the status record.
-func (s *Server) adminPurgeHealthReview(w http.ResponseWriter, r *http.Request) {
-	admin, ok := s.requireAdmin(w, r)
-	if !ok {
-		return
-	}
-	id, ok := parseUUIDParam(w, r, "id")
-	if !ok {
-		return
-	}
-	var item db.HealthReviewItem
-	err := s.tx(r.Context(), func(q *db.Queries) error {
-		var err error
-		item, err = q.PurgeHealthReviewItem(r.Context(), id)
-		if err != nil {
-			return err
-		}
-		return recordAdminAction(r.Context(), q, r, admin.ID, "health_review.purge",
-			"health_review_item", item.ID, nil,
-			map[string]any{"status": item.Status})
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		Error(w, http.StatusNotFound, "not_found", "審査項目が見つかりません")
-		return
-	}
-	if err != nil {
-		MapDBError(w, err)
-		return
-	}
-	JSON(w, http.StatusOK, map[string]any{"item": healthReviewItemJSON(item, time.Now())})
 }
 
 // --- Separate health consent (collection / sharing) ---

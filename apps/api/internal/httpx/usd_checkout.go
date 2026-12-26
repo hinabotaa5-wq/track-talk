@@ -206,11 +206,6 @@ func (s *Server) createUSDReviewCheckout(w http.ResponseWriter, r *http.Request,
 	if warnExposure {
 		s.notifyUSExposureOperator(r.Context(), "米国露出が8件に達しました", "露出上限10件のうち8件に達しました。10件で新規購入意図を止めます。")
 	}
-	var preparedApp usdReviewApplication
-	if err := json.Unmarshal(application, &preparedApp); err == nil &&
-		preparedApp.HealthLevel != "" && preparedApp.HealthLevel != commerce.FilterClear {
-		s.notifyAdminsHealthReview(r.Context(), preparedApp.HealthLevel)
-	}
 	// 検証済みの請求先住所は保存せず、このリクエストの中だけで Stripe の Customer に渡す（本体 #2248）。
 	session, err := s.openUSDCheckout(r.Context(), orderID.String(), p.ID, req.Plan, input.BillingAddress)
 	if err != nil {
@@ -415,19 +410,6 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 				if _, err := q.ReferralOffsetApply(ctx, owner, "USD", -discount.offset, "offset_use", "offset-use:"+orderID.String()); err != nil {
 					return err
 				}
-			}
-		}
-		// A14: 検知済み申込はマスキング後内容で審査キューへ入れる。
-		var app usdReviewApplication
-		if err := json.Unmarshal(application, &app); err == nil &&
-			app.HealthLevel != "" && app.HealthLevel != commerce.FilterClear {
-			outcome := healthScanOutcome{
-				Level: app.HealthLevel, RedCount: app.HealthRedCount,
-				YellowHits: app.HealthYellowCount,
-				MaskedText: string(application),
-			}
-			if _, err := quarantineHealthText(ctx, q, "us_checkout", orderID.String(), orderID.String(), owner, outcome, now); err != nil {
-				return err
 			}
 		}
 		if err := recordForeignProvisionConsent(ctx, q, owner, owner, coachID, nominees[0].Name,
