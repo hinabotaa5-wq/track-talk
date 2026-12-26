@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* 新規登録から開いた規約類ページでは、最初の描画から下部メニューと余白を隠す。
+   印は head の起動スクリプト（registerFlowStartupScript）が付け、遷移後は
+   BottomNav が付け外しを同期する（#2557）。 */
+html[data-register-flow="1"] [data-main-nav],
+html[data-register-flow="1"] [data-bottom-nav-spacer] {
+  display: none;
+}
+
 /* 配色(iOS grouped 式:背景グレー+白いカード。機能ごとに色を固定割当)
    画面のクラスは濃い背景の上に白い文字を置く前提で書かれている(text-white, bg-white/10, text-slate-300 など)。
    クラスを書き換えず、明るい表示では白と灰色の段階を裏返して、同じクラスが白地に濃い文字になるようにする。

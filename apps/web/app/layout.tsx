@@ -10,7 +10,7 @@ import { CoachEmailCodeGate } from "@/components/coach-email-code-gate";
 import { Header } from "@/components/header";
 import { SkipLink } from "@/components/skip-link";
 import { BottomNav } from "@/components/bottom-nav";
-import { RegisterFlowLinks } from "@/components/register-flow";
+import { RegisterFlowLinks, registerFlowStartupScript } from "@/components/register-flow";
 import { HashAnchorScroll } from "@/components/hash-anchor-scroll";
 import { ScrollTopOnTabChange } from "@/components/scroll-top-on-tab-change";
 import { LastTabRestorer } from "@/components/last-tab-restorer";
@@ -110,6 +110,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: pendingLinkStartupScript }} />
         {/* ブラウザ言語が英語の端末は、英語に切り替え終えるまで中身を隠す。 */}
         <script dangerouslySetInnerHTML={{ __html: localeStartupScript }} />
+        {/* 新規登録から開いた規約類では、下部メニューを最初の描画から隠す。 */}
+        <script dangerouslySetInnerHTML={{ __html: registerFlowStartupScript }} />
       </head>
       <body className="isolate flex min-h-full flex-col">
         <JsonLd data={{

@@ -158,7 +158,7 @@ describe("下部の全幅バーと滑る選択ピル（本体 #2417）", () => {
     expect(source).not.toContain('style={{ paddingBottom: "env(safe-area-inset-bottom)" }}');
   });
   it("合計高さの前提（スペーサー・ul・リンクの h-14）は変えない（本体 #1506 T4）", () => {
-    expect(source).toContain('<div className="h-[calc(3.5rem+env(safe-area-inset-bottom))] md:hidden [body[data-comment-typing]_&]:hidden" aria-hidden />');
+    expect(source).toContain('<div className="h-[calc(3.5rem+env(safe-area-inset-bottom))] md:hidden [body[data-comment-typing]_&]:hidden" aria-hidden data-bottom-nav-spacer="" />');
     expect(source).toContain('mainTabs.length === 3 ? "grid-cols-3" : "grid-cols-4"');
     expect(source).toContain("flex h-14 min-h-11 flex-col items-center justify-center gap-0.5 text-xs");
     expect(source).toMatch(/<ul className=\{`relative mx-auto grid h-14 max-w-5xl /);
