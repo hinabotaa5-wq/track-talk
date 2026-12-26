@@ -6,6 +6,7 @@ import { headCleanupScript } from "./head-cleanup";
 import { localeStartupScript } from "./i18n";
 import { lastTabStartupScript } from "./last-tab";
 import { pendingLinkStartupScript } from "./pending-link-startup";
+import { registerFlowStartupScript } from "./register-flow-startup";
 import { themeStartupScript } from "./theme";
 
 function scriptSrc(policy: string): string {
@@ -32,12 +33,13 @@ describe("contentSecurityPolicy", () => {
     for (const hash of inlineScriptHashes()) expect(script).toContain(hash);
   });
 
-  it("hash はレイアウトの固定スクリプト6本の sha256 と一致する", () => {
+  it("hash はレイアウトの固定スクリプト7本の sha256 と一致する", () => {
     const expected = [
       headCleanupScript,
       themeStartupScript,
       pendingLinkStartupScript,
       localeStartupScript,
+      registerFlowStartupScript,
       umamiBeforeSendScript,
       lastTabStartupScript,
     ].map((s) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`);

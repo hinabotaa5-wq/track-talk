@@ -4,6 +4,7 @@ import { headCleanupScript } from "./head-cleanup";
 import { localeStartupScript } from "./i18n";
 import { lastTabStartupScript } from "./last-tab";
 import { pendingLinkStartupScript } from "./pending-link-startup";
+import { registerFlowStartupScript } from "./register-flow-startup";
 import { themeStartupScript } from "./theme";
 
 function origin(raw: string | undefined) {
@@ -16,13 +17,14 @@ function origin(raw: string | undefined) {
 }
 
 // ルートレイアウトが全ページに出すインラインスクリプト（lib にある固定文字列）。
-// nonce を使う範囲では 'unsafe-inline' を外すので、この6本は hash で許可する。
+// nonce を使う範囲では 'unsafe-inline' を外すので、この7本は hash で許可する。
 // 文字列そのものから計算するので、スクリプトが変われば hash も自動で変わる。
 const inlineScripts = [
   headCleanupScript,
   themeStartupScript,
   pendingLinkStartupScript,
   localeStartupScript,
+  registerFlowStartupScript,
   umamiBeforeSendScript,
   lastTabStartupScript,
 ];

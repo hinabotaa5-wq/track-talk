@@ -110,8 +110,8 @@ describe("proxy session cookies", () => {
       const script = scriptSrc(csp!);
       expect(script).toMatch(/'nonce-[^']+'/);
       expect(script).not.toContain("'unsafe-inline'");
-      // レイアウトの固定インラインスクリプト6本ぶんの hash が入る。
-      expect(script.match(/'sha256-[^']+'/g)).toHaveLength(6);
+      // レイアウトの固定インラインスクリプト7本ぶんの hash が入る。
+      expect(script.match(/'sha256-[^']+'/g)).toHaveLength(7);
     });
 
     it.each(["/admin", "/admin/ops", "/coach", "/coach/requests/x", "/coach/profile"])(
@@ -200,7 +200,7 @@ describe("proxy session cookies", () => {
     ];
 
     it.each(sensitivePaths)(
-      "#2405 の範囲（%s）は未ログインでもログインへ送らず、nonce と hash 6本の CSP を返し 'unsafe-inline' を入れない",
+      "#2405 の範囲（%s）は未ログインでもログインへ送らず、nonce と hash 7本の CSP を返し 'unsafe-inline' を入れない",
       async (path) => {
         getClaims.mockResolvedValue({ data: { claims: null } });
         const response = await proxy(new NextRequest(`https://tracktalk.example${path}`));
@@ -208,7 +208,7 @@ describe("proxy session cookies", () => {
         const script = scriptSrc(response.headers.get("content-security-policy")!);
         expect(script).toMatch(/'nonce-[^']+'/);
         expect(script).not.toContain("'unsafe-inline'");
-        expect(script.match(/'sha256-[^']+'/g)).toHaveLength(6);
+        expect(script.match(/'sha256-[^']+'/g)).toHaveLength(7);
       },
     );
 
@@ -221,7 +221,7 @@ describe("proxy session cookies", () => {
         const script = scriptSrc(response.headers.get("content-security-policy")!);
         expect(script).toMatch(/'nonce-[^']+'/);
         expect(script).not.toContain("'unsafe-inline'");
-        expect(script.match(/'sha256-[^']+'/g)).toHaveLength(6);
+        expect(script.match(/'sha256-[^']+'/g)).toHaveLength(7);
       },
     );
 
