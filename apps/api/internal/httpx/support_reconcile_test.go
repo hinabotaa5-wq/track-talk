@@ -1,6 +1,7 @@
 package httpx_test
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/config"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func settlementFixture(t *testing.T, inPerson bool, prior string) (http.Handler, *fakeStripe, string) {
@@ -98,5 +100,83 @@ func TestSupportExternalAndAppRefundTotal(t *testing.T) {
 		if !ok {
 			t.Fatal("external refund missing from balance")
 		}
+	}
+}
+
+// Stripe のスタブから別接続で同じロックを取得し、問い合わせ中の競合を再現する。
+func TestSupportRefundOutsidePayoutLock(t *testing.T) {
+	for _, inPerson := range []bool{false, true} {
+		h, f, id := settlementFixture(t, inPerson, "")
+		execSQLArgs(t, "UPDATE coaching_contracts SET ends_at=now()-interval '49 hours' WHERE id=$1", id)
+		// 支払から1分超でも、再試行が未開始返金の別キーに流れないこと。
+		execSQLArgs(t, "UPDATE coaching_payments SET paid_at=now()-interval '3 days' WHERE contract_id=$1", id)
+		pool, err := pgxpool.New(t.Context(), testDSN(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pool.Close()
+		var calls int
+		f.mu.Lock()
+		f.onRefundRequest = func(method string) {
+			calls++
+			var free bool
+			if err := pool.QueryRow(t.Context(), "SELECT pg_try_advisory_xact_lock(hashtext('coach_payouts'))").Scan(&free); err != nil || !free {
+				t.Errorf("payout lock held during %s", method)
+				return
+			}
+			// 1回目は準備中、2回目は返金作成後の記録前に更新。次回は同じ操作IDで再開する。
+			if calls == 1 || method == "POST" {
+				ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+				defer cancel()
+				if _, err := pool.Exec(ctx, "UPDATE coaching_contracts SET updated_at=clock_timestamp() WHERE id=$1", id); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		f.mu.Unlock()
+		for _, want := range []string{"open", "refund_pending", "settled", "settled"} {
+			if tick(t, h, "tick-secret").Code != 200 {
+				t.Fatal("tick")
+			}
+			var got string
+			queryRowArgs(t, "SELECT fulfillment_state FROM coaching_contracts WHERE id=$1", []any{id}, &got)
+			if got != want {
+				t.Fatalf("got %s want %s", got, want)
+			}
+		}
+		if len(f.refundList()) != 1 {
+			t.Fatal("duplicate refund")
+		}
+	}
+}
+
+// 作成成功直後の一覧に返金が見えなければ金額を推測せず、次の tick で同じ操作を確認する。
+func TestSupportWaitsForRefundList(t *testing.T) {
+	h, f, id := settlementFixture(t, false, "3000")
+	execSQLArgs(t, "UPDATE coaching_contracts SET ends_at=now()-interval '49 hours' WHERE id=$1", id)
+	f.mu.Lock()
+	f.onRefundRequest = func(method string) {
+		if method == "POST" {
+			f.hideRefunds = true
+		}
+	}
+	f.mu.Unlock()
+	if tick(t, h, "tick-secret").Code != 200 {
+		t.Fatal("tick")
+	}
+	var amount int
+	queryRowArgs(t, "SELECT refunded_yen FROM coaching_payments WHERE contract_id=$1", []any{id}, &amount)
+	if amount != 0 {
+		t.Fatal("recorded before confirmation")
+	}
+	f.mu.Lock()
+	f.hideRefunds = false
+	f.mu.Unlock()
+	if tick(t, h, "tick-secret").Code != 200 {
+		t.Fatal("retry")
+	}
+	queryRowArgs(t, "SELECT refunded_yen FROM coaching_payments WHERE contract_id=$1", []any{id}, &amount)
+	if amount != 9000 || len(f.refundList()) != 2 {
+		t.Fatal("failed to reconcile on retry")
 	}
 }

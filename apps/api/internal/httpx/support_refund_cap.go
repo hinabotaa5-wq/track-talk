@@ -13,8 +13,7 @@ import (
 // 外部の返金も合算し、精算済み支払額とコーチ報酬の計算を一致させる。
 
 // stripeRefundedTotal は、失敗・取り消しを除いた返金の合計（成功・処理中・要対応を含む）。
-// 返金の準備は refund_pending の前に行うので、ここに数える返金はこの精算のものではない
-// （前回失敗した精算の返金は failed として除かれる）。
+// 準備時の上限判定・成功後の支払記録の両方で使う。
 func stripeRefundedTotal(refunds []stripe.Refund) int32 {
 	var total int32
 	for _, r := range refunds {
