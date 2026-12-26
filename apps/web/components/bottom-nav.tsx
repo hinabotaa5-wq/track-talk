@@ -3,12 +3,12 @@ import { L } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
 
 import { MainTabLink } from "./main-tab-link";
-import { Suspense, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { readAccountOrigin } from "@/lib/account-origin";
 import { mainTabLabel, t } from "@/lib/i18n";
 import { lastTabChangedEvent, readLastTab } from "@/lib/last-tab";
 import { isRegisterFlow } from "./register-flow";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { createLucideIcon, GraduationCap, HeartPulse, Trophy, UserRound } from "lucide-react";
 import { useGuardedLinkClick } from "./leave-guard";
 import { useAuth } from "./auth-provider";
@@ -62,6 +62,18 @@ export function activeMainTab(pathname: string) {
 }
 
 const noSubscribe = () => () => {};
+// クエリは useSearchParams ではなく Header と同じく location から読む。
+// useSearchParams はレイアウトで使うと Suspense が要り、静的ページの最初の
+// HTML に下部メニューと余白が入らず、JS 実行後に現れて高さがずれる (#2555)。
+// サーバー側スナップショット "" で最初の HTML に含める。ページ移動のたびに
+// 描き直されて読み直し、戻る・進む (popstate) でも読み直す。
+function subscribeLocationSearch(callback: () => void) {
+  window.addEventListener("popstate", callback);
+  return () => window.removeEventListener("popstate", callback);
+}
+function useLocationSearch() {
+  return useSyncExternalStore(subscribeLocationSearch, () => window.location.search, () => "");
+}
 function subscribeLastTab(callback: () => void) {
   window.addEventListener(lastTabChangedEvent, callback);
   window.addEventListener("storage", callback);
@@ -206,12 +218,8 @@ export function bottomNavPillStyle(index: number, count: number) {
 }
 
 export function BottomNav() {
-  return <Suspense fallback={null}><BottomNavContent /></Suspense>;
-}
-
-function BottomNavContent() {
   const pathname = usePathname();
-  const search = useSearchParams().toString();
+  const search = useLocationSearch();
   const { session } = useAuth();
   const locale = useLocale();
   const guardedClick = useGuardedLinkClick();

@@ -8,7 +8,6 @@ import { RegisterFlowLinks } from "./register-flow";
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   usePathname: () => location.pathname,
-  useSearchParams: () => new URLSearchParams(location.search),
   useRouter: () => ({ push }),
 }));
 vi.mock("./auth-provider", () => ({ useAuth: () => ({ session: null }) }));
@@ -32,6 +31,7 @@ it("規約リンクの onClick を維持し、同じパスで登録クエリが�
     expect(clicked).toHaveBeenCalledTimes(1);
     expect(push).toHaveBeenCalledExactlyOnceWith("/terms?from=register");
     history.replaceState(null, "", "/privacy");
+    await act(async () => window.dispatchEvent(new PopStateEvent("popstate")));
     await render();
     expect(box.querySelector("nav")).toBeTruthy();
   } finally {
