@@ -11,6 +11,7 @@ import { Header } from "@/components/header";
 import { SkipLink } from "@/components/skip-link";
 import { BottomNav } from "@/components/bottom-nav";
 import { RegisterFlowLinks } from "@/components/register-flow";
+import { HashAnchorScroll } from "@/components/hash-anchor-scroll";
 import { ScrollTopOnTabChange } from "@/components/scroll-top-on-tab-change";
 import { LastTabRestorer } from "@/components/last-tab-restorer";
 import { ResumeRecovery } from "@/components/resume-recovery";
@@ -152,6 +153,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <ScreenLoader />
           <BottomNav />
           <RegisterFlowLinks />
+          <HashAnchorScroll />
           <ScrollTopOnTabChange />
           <CaretGuard />
           <InstallGuide />
