@@ -29,7 +29,6 @@ const staticPages = [
   "/guidelines",
   "/terms",
   "/privacy",
-  "/legal/commerce",
   // 米国向け英語文書（正式版）も検索流入の入口にする。
   "/legal/us-terms",
   "/legal/us-privacy",
