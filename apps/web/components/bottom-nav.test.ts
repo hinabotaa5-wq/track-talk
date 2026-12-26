@@ -204,8 +204,8 @@ describe("下部の全幅バーと滑る選択ピル（本体 #2417）", () => {
 });
 
 describe("hidesBottomNav（#2551 修正6）", () => {
-  it("新規登録から開いたページは種類を問わず下のメニューを出さない", () => {
-    for (const path of ["/terms", "/guidelines", "/privacy", "/legal/us-terms", "/legal/us-privacy", "/legal/consumer-health-data-privacy", "/guide", "/contact", "/legal/commerce", "/legal/coach-terms", "/login"]) {
+  it("新規登録から開いた同意文書・関連規約とログインでは下のメニューを出さない", () => {
+    for (const path of ["/terms", "/guidelines", "/privacy", "/legal/us-terms", "/legal/us-privacy", "/legal/consumer-health-data-privacy", "/legal/coach-privacy", "/legal/coach-addendum", "/legal/commerce", "/legal/coach-terms", "/login"]) {
       expect(hidesBottomNav(path, "?from=register"), path).toBe(true);
       expect(hidesBottomNav(path, "?document=ja&from=register"), path).toBe(true);
       // 他の場所から開いたときは従来どおり出す。
@@ -214,8 +214,8 @@ describe("hidesBottomNav（#2551 修正6）", () => {
       expect(hidesBottomNav(path, "?from=me"), path).toBe(false);
     }
   });
-  it("タブの本体画面では流れを終了して出す", () => {
-    for (const path of ["/", "/coaching", "/memo", "/competitions"]) {
+  it("規約外では流れを終了して出す", () => {
+    for (const path of ["/", "/coaching", "/memo", "/competitions", "/guide", "/contact", "/coaches/123"]) {
       expect(hidesBottomNav(path, "?from=register"), path).toBe(false);
     }
   });
