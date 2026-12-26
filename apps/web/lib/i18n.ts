@@ -464,6 +464,9 @@ export function loadEnglish(): Promise<void> {
   if (english) return Promise.resolve();
   loading ??= import("./i18n-en").then((mod) => {
     english = mod.en;
+  }).catch((error) => {
+    loading = null;
+    throw error;
   });
   return loading;
 }

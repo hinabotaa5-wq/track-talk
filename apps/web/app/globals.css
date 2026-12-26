@@ -1090,6 +1090,14 @@ html.locale-pending body > :not(#startup-splash):not(script) {
   }
 }
 
+/* 英語版の初期HTMLは翻訳済み。辞書待ちの間は一覧を読み進められるようにする。 */
+html.locale-pending .featured-static:has([data-coaching-preview][lang="en"]) {
+  display: block;
+  visibility: visible;
+}
+html.locale-pending .featured-live:has(+ .featured-static [data-coaching-preview][lang="en"]) {
+  display: none;
+}
 .featured-static { display: none; }
 @media (scripting: none) {
   .featured-static { display: block; }
