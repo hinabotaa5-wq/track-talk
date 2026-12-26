@@ -12,6 +12,7 @@ import (
 // 継続プラン（大会サポート・対面指導）の返金額を、Stripe 上でまだ返金できる額に収める。
 // 外部の返金も合算し、精算済み支払額とコーチ報酬の計算を一致させる。
 
+var errRefundListPending = errors.New("support refund not yet confirmed in list")
 var errExternalRefundPending = &ticketRuleError{"refund_in_progress", "Stripe の返金処理が完了してから再度お試しください"}
 
 // 未確定額を成功額に含めず、失敗後に返金不足が生じないよう追加返金の準備も待つ。
@@ -99,5 +100,5 @@ func (s *Server) confirmedSupportTotal(ctx context.Context, pay db.CoachingPayme
 			return total, nil
 		}
 	}
-	return 0, errors.New("support refund not yet confirmed in list")
+	return 0, errRefundListPending
 }

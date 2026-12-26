@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/stripe"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -328,11 +329,27 @@ func (s *Server) processContractRefund(ctx context.Context, id uuid.UUID, versio
 	}
 	operation := prefix + before.ct.SupportRefundAttemptID.String()
 	intent := *before.pay.PaymentIntentID
-	remote, err := s.stripe.FindRefundByOperation(ctx, intent, operation)
+	refunds, err := s.stripe.ListPaymentIntentRefunds(ctx, intent)
 	if err != nil {
 		return fmt.Errorf("%w: %w", errStripe, err)
 	}
+	var remote *stripe.Refund
+	for i := range refunds {
+		if refunds[i].Metadata["ticket_refund_id"] == operation {
+			remote = &refunds[i]
+			break
+		}
+	}
 	if remote == nil {
+		// 予約後に別の返金が進んでも、金額・操作IDを独断で変えない。残額不足は照合対象とする。
+		total, err := stripeRefundedTotal(refunds, before.pay.AmountYen)
+		if err != nil {
+			return err
+		}
+		if before.amount > before.pay.AmountYen-total {
+			return errors.New("support refund balance changed: reconciliation required")
+		}
+
 		// 検索中に他の処理が確定していないか再確認。同時作成時も同じ冪等キーを使う。
 		if err := s.tx(ctx, check); err != nil {
 			return err
@@ -363,25 +380,57 @@ func (s *Server) processContractRefund(ctx context.Context, id uuid.UUID, versio
 	return nil
 }
 
-func (s *Server) settleSupportContracts(ctx context.Context) (int, error) {
-	ids, err := s.q.ListSupportSettlements(ctx)
+// 結果待ちと失敗は次の巡回の末尾へ送る。50件の上限を超えても後続を止めない。
+func (s *Server) settleContracts(ctx context.Context, version int16) (int, error) {
+	list, process := s.q.ListSupportSettlements, s.processSupportRefund
+	if version == 2 {
+		list, process = s.q.ListInPersonSettlements, s.processInPersonRefund
+	}
+	ids, err := list(ctx)
 	if err != nil {
 		return 0, err
 	}
-	n := 0
+	settled, failed := 0, 0
 	for _, id := range ids {
-		if err := s.prepareSupportSettlement(ctx, id, "auto"); err != nil {
-			slog.Error("prepare support settlement", "contract", id, "err", err)
+		err := s.prepareContractSettlement(ctx, id, "auto", version)
+		if err == nil {
+			err = process(ctx, id)
+		}
+		if ctx.Err() != nil {
+			return settled, ctx.Err()
+		}
+		// この時点でまだ対象なら再試行。updated_at は精算開始時刻ではなく巡回順。
+		tag, rotateErr := s.pool.Exec(ctx, `UPDATE coaching_contracts SET updated_at=clock_timestamp()
+ WHERE id=$1 AND fulfillment_version=$2 AND fulfillment_state IN ('open','refund_pending')`, id, version)
+		if rotateErr != nil {
+			return settled, rotateErr
+		}
+		if err != nil {
+			if errors.Is(err, errRefundChanged) || errors.Is(err, errExternalRefundPending) || errors.Is(err, errRefundListPending) {
+				continue
+			}
+			slog.Error("contract settlement", "contract", id, "err", err)
+			failed++
 			continue
 		}
-		if err := s.processSupportRefund(ctx, id); err != nil {
-			slog.Error("process support refund", "contract", id, "err", err)
-			continue
+		if tag.RowsAffected() == 0 {
+			ct, err := s.q.GetCoachingContract(ctx, id)
+			if err != nil {
+				return settled, err
+			}
+			if ct.FulfillmentState == "settled" {
+				settled++
+			} else if ct.FulfillmentState == "refund_failed" {
+				failed++
+			}
 		}
-		n++
 	}
-	return n, nil
+	if failed > 0 {
+		return settled, fmt.Errorf("%d contract settlements failed", failed)
+	}
+	return settled, nil
 }
+
 func (s *Server) adminRefundSupport(w http.ResponseWriter, r *http.Request, id uuid.UUID, kind string, inPerson bool) {
 	prepare, process := s.prepareSupportSettlement, s.processSupportRefund
 	if inPerson {

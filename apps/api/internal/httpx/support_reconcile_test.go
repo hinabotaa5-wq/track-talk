@@ -216,3 +216,19 @@ func TestExternalRefundWaitsForFinalStatus(t *testing.T) {
 		})
 	}
 }
+
+func TestSupportRefundBalanceChangedAfterReservation(t *testing.T) {
+	h, f, id := settlementFixture(t, false, "3000")
+	execSQLArgs(t, `UPDATE coaching_contracts SET fulfillment_state='refund_pending',status='refunded',
+ support_refund_amount_yen=9000,support_refund_attempt_id=gen_random_uuid(),support_refund_reason='support_unprovided',
+ updated_at=now()-interval '2 days' WHERE id=$1`, id)
+	rec := tick(t, h, "tick-secret")
+	if rec.Code != 500 || !strings.Contains(rec.Body.String(), "settle_support_contracts") {
+		t.Fatalf("expected failed stage: %d %s", rec.Code, rec.Body.String())
+	}
+	var rotated bool
+	queryRowArgs(t, "SELECT fulfillment_state='refund_pending' AND updated_at>now()-interval '1 hour' FROM coaching_contracts WHERE id=$1", []any{id}, &rotated)
+	if !rotated || len(f.refundList()) != 1 {
+		t.Fatal("must rotate without submitting an excessive refund")
+	}
+}

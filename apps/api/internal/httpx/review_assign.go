@@ -399,11 +399,11 @@ func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, []str
 		}},
 		{"privacy_deadlines", func(ctx context.Context) error { return s.notifyPrivacyDeadlines(ctx, time.Now()) }},
 		{"settle_support_contracts", func(ctx context.Context) (err error) {
-			out.SupportSettled, err = s.settleSupportContracts(ctx)
+			out.SupportSettled, err = s.settleContracts(ctx, 1)
 			return err
 		}},
 		{"settle_in_person_contracts", func(ctx context.Context) (err error) {
-			out.InPersonSettled, err = s.settleInPersonContracts(ctx)
+			out.InPersonSettled, err = s.settleContracts(ctx, 2)
 			return err
 		}},
 		{"record_coach_earnings", func(ctx context.Context) (err error) {
