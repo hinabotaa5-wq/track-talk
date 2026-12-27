@@ -244,3 +244,28 @@ func fetchUSMajors(ctx context.Context, now time.Time, get func(context.Context,
 	}
 	return majors, errors.New("USATF: pagination limit exceeded")
 }
+
+// DueUSMajors は各大会の最新回から8か月後に主催者発表の確認を促す。
+func DueUSMajors(now time.Time) ([]DomesticMajor, error) {
+	return dueUSMajors(now, usEditions)
+}
+
+func dueUSMajors(now time.Time, editions []usEdition) ([]DomesticMajor, error) {
+	latest := map[string]DomesticMajor{}
+	for _, e := range editions {
+		m, err := e.major()
+		if err != nil {
+			return nil, err
+		}
+		if m.EndsOn.After(latest[m.Slug].EndsOn) {
+			latest[m.Slug] = m
+		}
+	}
+	var due []DomesticMajor
+	for _, m := range latest {
+		if !now.Before(m.EndsOn.AddDate(0, 8, 0)) {
+			due = append(due, m)
+		}
+	}
+	return due, nil
+}

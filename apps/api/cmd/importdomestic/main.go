@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -17,7 +18,18 @@ import (
 
 func main() {
 	dryRun := flag.Bool("dry-run", false, "print what would be stored without touching the database")
+	reminders := flag.Bool("schedule-reminders", false, "list US schedules due for review as JSON")
 	flag.Parse()
+	if *reminders {
+		due, err := competitions.DueUSMajors(time.Now().UTC())
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(due); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 
 	_ = godotenv.Load()
 	_ = godotenv.Load("../../.env")

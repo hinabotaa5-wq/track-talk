@@ -112,6 +112,23 @@ jobs:
         with:
           go-version-file: apps/api/go.mod
           cache-dependency-path: apps/api/go.sum
+      - name: Check next US editions
+        continue-on-error: true
+        working-directory: apps/api
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          go run ./cmd/importdomestic -schedule-reminders |
+            jq -r '.[]? | [.Slug, .Name, .SiteURL] | @tsv' |
+            while IFS=$'\t' read -r slug name site; do
+              title="[大会] $slug の次回日程を確認"
+              count=$(gh issue list --state open --search "in:title $slug" --limit 100 --json title |
+                jq --arg title "$title" '[.[] | select(.title == $title)] | length')
+              if [[ "$count" == 0 ]]; then
+                gh issue create --title "$title" --body "$name の主催者発表（$site）を確認し、発表済みなら usEditions に追記してください。"
+              fi
+            done
       - name: Import domestic majors
         working-directory: apps/api
         run: go run ./cmd/importdomestic
