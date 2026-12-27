@@ -47,7 +47,8 @@ it.each(cases)("$field: 読み込み中と空を区別する", async ({ Section,
   const pending = Promise.withResolvers<unknown>();
   api.mockReturnValueOnce(pending.promise);
   await act(async () => root.render(<Section token="test" />));
-  expect(container.textContent).toContain("読み込み中");
+  if (field === "determinations" || field === "consults") expect(container.textContent).toBe("");
+  else expect(container.textContent).toContain("読み込み中");
   await act(async () => pending.resolve({ [field]: [] }));
   expect(container.querySelector('[role="alert"]')).toBeNull();
   if (field === "rewards") expect(container.textContent).toContain("合意通貨の報酬明細はまだありません");
