@@ -88,6 +88,7 @@ it("keeps withdrawal available without posting consent", async () => {
   const button = [...div.querySelectorAll("button")].find((item) => item.textContent === "同意して続ける");
   expect(button?.disabled).toBe(true);
   expect(div.querySelector('a[href="/me/delete"]')?.textContent).toBe("退会の手続き");
+  expect(div.querySelector('a[href="/me/privacy"]')?.textContent).toBe("プライバシーの請求");
   expect(div.textContent).toContain("同意しない場合、本サービスを利用できません");
   expect(apiFetch.mock.calls.filter(([path, options]) => path.startsWith("/v1/me/consents/") && options?.method === "POST")).toEqual([]);
 });

@@ -1,5 +1,5 @@
 import { L } from "./i18n";
-// シューズ・スパイクのレビューを、書いた人の種目・レベル・足のサイズ・足幅・使い方で絞り込む。
+// シューズ・スパイクのレビューを、書いた人の種目・足幅で絞り込む。
 // 商品の公式ページの仕様は使わない(商品の更新でページが変わるため)。値のコードは API と同じ。
 
 import { appEvents } from "./practice-events";
@@ -29,9 +29,6 @@ export const reviewEvents = appEvents;
 // レビューを書くときの足のサイズ(22.0〜30.0cm、0.5cm刻み)。
 export const reviewFootSizes = Array.from({ length: 17 }, (_, i) => 22 + i * 0.5);
 
-// 絞り込みの足のサイズは 1cm 幅(「25cm台」= 25.0〜25.5cm)。
-const reviewSizeBands = Array.from({ length: 8 }, (_, i) => 22 + i);
-
 export type ReviewFilters = {
   event?: string;
   level?: string;
@@ -44,15 +41,11 @@ function pick<T extends readonly { value: string }[]>(options: T, raw: string | 
   return raw && options.some((item) => item.value === raw) ? raw : undefined;
 }
 
-// URL のクエリ(event・level・size・width・usage)から読む。知らない値は無視する。
+// URL から画面で選べる条件だけを読む。
 export function parseReviewFilters(sp: { get(key: string): string | null }): ReviewFilters {
-  const size = Number(sp.get("size"));
   return {
     event: pick(reviewEvents, sp.get("event")),
-    level: pick(reviewLevels, sp.get("level")),
-    size: reviewSizeBands.includes(size) ? size : undefined,
     width: pick(reviewFootWidths, sp.get("width")),
-    usage: pick(reviewUsages, sp.get("usage")),
   };
 }
 

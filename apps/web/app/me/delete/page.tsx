@@ -147,6 +147,7 @@ export default function DeleteAccountPage() {
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">{L("退会")}</h1>
         <p className="text-sm text-slate-300">{L("退会すると、次のデータが削除され、元に戻せません。")}</p>
+        <Link href="/me/privacy" className="block text-sm text-blue-300 underline">{L("プライバシーの請求")}</Link>
       </div>
       {coachLoadError ? (
         <div className="space-y-2 rounded-xl border border-amber-400/40 bg-amber-500/15 p-3 text-sm text-slate-300">

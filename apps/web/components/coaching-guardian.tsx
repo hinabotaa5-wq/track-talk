@@ -121,7 +121,8 @@ export function GuardianPersonalSection({ token }: { token: string }) {
     return d.contracts;
   }, [token]);
   const { items: contracts, reload } = useSectionList(load);
-  if (!contracts) return <SectionLoadStatus label={L("パーソナル指導")} failed={contracts === null} reload={reload} />;
+  if (contracts === undefined) return null;
+  if (contracts === null) return <SectionLoadStatus label={L("パーソナル指導")} failed reload={reload} />;
   if (contracts.length === 0) return null;
 
   return (

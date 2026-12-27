@@ -120,15 +120,17 @@ export function SenseNoteItem({
 }) {
   const lock = useActionLock();
   const confirmDialog = useConfirm();
+  const [deleteError, setDeleteError] = useState("");
 
   async function remove() {
     if (!(await confirmDialog(deleteConfirmOptions(L("この感覚メモ"))))) return;
     if (!lock.acquire()) return;
     try {
       const res = await apiFetch<{ stats: SenseNoteStats }>(`/v1/me/sense-notes/${note.id}`, { method: "DELETE", token });
+      setDeleteError("");
       onDeleted(note.id, res.stats);
     } catch (err) {
-      alert(apiErrorText(err, L("削除できませんでした")));
+      setDeleteError(apiErrorText(err, L("削除できませんでした")));
       lock.release();
     }
   }
@@ -142,6 +144,7 @@ export function SenseNoteItem({
           </span>
         ) : null}
         <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-100">{note.body}</p>
+        {deleteError && <p role="alert" className="text-sm text-red-400">{deleteError}</p>}
       </div>
       <div className="flex shrink-0 gap-1">
         <button

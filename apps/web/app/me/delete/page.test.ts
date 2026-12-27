@@ -158,6 +158,7 @@ describe("DeleteAccountPage", () => {
     const view = await renderPage();
     await act(async () => {});
     const text = view.div.textContent ?? "";
+    expect(view.div.querySelector('a[href="/me/privacy"]')?.textContent).toBe("プライバシーの請求");
     // (a) 進行中・未解決の対応がある間は退会できない。(b) 削除はその後。(c) 取引記録は保持。
     expect(text).toContain("終わっていないときは退会できません");
     expect(text).toContain("対応が終わったあとに退会すると、選手として受けた指導の文章は見返せなくなります");
