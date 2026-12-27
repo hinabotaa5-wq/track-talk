@@ -2,9 +2,12 @@ package httpx
 
 import (
 	"net/http"
+	"strings"
+
+	"github.com/google/uuid"
 )
 
-// 規約・プライバシーへの同意を拒否した利用者は、退会だけを利用できる（#1883 で保持管理は廃止）。
+// 規約・プライバシーへの同意を拒否した利用者は、退会とプライバシー請求を利用できる（#1883 で保持管理は廃止）。
 // 拒否記録の表名は video_retention_document_refusals のまま（既存記録を壊さない）。
 
 func (s *Server) refuseRetentionDocuments(w http.ResponseWriter, r *http.Request) {
@@ -32,11 +35,27 @@ ON CONFLICT (user_id) DO UPDATE SET version = excluded.version, refused_at = sta
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func isPrivacyAppealPath(path string) bool {
+	rest, ok := strings.CutPrefix(path, "/v1/me/privacy-requests/")
+	if !ok {
+		return false
+	}
+	id, ok := strings.CutSuffix(rest, "/appeal")
+	if !ok || len(id) != 36 {
+		return false
+	}
+	_, err := uuid.Parse(id)
+	return err == nil
+}
+
 func (s *Server) requireRetentionDecision(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		switch {
-		case path == "/v1/me" && (r.Method == http.MethodGet || r.Method == http.MethodDelete),
+		case path == "/v1/coach/me" && r.Method == http.MethodGet,
+			path == "/v1/me/privacy-requests" && (r.Method == http.MethodGet || r.Method == http.MethodPost),
+			r.Method == http.MethodPost && isPrivacyAppealPath(path),
+			path == "/v1/me" && (r.Method == http.MethodGet || r.Method == http.MethodDelete),
 			path == "/v1/me/residence" && r.Method == http.MethodGet,
 			path == "/v1/me/coach-email-code" || path == "/v1/me/coach-email-code/verify",
 			path == "/v1/me/consents/documents" || path == "/v1/me/consents/documents/refuse" || path == "/v1/me/consents/overseas":

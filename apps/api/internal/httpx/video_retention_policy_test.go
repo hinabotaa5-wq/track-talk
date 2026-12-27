@@ -13,7 +13,7 @@ import (
 )
 
 // 本体 #1883: 保持管理API（選択・同意・ダウンロード・文章書き出し・今すぐ削除）は廃止され、
-// どの経路も404になる。規約・プライバシーへの同意を拒否した利用者は退会だけを利用でき、
+// どの経路も404になる。規約・プライバシーへの同意を拒否した利用者は退会とプライバシー請求を利用でき、
 // 保持管理は拒否時の例外からも外れる。
 func TestVideoRetentionManagementRoutesRemovedAndRefusalGate(t *testing.T) {
 	retentionCloud(t)
@@ -42,7 +42,7 @@ func TestVideoRetentionManagementRoutesRemovedAndRefusalGate(t *testing.T) {
 		}
 	}
 
-	// 同意を拒否すると通常機能は403で止まり、案内は退会だけになる。保持管理経路自体は404。
+	// 同意を拒否すると通常機能は403で止まり、退会とプライバシー請求は残る。保持管理経路自体は404。
 	if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/documents/refuse", tu, nil); rec.Code != http.StatusNoContent {
 		t.Fatalf("refuse %d: %s", rec.Code, rec.Body)
 	}
@@ -57,7 +57,7 @@ func TestVideoRetentionManagementRoutesRemovedAndRefusalGate(t *testing.T) {
 		t.Fatalf("拒否時でも自分の情報は読めるはず: %d %s", rec.Code, rec.Body)
 	}
 
-	// 退会だけは拒否後も実行できる。
+	// 退会は拒否後も実行できる。
 	leaver := token(t, uuid.New())
 	if rec := doJSON(t, h, http.MethodGet, "/v1/me", leaver, nil); rec.Code != http.StatusOK {
 		t.Fatalf("leaver profile %d: %s", rec.Code, rec.Body)
