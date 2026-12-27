@@ -9,7 +9,7 @@ SELECT
  AND NOT EXISTS (SELECT 1 FROM coach_profiles c WHERE c.profile_id IN (r.coach_id,r.requested_coach_id) AND c.is_test))::bigint AS jpy_review,
  (SELECT count(*) FROM coaching_contracts
  WHERE (fulfillment_version=0 AND status IN ('active','suspended'))
-    OR (fulfillment_version IN (1,2) AND fulfillment_state='open'))::bigint AS contracts,
+    OR (fulfillment_version IN (1,2) AND fulfillment_state='open' AND status IN ('active','suspended','ended')))::bigint AS contracts,
  count(*)::bigint AS awaiting, coalesce(floor(extract(epoch from now()-min(created_at))/86400),0)::int AS oldest
 FROM inquiries WHERE source IN ('contact','feedback') AND responded_at IS NULL;
 
