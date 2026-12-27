@@ -86,7 +86,7 @@ func main() {
 	}
 	stop, done := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer done()
-	go svc.RunNoticeRetry(stop.Context())
+	go svc.RunNoticeRetry(stop)
 	go func() {
 		<-stop.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
