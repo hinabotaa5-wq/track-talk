@@ -167,6 +167,17 @@ jobs:
       - name: Storage cleanup setup script
         # deploy/cloud-run/storage-cleanup.sh を gcloud のスタブで確かめる（本体 #2017）。
         run: bash deploy/cloud-run/test_storage_cleanup.sh
+      - name: Scheduler secret setup script
+        run: bash deploy/cloud-run/test_scheduler_secret.sh
+      - name: Backup verification (unit)
+        working-directory: deploy/cloud-run/db-backup
+        run: python3 -m unittest -v test_verify
+      - name: Database roles (skip integration tests without a dedicated database)
+        working-directory: deploy/cloud-run/db-roles
+        run: env -u TEST_ADMIN_DATABASE_URL python3 -m unittest -v test_roles
+      - name: Uptime checks (unit)
+        working-directory: scripts
+        run: python3 -m unittest -v test_uptime
 
   web:
     runs-on: ubuntu-latest
