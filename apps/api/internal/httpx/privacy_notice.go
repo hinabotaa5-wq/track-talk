@@ -2,9 +2,9 @@ package httpx
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
-	"github.com/jackc/pgx/v5"
 	"log/slog"
 	"time"
 
@@ -12,6 +12,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/mail"
 	"github.com/hinata/track-talk/apps/api/internal/privacyops"
+	"github.com/jackc/pgx/v5"
 )
 
 // 異議は元の請求の期限・延長とは別に、異議を受け付けた日から数える。
@@ -41,8 +42,10 @@ func (s *Server) sendPrivacyNotice(ctx context.Context, id uuid.UUID, kind strin
 	title := map[string]string{"received": "受付", "week": "回答期限まで7日以内", "overdue": "回答期限超過"}[event]
 	msg := mail.Message{Subject: "プライバシー請求の" + title, Text: fmt.Sprintf("種類：%s\n受付日時：%s\n回答期限：%s\n請求ID：%s\n%s/privacy", kind, operatorNoticeTime(received), operatorNoticeTime(due), id, s.operatorAdminLink())}
 	key := fmt.Sprintf("privacy-%s-%s-%s-%d", id, phase, event, due.UnixMicro())
-	notice := operatorInAppNotice{Title: msg.Subject, Body: fmt.Sprintf("種類：%s\n回答期限：%s", kind, operatorNoticeTime(due)), URL: "/admin/privacy", Tag: key}
-	if err := s.privacyInAppOnce(ctx, id, key, notice); err != nil {
+	// 匿名化で請求IDが変わっても、元のIDと期限を記録に残さない。
+	appKey := fmt.Sprintf("privacy-app-%x", sha256.Sum256([]byte(key)))
+	notice := operatorInAppNotice{Title: msg.Subject, Body: fmt.Sprintf("種類：%s\n回答期限：%s", kind, operatorNoticeTime(due)), URL: "/admin/privacy", Tag: appKey}
+	if err := s.privacyInAppOnce(ctx, id, appKey, notice); err != nil {
 		slog.Error("privacy in-app notice failed", "privacy_request_id", id)
 	}
 	return s.notifyOperatorNotice(ctx, msg, key, "privacy_request_id", id.String())

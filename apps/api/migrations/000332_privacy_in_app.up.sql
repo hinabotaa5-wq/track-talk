@@ -1,5 +1,5 @@
 CREATE TABLE privacy_in_app_notices (
-    request_id uuid NOT NULL REFERENCES privacy_rights_requests(id) ON DELETE CASCADE,
+    request_id uuid NOT NULL REFERENCES privacy_rights_requests(id) ON UPDATE CASCADE ON DELETE CASCADE,
     notice_key text PRIMARY KEY,
     claimed_at timestamptz NOT NULL DEFAULT now(),
     sent boolean NOT NULL DEFAULT false
