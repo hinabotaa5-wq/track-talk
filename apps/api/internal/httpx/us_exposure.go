@@ -68,9 +68,9 @@ var (
 const usExposureUnpaidPerUser = 2
 
 // claimUSExposureIntent は注文作成tx内で購入意図を1件数える。
-// 戻り値 warn は8件警告を送るべき場合に その時点の上限を返す（警告なしは0）。
+// 警告が必要ならロック中に読んだ上限を返す。警告なしは0。
 // 期間未開始（起点未記録）なら errUSExposureNotStarted で止める。障害時もエラーを返し呼び出し側で止める（fail-closed）。
-// 障害（DB の読み書きの失敗）は usExposureAggregationError で包み、10件到達と区別して運営者へ知らせる（実行プロンプト A）。
+// 障害（DB の読み書きの失敗）は usExposureAggregationError で包み、上限到達と区別して運営者へ知らせる（実行プロンプト A）。
 func (s *Server) claimUSExposureIntent(ctx context.Context, q *db.Queries, owner uuid.UUID, orderID string, now time.Time) (warn int32, err error) {
 	state, err := q.GetUSExposureStateForUpdate(ctx)
 	if err != nil {

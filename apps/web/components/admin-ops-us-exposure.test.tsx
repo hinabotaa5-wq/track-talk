@@ -55,8 +55,8 @@ it("shows the current count and that nothing is stopped", async () => {
   expect(container.querySelector("[data-halt-reason]")).toBeNull();
 });
 
-it("shows the 10-order stop with its release condition", async () => {
-  await render(Promise.resolve({ ...base, count: 10, warned_at: "2026-12-22T00:00:00Z", halted: true, halt_reason: "limit_reached" }));
+it("shows the configured limit stop with its release condition", async () => {
+  await render(Promise.resolve({ ...base, count: base.limit_count, warned_at: "2026-12-22T00:00:00Z", halted: true, halt_reason: "limit_reached" }));
   const halt = container.querySelector("[data-halt-reason]");
   expect(halt?.getAttribute("data-halt-reason")).toBe("limit_reached");
   expect(halt?.textContent).toContain("停止理由: 上限到達");
