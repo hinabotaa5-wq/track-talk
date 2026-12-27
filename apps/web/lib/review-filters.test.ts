@@ -11,10 +11,16 @@ import {
 describe("review filters", () => {
   it("reads only known values from the URL", () => {
     const filters = parseReviewFilters(new URLSearchParams("event=100m&level=pro&size=25&width=wide&usage=race&q=x"));
-    expect(filters).toEqual({ event: "100m", level: undefined, size: 25, width: "wide", usage: "race" });
-    expect(activeReviewFilterCount(filters)).toBe(4);
+    expect(filters).toEqual({ event: "100m", width: "wide" });
+    expect(activeReviewFilterCount(filters)).toBe(2);
     expect(parseReviewFilters(new URLSearchParams("size=31")).size).toBeUndefined();
     expect(activeReviewFilterCount(parseReviewFilters(new URLSearchParams("")))).toBe(0);
+  });
+
+  it("ignores hidden filters in old links", () => {
+    const filters = parseReviewFilters(new URLSearchParams("level=adult&footSize=25&size=25&usage=race"));
+    expect(activeReviewFilterCount(filters)).toBe(0);
+    expect(reviewFiltersApiQuery(filters).toString()).toBe("");
   });
 
   it("turns a size band into the API's range", () => {
@@ -31,7 +37,7 @@ describe("review filters", () => {
     expect(withReviewFilters("/reviews/abc", { event: "100m", size: 26 })).toBe("/reviews/abc?event=100m&size=26");
     expect(withReviewFilters("/reviews/abc", {})).toBe("/reviews/abc");
     // URL に載せたものを読み直すと同じになる。
-    const filters = { event: "long-jump", level: "adult", size: 27, width: "narrow", usage: "both" };
+    const filters = { event: "long-jump", width: "narrow" };
     expect(parseReviewFilters(reviewFiltersQuery(filters))).toEqual(filters);
   });
 
