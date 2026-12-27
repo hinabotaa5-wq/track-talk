@@ -170,9 +170,9 @@ export const en: Readonly<Record<string, string>> = {
   "再開できませんでした": "Could not resume sales",
   // 実行プロンプト A 米国露出カウンタの停止の可視化（運用監視）。
   "米国露出カウンタ": "US exposure counter",
-  "10件到達": "10-order limit reached",
+  "上限到達": "purchase intent limit reached",
   "露出期間が未開始（起点が未記録）": "Exposure window not started (no start recorded)",
-  "集計障害（10件到達ではありません）": "Counting failure (not the 10-order limit)",
+  "集計障害（上限到達ではありません）": "Counting failure (not the purchase intent limit)",
   "時間経過や支払い画面の失効で直近168時間の件数が上限を下回ると、自動で再開します。": "Sales resume automatically when the rolling 168-hour count drops below the limit as time passes or unpaid checkouts expire.",
   "運営者が露出期間を開始するまで止まります。": "Sales stay stopped until an operator starts the exposure window.",
   "集計（データベースの読み書き）が回復すると自動で再開します。回復までは米国の注文を受け付けません（fail-closed）。": "Resumes automatically once counting (database reads and writes) recovers. Until then, US orders are not accepted (fail-closed).",

@@ -87,9 +87,9 @@ export function OpsMonitoringView({ data }: { data: OpsMonitoring }) {
   );
 }
 
-// 実行プロンプト A（2026-12-23）: 米国露出カウンタ（8件警告・10件停止・168時間・fail-closed）の
+// 実行プロンプト A（2026-12-23）: 米国露出カウンタ（警告・上限停止・168時間・fail-closed）の
 // 現在値・停止の有無・停止理由・解除の条件を運営者が確認できるようにする。表示だけで操作は置かない
-// （手動解除ボタンは作らない）。集計障害は10件到達と分けて出す。
+// （手動解除ボタンは作らない）。集計障害は上限到達と分けて出す。
 export type USExposureStatus = {
   count: number;
   limit_count: number;
@@ -108,11 +108,11 @@ export type USExposureStatus = {
 function usExposureHaltLabel(reason: USExposureStatus["halt_reason"]): string {
   switch (reason) {
     case "limit_reached":
-      return L("10件到達");
+      return L("上限到達");
     case "not_started":
       return L("露出期間が未開始（起点が未記録）");
     case "aggregation_error":
-      return L("集計障害（10件到達ではありません）");
+      return L("集計障害（上限到達ではありません）");
     default:
       return "";
   }

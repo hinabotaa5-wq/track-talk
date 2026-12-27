@@ -159,7 +159,7 @@ func (s *Server) noteUSExposureResult(ctx context.Context, err error) {
 	switch reason {
 	case usExposureHaltLimit:
 		subject = "米国露出が上限に達し、米国の注文を止めました"
-		body = fmt.Sprintf("停止理由：10件到達（直近168時間の露出上限 %d件）。新しい米国の注文を受け付けていません。", state.LimitCount)
+		body = fmt.Sprintf("停止理由：上限到達（直近168時間の露出上限 %d件）。新しい米国の注文を受け付けていません。", state.LimitCount)
 	case usExposureHaltNotStarted:
 		subject = "米国露出の期間が未開始のため、米国の注文を止めています"
 		body = "停止理由：露出期間の起点が未記録（fail-closed）。新しい米国の注文を受け付けていません。"
@@ -186,7 +186,7 @@ func (s *Server) noteUSExposureAggregationFailure(ctx context.Context, err error
 	}
 	msg := mail.Message{
 		Subject: "[TrackTalk] 米国露出カウンタを集計できず、米国の注文を止めています",
-		Text: "停止理由：集計障害（露出カウンタの読み書きに失敗。10件到達ではありません）。fail-closed のため新しい米国の注文を受け付けていません。\n" +
+		Text: "停止理由：集計障害（露出カウンタの読み書きに失敗。上限到達ではありません）。fail-closed のため新しい米国の注文を受け付けていません。\n" +
 			"解除の条件：" + usExposureReleaseCondition(usExposureHaltAggregation) + "\n" +
 			"この通知は障害が続く間は繰り返しません（集計が一度回復したあと再び失敗したら、改めて送ります）。\n既存注文の履行・返金は止めていません。\n管理画面：" + s.operatorAdminLink(),
 	}

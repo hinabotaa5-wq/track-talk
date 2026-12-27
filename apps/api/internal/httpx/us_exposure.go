@@ -68,56 +68,58 @@ var (
 const usExposureUnpaidPerUser = 2
 
 // claimUSExposureIntent は注文作成tx内で購入意図を1件数える。
-// 戻り値 warn は8件警告を送るべき場合に true。
+// 戻り値 warn は8件警告を送るべき場合に その時点の上限を返す（警告なしは0）。
 // 期間未開始（起点未記録）なら errUSExposureNotStarted で止める。障害時もエラーを返し呼び出し側で止める（fail-closed）。
 // 障害（DB の読み書きの失敗）は usExposureAggregationError で包み、10件到達と区別して運営者へ知らせる（実行プロンプト A）。
-func (s *Server) claimUSExposureIntent(ctx context.Context, q *db.Queries, owner uuid.UUID, orderID string, now time.Time) (warn bool, err error) {
+func (s *Server) claimUSExposureIntent(ctx context.Context, q *db.Queries, owner uuid.UUID, orderID string, now time.Time) (warn int32, err error) {
 	state, err := q.GetUSExposureStateForUpdate(ctx)
 	if err != nil {
-		return false, wrapUSExposureAggregation(err)
+		return 0, wrapUSExposureAggregation(err)
 	}
 	if state.StartedAt == nil {
-		return false, &usExposureBlocked{cause: errUSExposureNotStarted, state: state}
+		return 0, &usExposureBlocked{cause: errUSExposureNotStarted, state: state}
 	}
 	since := now.Add(-usExposureWindow)
 	// 期間行のロック下で再送を除外し、利用者別、全体の順で数える。
 	exists, err := usExposureIntentExists(ctx, q, orderID)
 	if err != nil || exists {
-		return false, wrapUSExposureAggregation(err)
+		return 0, wrapUSExposureAggregation(err)
 	}
 	unpaid, err := q.CountUnpaidUSExposureIntentsForUser(ctx, db.CountUnpaidUSExposureIntentsForUserParams{UserID: owner, Since: since})
 	if err != nil {
-		return false, wrapUSExposureAggregation(err)
+		return 0, wrapUSExposureAggregation(err)
 	}
 	if unpaid >= usExposureUnpaidPerUser {
-		return false, errUSExposureUserLimit
+		return 0, errUSExposureUserLimit
 	}
 	count, err := q.CountUSExposureIntents(ctx, since)
 	if err != nil {
-		return false, wrapUSExposureAggregation(err)
+		return 0, wrapUSExposureAggregation(err)
 	}
 	if count >= int64(state.LimitCount) {
-		return false, &usExposureBlocked{cause: errUSExposureLimit, state: state}
+		return 0, &usExposureBlocked{cause: errUSExposureLimit, state: state}
 	}
 	inserted, err := q.InsertUSExposureIntent(ctx, db.InsertUSExposureIntentParams{OrderID: orderID, CountedAt: now})
 	if err != nil {
-		return false, wrapUSExposureAggregation(err)
+		return 0, wrapUSExposureAggregation(err)
 	}
 	if inserted == 0 {
-		return false, nil
+		return 0, nil
 	}
 	// ロック下で閾値をまたぐ注文だけが通知する。warned_at は最後の警告時刻。
 	if count+1 == usExposureWarnAt {
 		marked, err := q.MarkUSExposureWarned(ctx)
 		if err != nil {
-			return false, wrapUSExposureAggregation(err)
+			return 0, wrapUSExposureAggregation(err)
 		}
-		warn = marked > 0
+		if marked > 0 {
+			warn = state.LimitCount
+		}
 	}
 	// 上限に達するたびに停止メールの冪等キーを更新する。
 	if count+1 == int64(state.LimitCount) {
 		if err := q.MarkUSExposureLimitReached(ctx); err != nil {
-			return false, wrapUSExposureAggregation(err)
+			return 0, wrapUSExposureAggregation(err)
 		}
 	}
 	return warn, nil
