@@ -122,3 +122,20 @@ it("keeps pasted text, focuses the first overflow and allows a corrected submiss
     await view.unmount();
   }
 });
+
+// 本体 #2586：AnswerLengthCounter も上限ちょうどは黄色で、赤は超過だけ。
+it("AnswerLengthCounter is amber at the limit and red only over it", async () => {
+  const view = await render(
+    <AnswerLengthCounter value={"あ".repeat(2000)} maxChars={2000} japanese minCount={2000} min={200} minRemaining={0} />,
+  );
+  try {
+    expect(view.host.innerHTML).toContain("text-amber-300");
+    expect(view.host.innerHTML).not.toContain("text-red-400");
+    await view.rerender(
+      <AnswerLengthCounter value={"あ".repeat(2001)} maxChars={2000} japanese minCount={2001} min={200} minRemaining={0} />,
+    );
+    expect(view.host.innerHTML).toContain("text-red-400");
+  } finally {
+    await view.unmount();
+  }
+});
