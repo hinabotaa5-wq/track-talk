@@ -238,6 +238,10 @@ func TestSupportRefundBalanceChangedAfterReservation(t *testing.T) {
 			if len(identityViewMails(uuid.MustParse(id))) != 1 {
 				t.Fatal("expected one alert")
 			}
+			list := doJSON(t, h, "GET", "/v1/admin/coaching/contracts", adminToken(t, h), nil)
+			if list.Code != 200 || !strings.Contains(list.Body.String(), `"refund_amount_yen":9000`) {
+				t.Fatal("保存金額が一覧にない", list.Code)
+			}
 			var rotated bool
 			queryRowArgs(t, "SELECT fulfillment_state='refund_pending' AND updated_at>now()-interval '1 hour' FROM coaching_contracts WHERE id=$1", []any{id}, &rotated)
 			if !rotated || len(f.refundList()) != 1 {

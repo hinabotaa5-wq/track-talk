@@ -482,6 +482,7 @@ func (s *Server) adminRefundSupport(w http.ResponseWriter, r *http.Request, id u
 		return
 	}
 	out := s.contractJSON(ct)
+	out["refund_amount_yen"] = ct.SupportRefundAmountYen
 	if err := s.attachPayment(r.Context(), out, id); err != nil {
 		MapDBError(w, err)
 		return

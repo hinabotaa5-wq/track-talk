@@ -129,7 +129,7 @@ func (q *Queries) AcceptCoachingContract(ctx context.Context, arg AcceptCoaching
 const adminListCoachingContracts = `-- name: AdminListCoachingContracts :many
 SELECT
     ct.id, ct.plan_title, ct.plan_kind, ct.duration_days, ct.price_yen, ct.minor, ct.status,
-    ct.starts_at, ct.ends_at, ct.created_at, ct.payment_required,ct.fulfillment_version,ct.fulfillment_state,
+    ct.starts_at, ct.ends_at, ct.created_at, ct.payment_required,ct.fulfillment_version,ct.fulfillment_state, ct.support_refund_amount_yen AS refund_amount_yen,
     COALESCE(ct.video_reviews,0)::int+ct.call_count::int AS total_units,
     (CASE WHEN ct.fulfillment_state='settled' THEN ct.delivered_video_count+ct.delivered_call_count ELSE ((SELECT count(*) FROM coaching_video_reviews v WHERE v.contract_id=ct.id AND v.answer_id IS NOT NULL)+(SELECT count(*) FROM coaching_calls c WHERE c.contract_id=ct.id AND c.status='completed')) END)::int AS delivered_units,
     COALESCE((SELECT pay.status FROM coaching_payments pay WHERE pay.contract_id = ct.id AND pay.status <> 'pending'
@@ -161,6 +161,7 @@ type AdminListCoachingContractsRow struct {
 	PaymentRequired    bool       `json:"payment_required"`
 	FulfillmentVersion int16      `json:"fulfillment_version"`
 	FulfillmentState   string     `json:"fulfillment_state"`
+	RefundAmountYen    *int32     `json:"refund_amount_yen"`
 	TotalUnits         int32      `json:"total_units"`
 	DeliveredUnits     int32      `json:"delivered_units"`
 	PaymentStatus      string     `json:"payment_status"`
@@ -197,6 +198,7 @@ func (q *Queries) AdminListCoachingContracts(ctx context.Context) ([]AdminListCo
 			&i.PaymentRequired,
 			&i.FulfillmentVersion,
 			&i.FulfillmentState,
+			&i.RefundAmountYen,
 			&i.TotalUnits,
 			&i.DeliveredUnits,
 			&i.PaymentStatus,

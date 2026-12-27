@@ -652,6 +652,7 @@ export type CoachingPayment = {
 
 // 運営のパーソナル指導の一覧。会話の中身は含まない。
 export type AdminCoachingContract = {
+  refund_amount_yen?: number | null;
   fulfillment_version?: number;
   fulfillment_state?: string;
   delivered_units?: number;
