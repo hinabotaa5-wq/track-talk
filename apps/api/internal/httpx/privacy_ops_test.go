@@ -153,6 +153,13 @@ func TestPrivacyOpsDenyAndAppeal(t *testing.T) {
 			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
 		}
 	}
+	tuEmail := privacyTokenWithEmail(t, user, "privacy-refused@example.com")
+	if rec := doJSON(t, h, http.MethodGet, "/v1/me/promotional-email", tuEmail, nil); rec.Code != http.StatusOK {
+		t.Fatalf("promotional status after refusal: %d %s", rec.Code, rec.Body)
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/me/promotional-email/opt-out", tuEmail, nil); rec.Code != http.StatusOK {
+		t.Fatalf("promotional opt-out after refusal: %d %s", rec.Code, rec.Body)
+	}
 	for _, route := range []struct {
 		method, path string
 		want         int

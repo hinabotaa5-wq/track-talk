@@ -4,6 +4,10 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  "受付済み": "Received",
+  "対応中": "In progress",
+  "異議受付済み": "Appeal received",
+  "異議を申し立てられませんでした": "Couldn't file your appeal",
   "送金対象・金額・参照番号を確認してください": "Check the selected rewards, amount, and transfer reference.",
   "この送金参照番号は記録済みです": "This transfer reference has already been recorded.",
   "送金対象と金額を再確認してください": "Check the selected rewards and amount again.",
