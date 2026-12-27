@@ -84,6 +84,7 @@ SET status = 'refunded',
 WHERE id = $1 AND status IN ('active', 'suspended')
 RETURNING *;
 
+-- 条件変更時は admin_ops.sql の OpsRefunds も更新する。
 -- name: ListSilentPaidContracts :many
 -- 支払いが済んで始まってから72時間、コーチが1通も書いていないもの。全額を返金して閉じる。
 -- 運営が止めていた時間(コーチは書けない)は数えない。再開で終了日をその分延ばすので、終了日から期間を引いた時を始まりとみなす。
@@ -97,6 +98,7 @@ WHERE ct.status = 'active' AND ct.payment_required AND ct.fulfillment_version=0
 ORDER BY (SELECT max(pay.updated_at) FROM coaching_payments pay WHERE pay.contract_id = ct.id AND pay.status = 'paid'), ct.id
 LIMIT 50;
 
+-- 条件変更時は admin_ops.sql の OpsRefunds も更新する。
 -- name: ListUnstartedPaidPayments :many
 -- 支払いは済んだのに期間が始まらなかったもの（期限を過ぎてから払った、二重に払った）。返金し損ねたものを拾う。
 -- 始めないと決めた支払い（must_refund）は、契約がほかの支払いで始まっていても返金し終えるまで拾う。

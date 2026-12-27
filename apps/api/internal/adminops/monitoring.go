@@ -373,8 +373,9 @@ func (g *SalesGate) Resume(role Role, actorID string, confirmed []string, at tim
 	return nil
 }
 
-// RefundWait is one approved refund awaiting execution.
+// RefundWait is one refund obligation awaiting execution.
 type RefundWait struct {
+	Source     string
 	OrderID    string
 	ApprovedAt time.Time
 	ExecutedAt time.Time // zero while execution is pending
@@ -387,6 +388,7 @@ const RefundExecutionWarnAfter = 14 * 24 * time.Hour
 
 // Warning is one monitoring warning.
 type Warning struct {
+	Source  string
 	Kind    string
 	Target  string
 	Age     time.Duration
@@ -402,10 +404,7 @@ type Metrics struct {
 	Warnings             []Warning
 }
 
-// Snapshot computes metrics at now. A refund approved but unexecuted for
-// 14 days or more produces a warning per order; executed refunds and
-// younger approvals do not. Support items awaiting a first reply beyond
-// the two-business-day target are counted by the adapter and passed in.
+// Snapshot は起点不明も即警告する。未返信は営業日で判定せず全件を数える。
 func Snapshot(now time.Time, openOrders, supportAwaitingReply int, refunds []RefundWait) Metrics {
 	m := Metrics{OpenOrders: openOrders, SupportAwaitingReply: supportAwaitingReply}
 	for _, r := range refunds {
@@ -413,21 +412,29 @@ func Snapshot(now time.Time, openOrders, supportAwaitingReply int, refunds []Ref
 			continue
 		}
 		age := now.Sub(r.ApprovedAt)
-		if age < 0 {
+		if r.ApprovedAt.IsZero() {
+			age = -24 * time.Hour
+		} else if age < 0 {
 			age = 0
 		}
 		m.PendingRefunds++
 		if age > m.OldestRefundWait {
 			m.OldestRefundWait = age
 		}
-		if age >= RefundExecutionWarnAfter {
+		if age >= RefundExecutionWarnAfter || r.ApprovedAt.IsZero() {
+			detail := fmt.Sprintf("%d日間滞留", int(age.Hours()/24))
+			if r.Source == "release" {
+				detail = fmt.Sprintf("支払いから%d日未解放", int(age.Hours()/24))
+			}
+			if r.ApprovedAt.IsZero() {
+				detail = "起点不明"
+			}
+
 			m.Warnings = append(m.Warnings, Warning{
 				Kind:   "refund_execution_backlog",
 				Target: r.OrderID,
 				Age:    age,
-				Message: fmt.Sprintf(
-					"approved refund for order %s has awaited execution for %d days (threshold 14)",
-					r.OrderID, int(age.Hours()/24)),
+				Source: r.Source, Message: fmt.Sprintf("%s %s：%s", RefundLabel(r.Source), r.OrderID, detail),
 			})
 		}
 	}
@@ -438,4 +445,8 @@ func Snapshot(now time.Time, openOrders, supportAwaitingReply int, refunds []Ref
 		return m.Warnings[i].Target < m.Warnings[j].Target
 	})
 	return m
+}
+
+func RefundLabel(source string) string {
+	return map[string]string{"us": "米国単位", "review": "円建て添削", "release": "添削支払い", "consultation": "追加質問", "support": "大会サポート・対面", "plan": "未開始・重複・無応答の支払い"}[source]
 }

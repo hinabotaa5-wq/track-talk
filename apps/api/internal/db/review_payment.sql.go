@@ -633,6 +633,7 @@ ORDER BY pay.updated_at, pay.id
 LIMIT 50
 `
 
+// 条件変更時は admin_ops.sql の OpsRefunds も更新する。
 // 取り消すか返金する支払い: 目安を過ぎた依頼のもの、支払いが遅れて始められなかったもの、二重の支払い、依頼が消えたもの。
 func (q *Queries) ListReviewPaymentsToRelease(ctx context.Context) ([]ReviewPayment, error) {
 	rows, err := q.db.Query(ctx, listReviewPaymentsToRelease)

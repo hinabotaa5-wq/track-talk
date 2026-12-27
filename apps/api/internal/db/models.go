@@ -758,6 +758,7 @@ type CoachingContract struct {
 	TextLegacyDeleteAt             *time.Time  `json:"text_legacy_delete_at"`
 	TextRetentionAthleteConsentAt  *time.Time  `json:"text_retention_athlete_consent_at"`
 	TextRetentionCoachConsentAt    *time.Time  `json:"text_retention_coach_consent_at"`
+	SupportRefundPendingSince      *time.Time  `json:"support_refund_pending_since"`
 }
 
 type CoachingContractConsent struct {
@@ -2027,6 +2028,13 @@ type PrivacyConsent struct {
 	Kind        string    `json:"kind"`
 	Version     string    `json:"version"`
 	ConsentedAt time.Time `json:"consented_at"`
+}
+
+type PrivacyInAppNotice struct {
+	RequestID uuid.UUID `json:"request_id"`
+	NoticeKey string    `json:"notice_key"`
+	ClaimedAt time.Time `json:"claimed_at"`
+	Sent      bool      `json:"sent"`
 }
 
 type PrivacyPropagationRecord struct {

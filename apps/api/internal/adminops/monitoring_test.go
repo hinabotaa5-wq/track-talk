@@ -273,3 +273,11 @@ func TestPermissionMatrix(t *testing.T) {
 		t.Fatal("unknown role/action allowed")
 	}
 }
+
+func TestRefundSourceWarning(t *testing.T) {
+	now := time.Now()
+	m := Snapshot(now, 0, 0, []RefundWait{{OrderID: "a", Source: "release", ApprovedAt: now.Add(-RefundExecutionWarnAfter)}, {OrderID: "b", Source: "support"}})
+	if len(m.Warnings) != 2 || m.Warnings[0].Message != "添削支払い a：支払いから14日未解放" || m.Warnings[1].Message != "大会サポート・対面 b：起点不明" {
+		t.Fatal(m)
+	}
+}

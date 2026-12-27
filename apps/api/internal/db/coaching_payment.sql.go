@@ -190,7 +190,7 @@ func (q *Queries) HasUnrefundedCoachingPayment(ctx context.Context, contractID *
 }
 
 const listSilentPaidContracts = `-- name: ListSilentPaidContracts :many
-SELECT ct.id, ct.plan_id, ct.coach_id, ct.requester_id, ct.plan_kind, ct.plan_title, ct.duration_days, ct.price_yen, ct.event, ct.goal, ct.current_record, ct.message, ct.minor, ct.status, ct.respond_by, ct.responded_at, ct.starts_at, ct.ends_at, ct.created_at, ct.updated_at, ct.start_by, ct.suspended_at, ct.payment_required, ct.messages_purged_at, ct.video_reviews, ct.menu_updates, ct.reply_formats, ct.start_on_first_video, ct.clock_started_at, ct.service_type, ct.plan_description, ct.additional_consultation_price_yen, ct.competition_name, ct.competition_date, ct.support_start_date, ct.call_count, ct.call_minutes, ct.fulfillment_version, ct.fulfillment_state, ct.support_refund_amount_yen, ct.support_refund_attempt_id, ct.support_refund_reason, ct.delivered_video_count, ct.delivered_call_count, ct.venue_area, ct.venue_name, ct.session_count, ct.session_minutes, ct.travel_fee_yen, ct.max_participants, ct.delivered_session_count, ct.preferred_dates, ct.support_end_cause, ct.support_end_on, ct.support_coach_hold, ct.videos_purged_at, ct.retention_hold_at, ct.close_notice_at, ct.absence_from, ct.absence_return_on, ct.absence_days, ct.retention_anchor_at, ct.video_retention_until, ct.coach_material_retention_until, ct.retention_policy, ct.retention_selection_deadline, ct.video_deletion_requested_at, ct.video_deletion_requested_by, ct.retention_access_closed, ct.retention_was_held, ct.text_retention_policy, ct.text_legacy_delete_at, ct.text_retention_athlete_consent_at, ct.text_retention_coach_consent_at FROM coaching_contracts ct
+SELECT ct.id, ct.plan_id, ct.coach_id, ct.requester_id, ct.plan_kind, ct.plan_title, ct.duration_days, ct.price_yen, ct.event, ct.goal, ct.current_record, ct.message, ct.minor, ct.status, ct.respond_by, ct.responded_at, ct.starts_at, ct.ends_at, ct.created_at, ct.updated_at, ct.start_by, ct.suspended_at, ct.payment_required, ct.messages_purged_at, ct.video_reviews, ct.menu_updates, ct.reply_formats, ct.start_on_first_video, ct.clock_started_at, ct.service_type, ct.plan_description, ct.additional_consultation_price_yen, ct.competition_name, ct.competition_date, ct.support_start_date, ct.call_count, ct.call_minutes, ct.fulfillment_version, ct.fulfillment_state, ct.support_refund_amount_yen, ct.support_refund_attempt_id, ct.support_refund_reason, ct.delivered_video_count, ct.delivered_call_count, ct.venue_area, ct.venue_name, ct.session_count, ct.session_minutes, ct.travel_fee_yen, ct.max_participants, ct.delivered_session_count, ct.preferred_dates, ct.support_end_cause, ct.support_end_on, ct.support_coach_hold, ct.videos_purged_at, ct.retention_hold_at, ct.close_notice_at, ct.absence_from, ct.absence_return_on, ct.absence_days, ct.retention_anchor_at, ct.video_retention_until, ct.coach_material_retention_until, ct.retention_policy, ct.retention_selection_deadline, ct.video_deletion_requested_at, ct.video_deletion_requested_by, ct.retention_access_closed, ct.retention_was_held, ct.text_retention_policy, ct.text_legacy_delete_at, ct.text_retention_athlete_consent_at, ct.text_retention_coach_consent_at, ct.support_refund_pending_since FROM coaching_contracts ct
 WHERE ct.status = 'active' AND ct.payment_required AND ct.fulfillment_version=0
   AND ct.ends_at - make_interval(days => ct.duration_days + ct.absence_days) <= now() - interval '72 hours'
   AND NOT EXISTS (SELECT 1 FROM coaching_messages m WHERE m.contract_id = ct.id AND m.sender_role = 'coach' AND m.system_kind IS NULL)
@@ -199,6 +199,7 @@ ORDER BY (SELECT max(pay.updated_at) FROM coaching_payments pay WHERE pay.contra
 LIMIT 50
 `
 
+// 条件変更時は admin_ops.sql の OpsRefunds も更新する。
 // 支払いが済んで始まってから72時間、コーチが1通も書いていないもの。全額を返金して閉じる。
 // 運営が止めていた時間(コーチは書けない)は数えない。再開で終了日をその分延ばすので、終了日から期間を引いた時を始まりとみなす。
 // 最初の動画から数えるプランは、動画が届いた時（7日届かなければ8日目）が始まりになる。
@@ -287,6 +288,7 @@ func (q *Queries) ListSilentPaidContracts(ctx context.Context) ([]CoachingContra
 			&i.TextLegacyDeleteAt,
 			&i.TextRetentionAthleteConsentAt,
 			&i.TextRetentionCoachConsentAt,
+			&i.SupportRefundPendingSince,
 		); err != nil {
 			return nil, err
 		}
@@ -313,6 +315,7 @@ ORDER BY pay.updated_at, pay.id
 LIMIT 50
 `
 
+// 条件変更時は admin_ops.sql の OpsRefunds も更新する。
 // 支払いは済んだのに期間が始まらなかったもの（期限を過ぎてから払った、二重に払った）。返金し損ねたものを拾う。
 // 始めないと決めた支払い（must_refund）は、契約がほかの支払いで始まっていても返金し終えるまで拾う。
 // 二重払いの判定で数える「先の支払い」には、始めないと決めた支払いを含めない（その支払いで期間は始まっていない）。
@@ -481,7 +484,7 @@ SET status = 'refunded',
     ends_at = LEAST(ends_at, now()),
     updated_at = now()
 WHERE id = $1 AND status IN ('active', 'suspended')
-RETURNING id, plan_id, coach_id, requester_id, plan_kind, plan_title, duration_days, price_yen, event, goal, current_record, message, minor, status, respond_by, responded_at, starts_at, ends_at, created_at, updated_at, start_by, suspended_at, payment_required, messages_purged_at, video_reviews, menu_updates, reply_formats, start_on_first_video, clock_started_at, service_type, plan_description, additional_consultation_price_yen, competition_name, competition_date, support_start_date, call_count, call_minutes, fulfillment_version, fulfillment_state, support_refund_amount_yen, support_refund_attempt_id, support_refund_reason, delivered_video_count, delivered_call_count, venue_area, venue_name, session_count, session_minutes, travel_fee_yen, max_participants, delivered_session_count, preferred_dates, support_end_cause, support_end_on, support_coach_hold, videos_purged_at, retention_hold_at, close_notice_at, absence_from, absence_return_on, absence_days, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at
+RETURNING id, plan_id, coach_id, requester_id, plan_kind, plan_title, duration_days, price_yen, event, goal, current_record, message, minor, status, respond_by, responded_at, starts_at, ends_at, created_at, updated_at, start_by, suspended_at, payment_required, messages_purged_at, video_reviews, menu_updates, reply_formats, start_on_first_video, clock_started_at, service_type, plan_description, additional_consultation_price_yen, competition_name, competition_date, support_start_date, call_count, call_minutes, fulfillment_version, fulfillment_state, support_refund_amount_yen, support_refund_attempt_id, support_refund_reason, delivered_video_count, delivered_call_count, venue_area, venue_name, session_count, session_minutes, travel_fee_yen, max_participants, delivered_session_count, preferred_dates, support_end_cause, support_end_on, support_coach_hold, videos_purged_at, retention_hold_at, close_notice_at, absence_from, absence_return_on, absence_days, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, support_refund_pending_since
 `
 
 // 返金して、期間の途中で閉じる。
@@ -563,6 +566,7 @@ func (q *Queries) RefundCoachingContract(ctx context.Context, id uuid.UUID) (Coa
 		&i.TextLegacyDeleteAt,
 		&i.TextRetentionAthleteConsentAt,
 		&i.TextRetentionCoachConsentAt,
+		&i.SupportRefundPendingSince,
 	)
 	return i, err
 }
@@ -578,7 +582,7 @@ WHERE ct.id = $1 AND ct.payment_required AND ct.status = 'accepted'
   AND (ct.competition_date IS NULL OR (ct.competition_date+1)::timestamp AT TIME ZONE 'Asia/Tokyo'>now())
   AND (NOT ct.minor OR EXISTS (
       SELECT 1 FROM coaching_contract_consents c WHERE c.contract_id = ct.id AND c.party = 'guardian'))
-RETURNING id, plan_id, coach_id, requester_id, plan_kind, plan_title, duration_days, price_yen, event, goal, current_record, message, minor, status, respond_by, responded_at, starts_at, ends_at, created_at, updated_at, start_by, suspended_at, payment_required, messages_purged_at, video_reviews, menu_updates, reply_formats, start_on_first_video, clock_started_at, service_type, plan_description, additional_consultation_price_yen, competition_name, competition_date, support_start_date, call_count, call_minutes, fulfillment_version, fulfillment_state, support_refund_amount_yen, support_refund_attempt_id, support_refund_reason, delivered_video_count, delivered_call_count, venue_area, venue_name, session_count, session_minutes, travel_fee_yen, max_participants, delivered_session_count, preferred_dates, support_end_cause, support_end_on, support_coach_hold, videos_purged_at, retention_hold_at, close_notice_at, absence_from, absence_return_on, absence_days, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at
+RETURNING id, plan_id, coach_id, requester_id, plan_kind, plan_title, duration_days, price_yen, event, goal, current_record, message, minor, status, respond_by, responded_at, starts_at, ends_at, created_at, updated_at, start_by, suspended_at, payment_required, messages_purged_at, video_reviews, menu_updates, reply_formats, start_on_first_video, clock_started_at, service_type, plan_description, additional_consultation_price_yen, competition_name, competition_date, support_start_date, call_count, call_minutes, fulfillment_version, fulfillment_state, support_refund_amount_yen, support_refund_attempt_id, support_refund_reason, delivered_video_count, delivered_call_count, venue_area, venue_name, session_count, session_minutes, travel_fee_yen, max_participants, delivered_session_count, preferred_dates, support_end_cause, support_end_on, support_coach_hold, videos_purged_at, retention_hold_at, close_notice_at, absence_from, absence_return_on, absence_days, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, support_refund_pending_since
 `
 
 // 支払いが済んだら、その時から期間が始まる。18歳未満は保護者の同意があるものだけ。
@@ -660,6 +664,7 @@ func (q *Queries) StartPaidCoachingContract(ctx context.Context, id uuid.UUID) (
 		&i.TextLegacyDeleteAt,
 		&i.TextRetentionAthleteConsentAt,
 		&i.TextRetentionCoachConsentAt,
+		&i.SupportRefundPendingSince,
 	)
 	return i, err
 }
