@@ -186,7 +186,7 @@ function CoachEmailCodeVerify({ token }: { token: string }) {
           inputMode="numeric"
           autoComplete="one-time-code"
           placeholder="123456"
-          charLimit={10}
+          charLimit={10} hideCounter
           value={code}
           onChange={(e) => setCode(e.target.value)}
           aria-label={L("ログイン確認コード")}

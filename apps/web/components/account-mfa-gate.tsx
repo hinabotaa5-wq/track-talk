@@ -166,7 +166,7 @@ function MfaVerify({ onVerified }: { onVerified: () => void }) {
           placeholder="123456"
           aria-label={L("認証コード（6桁）")}
           aria-invalid={error ? true : undefined}
-          charLimit={8}
+          charLimit={8} hideCounter
           value={code}
           onChange={(e) => setCode(e.target.value)}
           autoFocus
