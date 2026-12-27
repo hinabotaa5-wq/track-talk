@@ -55,6 +55,28 @@ describe("PrivacyPage（M-13）", () => {
     }
   });
 
+  it("請求一覧を読める言葉で出し、却下にだけ異議ボタンを出す", async () => {
+    const denied = { id: "req-1", kind: "access", status: "denied", received_at: "2026-12-01T00:00:00Z" };
+    const received = { id: "req-2", kind: "deletion", status: "received", received_at: "2026-12-02T00:00:00Z" };
+    apiFetch.mockImplementation((path: string) =>
+      Promise.resolve(path.includes("appeal") ? { ...denied, status: "appealed" } : path.includes("promotional") ? { opted_out: false } : { requests: [denied, received] }),
+    );
+    const view = await renderPage();
+    try {
+      expect(view.div.textContent).toContain("開示 / 却下");
+      expect(view.div.textContent).toContain("削除 / 受付済み");
+      expect(view.div.textContent).not.toContain("access / denied");
+      const buttons = Array.from(view.div.querySelectorAll("button")).filter((b) => b.textContent?.includes("異議を申し立てる"));
+      expect(buttons).toHaveLength(1);
+      await act(async () => { buttons[0].click(); });
+      await act(async () => {});
+      expect(apiFetch).toHaveBeenCalledWith("/v1/me/privacy-requests/req-1/appeal", expect.objectContaining({ method: "POST" }));
+      expect(view.div.textContent).toContain("開示 / 異議受付済み");
+    } finally {
+      await view.unmount();
+    }
+  });
+
   it("読込失敗を配信中と同じ表示にせず、再試行できる", async () => {
     apiFetch.mockRejectedValue(new Error("network"));
     const view = await renderPage();

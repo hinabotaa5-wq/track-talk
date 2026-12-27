@@ -9,11 +9,32 @@ import { PageLoading } from "@/components/page-loading";
 import { Button } from "@/components/ui/button";
 import { apiErrorText, apiFetch } from "@/lib/api";
 import { L } from "@/lib/i18n";
+import { formatDateTime } from "@/lib/format";
 import { useActionLock } from "@/lib/use-action-lock";
 
 // A21: 権利行使（開示・訂正・削除）の受付画面と販促メール配信停止。
 // 税務証拠・取引記録は7年保持で削除対象外であることを画面でも示す。
 type PrivacyRequest = { id: string; kind: string; status: string; received_at: string };
+
+function kindLabel(kind: string) {
+  switch (kind) {
+    case "access": return L("開示");
+    case "correction": return L("訂正");
+    case "deletion": return L("削除");
+    default: return kind;
+  }
+}
+
+function statusLabel(status: string) {
+  switch (status) {
+    case "received": return L("受付済み");
+    case "processing": return L("対応中");
+    case "completed": return L("完了");
+    case "denied": return L("却下");
+    case "appealed": return L("異議受付済み");
+    default: return status;
+  }
+}
 
 export default function PrivacyPage() {
   const { session, token, sessionLoading } = useAuth();
@@ -87,6 +108,19 @@ function PrivacySettings({ token }: { token: string }) {
     }
   }
 
+  async function appeal(request: PrivacyRequest) {
+    if (!acquire()) return;
+    setError("");
+    try {
+      const updated = await apiFetch<PrivacyRequest>(`/v1/me/privacy-requests/${request.id}/appeal`, { token, method: "POST" });
+      setRequests((prev) => prev.map((item) => item.id === updated.id ? updated : item));
+    } catch (err) {
+      setError(apiErrorText(err, L("異議を申し立てられませんでした")));
+    } finally {
+      release();
+    }
+  }
+
   async function optOut() {
     if (!acquire()) return;
     setError("");
@@ -136,8 +170,13 @@ function PrivacySettings({ token }: { token: string }) {
       {requests.length > 0 ? (
         <ul className="mt-6 space-y-2 text-sm text-slate-300">
           {requests.map((request) => (
-            <li key={request.id}>
-              {request.kind} / {request.status} / {request.received_at}
+            <li key={request.id} className="flex flex-wrap items-center gap-2">
+              <span>{kindLabel(request.kind)} / {statusLabel(request.status)} / {formatDateTime(request.received_at)}</span>
+              {request.status === "denied" ? (
+                <Button type="button" variant="secondary" disabled={pending} onClick={() => void appeal(request)}>
+                  {L("異議を申し立てる")}
+                </Button>
+              ) : null}
             </li>
           ))}
         </ul>
