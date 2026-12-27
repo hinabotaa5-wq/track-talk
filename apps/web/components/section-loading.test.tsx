@@ -36,6 +36,7 @@ it.each(cases)("$field: 失敗後の再読み込みで内容が表示される",
   await act(async () => root.render(<Section token="test" />));
   expect(container.querySelector('[role="alert"]')?.textContent).toContain("読み込めませんでした");
   expect(container.textContent).not.toContain("まだありません");
+  if (field === "contracts") expect(container.textContent).toContain("パーソナル指導");
   const button = container.querySelector("button")!;
   expect(button.textContent).toBe("再読み込み");
   await act(async () => button.click());
@@ -47,7 +48,7 @@ it.each(cases)("$field: 読み込み中と空を区別する", async ({ Section,
   const pending = Promise.withResolvers<unknown>();
   api.mockReturnValueOnce(pending.promise);
   await act(async () => root.render(<Section token="test" />));
-  if (field === "determinations" || field === "consults") expect(container.textContent).toBe("");
+  if (field !== "rewards") expect(container.textContent).toBe("");
   else expect(container.textContent).toContain("読み込み中");
   await act(async () => pending.resolve({ [field]: [] }));
   expect(container.querySelector('[role="alert"]')).toBeNull();
