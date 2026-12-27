@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -30,12 +31,19 @@ type Service struct {
 	machineToken string
 	cleanupToken string
 	endToken     string
+	noticeURL    string
+	noticeToken  string
+	noticeClient *http.Client
 	origin       string
 }
 
-func New(main, vault *pgxpool.Pool, verifier *auth.Verifier, authClient auth.Admin, key, machineToken, cleanupToken, endToken, origin string) (*Service, error) {
+func New(main, vault *pgxpool.Pool, verifier *auth.Verifier, authClient auth.Admin, key, machineToken, cleanupToken, endToken, noticeURL, noticeToken, origin string) (*Service, error) {
 	raw, err := base64.StdEncoding.DecodeString(key)
-	if err != nil || len(raw) != 32 || len(machineToken) < 32 || len(cleanupToken) < 32 || len(endToken) < 32 || machineToken == cleanupToken || machineToken == endToken || cleanupToken == endToken || origin == "" || !authClient.Enabled() || verifier == nil {
+	if err != nil || len(raw) != 32 || len(machineToken) < 32 || len(cleanupToken) < 32 || len(endToken) < 32 || machineToken == cleanupToken || machineToken == endToken || cleanupToken == endToken || len(noticeToken) < 32 || noticeToken == machineToken || noticeToken == cleanupToken || noticeToken == endToken || origin == "" || !authClient.Enabled() || verifier == nil {
+		return nil, errors.New("invalid identity service configuration")
+	}
+	u, err := url.Parse(noticeURL)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
 		return nil, errors.New("invalid identity service configuration")
 	}
 	block, err := aes.NewCipher(raw)
@@ -46,7 +54,7 @@ func New(main, vault *pgxpool.Pool, verifier *auth.Verifier, authClient auth.Adm
 	if err != nil {
 		return nil, err
 	}
-	return &Service{main: main, vault: vault, key: aead, verifier: verifier, checkSession: authClient.CheckSession, machineToken: machineToken, cleanupToken: cleanupToken, endToken: endToken, origin: origin}, nil
+	return &Service{main: main, vault: vault, key: aead, verifier: verifier, checkSession: authClient.CheckSession, machineToken: machineToken, cleanupToken: cleanupToken, endToken: endToken, noticeURL: "https://" + strings.ToLower(u.Host), noticeToken: noticeToken, noticeClient: &http.Client{Timeout: 10 * time.Second}, origin: origin}, nil
 }
 
 func (s *Service) Handler() http.Handler {

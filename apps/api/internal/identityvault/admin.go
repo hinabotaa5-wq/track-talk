@@ -1,7 +1,9 @@
 package identityvault
 
 import (
+	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -38,6 +40,7 @@ func (s *Service) viewIdentity(w http.ResponseWriter, r *http.Request, viewer uu
 		Log      []accessLog     `json:"access_logs"`
 	}
 	ctx := r.Context()
+	var notice pendingNotice
 	err := s.locked(ctx, coach, func(tx pgx.Tx) error {
 		var err error
 		out.Identity, err = s.loadIdentity(ctx, tx, coach)
@@ -47,9 +50,10 @@ func (s *Service) viewIdentity(w http.ResponseWriter, r *http.Request, viewer uu
 		if out.Identity == nil {
 			return pgx.ErrNoRows
 		}
-		if _, err := tx.Exec(ctx, "INSERT INTO identity_vault.access_log (coach_id,viewer,purpose) VALUES ($1,$2,$3)", coach, viewer, purpose); err != nil {
+		if err := tx.QueryRow(ctx, "INSERT INTO identity_vault.access_log (coach_id,viewer,purpose) VALUES ($1,$2,$3) RETURNING id,created_at", coach, viewer, purpose).Scan(&notice.ID, &notice.CreatedAt); err != nil {
 			return err
 		}
+		notice.CoachID = coach
 		rows, err := tx.Query(ctx, "SELECT id,viewer,purpose,created_at FROM identity_vault.access_log WHERE coach_id=$1 ORDER BY id DESC LIMIT 50", coach)
 		if err != nil {
 			return err
@@ -65,6 +69,11 @@ func (s *Service) viewIdentity(w http.ResponseWriter, r *http.Request, viewer uu
 		unavailable(w)
 		return
 	}
+	noticeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	if err := s.sendNotice(noticeCtx, notice); err != nil {
+		slog.Warn("identity view notice send failed", "access_log_id", notice.ID, "err", err)
+	}
+	cancel()
 	respond(w, out)
 }
 

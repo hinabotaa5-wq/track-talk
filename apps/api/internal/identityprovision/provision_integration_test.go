@@ -221,7 +221,7 @@ func setup(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	svc, err := identityvault.New(mainReader, vaultApp, verifier, auth.Admin{BaseURL: front.URL, APIKey: e.publicKey},
-		"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", strings.Repeat("r", 32), strings.Repeat("c", 32), strings.Repeat("e", 32), "https://web.example.test")
+		"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", strings.Repeat("r", 32), strings.Repeat("c", 32), strings.Repeat("e", 32), "https://main.example.test", strings.Repeat("n", 32), "https://web.example.test")
 	if err != nil {
 		t.Fatal(err)
 	}

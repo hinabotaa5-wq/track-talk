@@ -24,14 +24,29 @@ UPDATE privacy_rights_requests
 SET status = 'appealed', appeal_received_at = now(), updated_at = now()
 WHERE id = sqlc.arg(id)::uuid
   AND user_id = sqlc.arg(user_id)::uuid
-  AND status = 'denied';
+  AND status = 'denied'
+  AND appeal_received_at IS NULL;
 
 -- name: DenyPrivacyRightsRequest :execrows
 UPDATE privacy_rights_requests
 SET status = 'denied', denial_note = sqlc.arg(denial_note)::text,
-    denied_at = now(), updated_at = now()
+    denied_at = now(), updated_at = now(),
+    appeal_decided_at = CASE WHEN status = 'appealed' THEN now() ELSE appeal_decided_at END
 WHERE id = sqlc.arg(id)::uuid
   AND status IN ('received', 'processing', 'appealed');
+
+-- name: ProcessingPrivacyRightsRequest :execrows
+UPDATE privacy_rights_requests
+SET status = 'processing', updated_at = now()
+WHERE id = sqlc.arg(id)::uuid AND status = 'received';
+
+-- name: ExtendPrivacyRightsRequest :execrows
+UPDATE privacy_rights_requests
+SET extended = true, reminded_deadline = NULL, overdue_notified_deadline = NULL, updated_at = now()
+WHERE id = sqlc.arg(id)::uuid
+  AND status IN ('received', 'processing')
+  AND NOT extended
+  AND received_at + interval '45 days' > sqlc.arg(now)::timestamptz;
 
 -- name: CompletePrivacyRightsRequest :execrows
 UPDATE privacy_rights_requests

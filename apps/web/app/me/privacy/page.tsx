@@ -14,7 +14,7 @@ import { useActionLock } from "@/lib/use-action-lock";
 
 // A21: 権利行使（開示・訂正・削除）の受付画面と販促メール配信停止。
 // 税務証拠・取引記録は7年保持で削除対象外であることを画面でも示す。
-type PrivacyRequest = { id: string; kind: string; status: string; received_at: string };
+type PrivacyRequest = { id: string; kind: string; status: string; received_at: string; deadline?: string; extended?: boolean; appeal_received_at?: string | null };
 
 function kindLabel(kind: string) {
   switch (kind) {
@@ -171,8 +171,8 @@ function PrivacySettings({ token }: { token: string }) {
         <ul className="mt-6 space-y-2 text-sm text-slate-300">
           {requests.map((request) => (
             <li key={request.id} className="flex flex-wrap items-center gap-2">
-              <span>{kindLabel(request.kind)} / {statusLabel(request.status)} / {formatDateTime(request.received_at)}</span>
-              {request.status === "denied" ? (
+              <span>{kindLabel(request.kind)} / {statusLabel(request.status)} / {formatDateTime(request.received_at)}{request.extended ? ` / ${L("期限延長済み")}` : ""}{request.deadline ? ` / ${L("回答期限")} ${formatDateTime(request.deadline)}` : ""}</span>
+              {request.status === "denied" && !request.appeal_received_at ? (
                 <Button type="button" variant="secondary" disabled={pending} onClick={() => void appeal(request)}>
                   {L("異議を申し立てる")}
                 </Button>

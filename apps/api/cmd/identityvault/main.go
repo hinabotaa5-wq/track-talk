@@ -70,7 +70,8 @@ func main() {
 	}
 	authClient := auth.Admin{BaseURL: issuer, APIKey: os.Getenv("IDENTITY_AUTH_PUBLIC_KEY")}
 	svc, err := identityvault.New(mainDB, vaultDB, verifier, authClient, os.Getenv("COACH_IDENTITY_KEY"),
-		os.Getenv("IDENTITY_PUBLIC_READER_TOKEN"), os.Getenv("IDENTITY_CLEANUP_TOKEN"), os.Getenv("IDENTITY_END_TOKEN"), origin)
+		os.Getenv("IDENTITY_PUBLIC_READER_TOKEN"), os.Getenv("IDENTITY_CLEANUP_TOKEN"), os.Getenv("IDENTITY_END_TOKEN"),
+		os.Getenv("IDENTITY_MAIN_API_URL"), os.Getenv("IDENTITY_VIEW_NOTICE_TOKEN"), origin)
 	if err != nil {
 		fail("service configuration")
 	}
@@ -85,6 +86,7 @@ func main() {
 	}
 	stop, done := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer done()
+	go svc.RunNoticeRetry(stop.Context())
 	go func() {
 		<-stop.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

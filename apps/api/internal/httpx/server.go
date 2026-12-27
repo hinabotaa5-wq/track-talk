@@ -199,6 +199,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 	r.Post("/internal/security/check", s.securityCheck)
 	// 日次報告用の集計だけを返す。秘密のヘッダーで確かめる。コーチングの公開状態には寄せない。
 	r.Post("/internal/daily-usage-summary", s.dailyUsageSummary)
+	r.Post("/internal/identity-view-notice", s.notifyIdentityView)
 
 	r.Route("/v1", func(r chi.Router) {
 		r.Use(optionalAuth(v, s.mfa, s.coachEmail))
@@ -403,7 +404,6 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Post("/admin/coaching/coaches/{id}/proof", s.setCoachProof)
 			r.Post("/admin/coaching/coaches/{id}/photos", s.setCoachProfilePhotosAdmin)
 			r.Post("/admin/coaching/coaches/{id}/wise-identity", s.setCoachWiseIdentity)
-			r.Post("/admin/coaching/coaches/{id}/identity-view-notice", s.notifyIdentityView)
 			r.Get("/admin/tax-calendar", s.adminTaxCalendarOverview)
 			r.Post("/admin/tax-calendar/obligations", s.adminCreateTaxObligation)
 			r.Put("/admin/tax-calendar/obligations/{id}/status", s.adminUpdateTaxObligationStatus)
@@ -448,6 +448,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Post("/admin/video-scans/result", s.adminRecordVideoScanResult)
 			r.Post("/admin/video-scans/run", s.adminRunVideoScan)
 			r.Get("/admin/privacy-requests", s.adminListPrivacyRequests)
+			r.Post("/admin/privacy-requests/{id}/processing", s.adminProcessingPrivacyRequest)
+			r.Post("/admin/privacy-requests/{id}/extend", s.adminExtendPrivacyRequest)
 			r.Post("/admin/privacy-requests/{id}/propagation", s.adminRecordPropagation)
 			r.Post("/admin/privacy-requests/{id}/complete", s.adminCompletePrivacyRequest)
 			r.Post("/admin/privacy-requests/{id}/deny", s.adminDenyPrivacyRequest)

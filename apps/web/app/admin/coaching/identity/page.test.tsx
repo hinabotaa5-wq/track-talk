@@ -44,29 +44,11 @@ async function view() {
   await act(async () => submit.click());
 }
 
-it("表示1回につき、識別子と表示時刻だけを本体 API に1回渡す", async () => {
+it("表示しても画面からは通知APIを呼ばない", async () => {
   mocks.identity.mockResolvedValue({ identity, access_logs: [{ id: 9, viewer: "viewer-1", purpose: "開示請求の対応", created_at: viewedAt }] });
-  mocks.api.mockResolvedValue(undefined);
   await view();
   expect(container.textContent).toContain(identity.legal_name);
-  expect(mocks.api).toHaveBeenCalledTimes(1);
-  const [path, init] = mocks.api.mock.calls[0] as [string, { method: string; token: string; body: string }];
-  expect(path).toBe(`/v1/admin/coaching/coaches/${coachID}/identity-view-notice`);
-  expect(init.method).toBe("POST");
-  expect(init.token).toBe("main-admin");
-  expect(JSON.parse(init.body)).toEqual({ viewed_at: viewedAt });
-  for (const value of Object.values(identity)) {
-    expect(JSON.stringify(mocks.api.mock.calls)).not.toContain(value);
-  }
-});
-
-it("通知に失敗しても身元情報の表示は続き、エラーも出さない", async () => {
-  mocks.identity.mockResolvedValue({ identity, access_logs: [{ id: 9, viewer: "viewer-1", purpose: "開示請求の対応", created_at: viewedAt }] });
-  mocks.api.mockRejectedValue(new Error("mail_unavailable"));
-  await view();
-  expect(mocks.api).toHaveBeenCalledTimes(1);
-  expect(container.textContent).toContain(identity.address);
-  expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(mocks.api).not.toHaveBeenCalled();
 });
 
 it("表示できなかったときは通知しない", async () => {

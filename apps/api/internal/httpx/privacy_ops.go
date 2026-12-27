@@ -26,7 +26,7 @@ func privacyRequestJSON(row db.PrivacyRightsRequest) map[string]any {
 	return map[string]any{
 		"id": row.ID, "kind": row.Kind, "status": row.Status,
 		"detail": row.Detail, "received_at": row.ReceivedAt,
-		"deadline":           deadline,
+		"deadline": deadline, "extended": row.Extended,
 		"denial_note":        row.DenialNote,
 		"completed_at":       row.CompletedAt,
 		"appeal_received_at": row.AppealReceivedAt,
@@ -204,6 +204,56 @@ func (s *Server) adminListPrivacyRequests(w http.ResponseWriter, r *http.Request
 		out = append(out, item)
 	}
 	JSON(w, http.StatusOK, map[string]any{"requests": out})
+}
+
+func (s *Server) adminProcessingPrivacyRequest(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	id, ok := parseUUIDParam(w, r, "id")
+	if !ok {
+		return
+	}
+	n, err := s.q.ProcessingPrivacyRightsRequest(r.Context(), id)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	if n == 0 {
+		Error(w, http.StatusConflict, "conflict", "この請求は対応中にできません")
+		return
+	}
+	row, err := s.q.GetPrivacyRightsRequest(r.Context(), id)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	JSON(w, http.StatusOK, privacyRequestJSON(row))
+}
+
+func (s *Server) adminExtendPrivacyRequest(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	id, ok := parseUUIDParam(w, r, "id")
+	if !ok {
+		return
+	}
+	n, err := s.q.ExtendPrivacyRightsRequest(r.Context(), db.ExtendPrivacyRightsRequestParams{ID: id, Now: s.now()})
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	if n == 0 {
+		Error(w, http.StatusConflict, "conflict", "この請求は延長できません")
+		return
+	}
+	row, err := s.q.GetPrivacyRightsRequest(r.Context(), id)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	JSON(w, http.StatusOK, privacyRequestJSON(row))
 }
 
 func (s *Server) adminRecordPropagation(w http.ResponseWriter, r *http.Request) {

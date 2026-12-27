@@ -148,6 +148,13 @@ func TestPrivacyOpsDenyAndAppeal(t *testing.T) {
 	if rec := doJSON(t, h, "POST", "/v1/me/consents/documents/refuse", tu, nil); rec.Code != 204 {
 		t.Fatalf("refuse: %d %s", rec.Code, rec.Body)
 	}
+	execSQLArgs(t, "UPDATE video_retention_document_refusals SET version='old-version' WHERE user_id=$1", user)
+	if rec := doJSON(t, h, http.MethodPatch, "/v1/me/locale", tu, map[string]any{"locale": "en"}); rec.Code != http.StatusOK {
+		t.Fatalf("locale after old refusal: %d %s", rec.Code, rec.Body)
+	}
+	if rec := doJSON(t, h, http.MethodPatch, "/v1/me/locale", tu, map[string]any{"locale": "fr"}); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("bad locale after refusal: %d %s", rec.Code, rec.Body)
+	}
 	for _, path := range []string{"/v1/coach/me", "/v1/me/privacy-requests"} {
 		if rec := doJSON(t, h, "GET", path, tu, nil); rec.Code != 200 {
 			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
@@ -191,12 +198,39 @@ func TestPrivacyOpsDenyAndAppeal(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, "/v1/me/privacy-requests/"+id+"/appeal", tu, nil); rec.Code != http.StatusConflict {
 		t.Fatalf("appeal before deny %d", rec.Code)
 	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/privacy-requests/"+id+"/processing", tu, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("processing as user %d", rec.Code)
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/privacy-requests/"+id+"/processing", tadmin, nil); rec.Code != http.StatusOK {
+		t.Fatalf("processing %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/privacy-requests/"+id+"/processing", tadmin, nil); rec.Code != http.StatusConflict {
+		t.Fatalf("processing again %d", rec.Code)
+	}
+	rec = doJSON(t, h, http.MethodPost, "/v1/admin/privacy-requests/"+id+"/extend", tadmin, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("extend %d %s", rec.Code, rec.Body.String())
+	}
+	var extended map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &extended); err != nil || extended["extended"] != true {
+		t.Fatalf("extended %+v err=%v", extended, err)
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/privacy-requests/"+id+"/extend", tadmin, nil); rec.Code != http.StatusConflict {
+		t.Fatalf("extend again %d", rec.Code)
+	}
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/privacy-requests/"+id+"/deny", tadmin,
 		map[string]any{"note": "identity could not be verified"}); rec.Code != http.StatusOK {
 		t.Fatalf("deny %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/v1/me/privacy-requests/"+id+"/appeal", tu, nil); rec.Code != http.StatusOK {
 		t.Fatalf("appeal %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/privacy-requests/"+id+"/deny", tadmin,
+		map[string]any{"note": "appeal denied"}); rec.Code != http.StatusOK {
+		t.Fatalf("deny appeal %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/me/privacy-requests/"+id+"/appeal", tu, nil); rec.Code != http.StatusConflict {
+		t.Fatalf("second appeal %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := doJSON(t, h, "POST", "/v1/me/consents/documents", tu, map[string]any{"versions": documentVersions()}); rec.Code != 204 {
 		t.Fatalf("accept: %d %s", rec.Code, rec.Body)

@@ -28,7 +28,7 @@ ORDER BY d.day DESC;
 -- 依頼（review_requests）の現在の件数は、状態ごとに次のどれか1つの区分にだけ入れる。
 -- 区分の合計は review_requests_total と一致する（漏れ・二重計上なし）。
 --   review_awaiting_payment    awaiting_payment                   支払い待ち（まだコーチに届いていない）
---   review_pending             queued / offered / in_review       返却前でコーチ側の番（従来どおり。期限超過・12時間以内はこの内訳）
+--   review_pending             queued / offered / in_review       返却前でコーチ側の番（表示停止中も含む。期限超過・12時間以内は表示停止中を除く内訳）
 --   review_needs_info          needs_info                         内容確認の差し戻し中（依頼者の再提出待ち）
 --   review_clarifying          clarifying                         返却後の無料確認質問にコーチが答える番
 --   review_closed              returned / expired                 終わった依頼（返却済み・期限切れ）
@@ -49,10 +49,10 @@ SELECT
     (SELECT count(*) FROM review_requests
         WHERE status IN ('queued', 'offered', 'in_review'))::bigint AS review_pending,
     (SELECT count(*) FROM review_requests
-        WHERE status IN ('queued', 'offered', 'in_review')
+        WHERE status IN ('queued', 'offered', 'in_review') AND health_hold_at IS NULL
             AND due_at <= sqlc.arg(now)::timestamptz)::bigint AS review_overdue,
     (SELECT count(*) FROM review_requests
-        WHERE status IN ('queued', 'offered', 'in_review')
+        WHERE status IN ('queued', 'offered', 'in_review') AND health_hold_at IS NULL
             AND due_at > sqlc.arg(now)::timestamptz
             AND due_at <= sqlc.arg(now)::timestamptz + interval '12 hours')::bigint AS review_due_within_12h,
     (SELECT count(*) FROM review_requests

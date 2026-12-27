@@ -134,6 +134,10 @@ func TestDailyUsageSummaryCounts(t *testing.T) {
 	seedReview("needs_info", at(10, 0, 0, 0), at(11, 0, 0, 0), nil)
 	// 支払い待ち（未回答には入らず、支払い待ちに入る）。
 	seedReview("awaiting_payment", at(10, 0, 0, 0), at(12, 1, 0, 0), nil)
+	// 表示停止中は未回答総数には入るが、期限超過・12時間以内の内訳には入らない。
+	seedReview("queued", at(10, 0, 0, 0), at(12, 2, 0, 0), nil)
+	seedReview("queued", at(10, 0, 0, 0), at(12, 10, 0, 0), nil)
+	actionSeed(t, "UPDATE review_requests SET health_hold_at=now() WHERE status='queued' AND created_at=$1", at(10, 0, 0, 0))
 
 	seedCoach := func(status string, onDuty bool, events string) {
 		t.Helper()
@@ -156,7 +160,7 @@ func TestDailyUsageSummaryCounts(t *testing.T) {
 		"signups_yesterday":                 float64(3),
 		"review_requests_created_yesterday": float64(3),
 		"review_returned_yesterday":         float64(2),
-		"review_pending":                    float64(4),
+		"review_pending":                    float64(6),
 		"review_overdue":                    float64(1),
 		"review_due_within_12h":             float64(2),
 		"coach_applications_pending":        float64(2),
@@ -166,7 +170,7 @@ func TestDailyUsageSummaryCounts(t *testing.T) {
 		"review_clarifying":                 float64(1),
 		"review_closed":                     float64(2),
 		"review_status_unclassified":        float64(0),
-		"review_requests_total":             float64(9),
+		"review_requests_total":             float64(11),
 	}
 	for k, v := range want {
 		if body[k] != v {
