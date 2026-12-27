@@ -32,6 +32,13 @@ func (s *Server) notifyPrivacyReceipt(ctx context.Context, row db.PrivacyRightsR
 }
 
 func (s *Server) sendPrivacyNotice(ctx context.Context, id uuid.UUID, kind string, req privacyops.RightsRequest, due time.Time, event string) error {
+	msg, key, notice := s.privacyNotice(id, kind, req, due, event)
+	appErr := s.privacyInAppOnce(ctx, id, notice.Tag, notice)
+	mailErr := s.notifyOperatorNotice(ctx, msg, key, "privacy_request_id", id.String())
+	return errors.Join(appErr, mailErr)
+}
+
+func (s *Server) privacyNotice(id uuid.UUID, kind string, req privacyops.RightsRequest, due time.Time, event string) (mail.Message, string, operatorInAppNotice) {
 	received := req.ReceivedAt
 	phase := "request"
 	if !req.AppealReceivedAt.IsZero() {
@@ -45,13 +52,24 @@ func (s *Server) sendPrivacyNotice(ctx context.Context, id uuid.UUID, kind strin
 	// 匿名化で請求IDが変わっても、元のIDと期限を記録に残さない。
 	appKey := fmt.Sprintf("privacy-app-%x", sha256.Sum256([]byte(key)))
 	notice := operatorInAppNotice{Title: msg.Subject, Body: fmt.Sprintf("種類：%s\n回答期限：%s", kind, operatorNoticeTime(due)), URL: "/admin/privacy", Tag: appKey}
-	if err := s.privacyInAppOnce(ctx, id, appKey, notice); err != nil {
-		slog.Error("privacy in-app notice failed", "privacy_request_id", id)
-	}
-	return s.notifyOperatorNotice(ctx, msg, key, "privacy_request_id", id.String())
+	return msg, key, notice
 }
 
+var errPrivacyInAppInFlight = errors.New("privacy notice delivery in flight")
+
 func (s *Server) notifyPrivacyDeadlines(ctx context.Context, now time.Time) error {
+	// 直近14日の未完了分は現在の受付（異議があれば異議）だけを再試行する。メールは再送しない。
+	receipts, err := s.q.ListPrivacyReceiptCandidates(ctx, now)
+	if err != nil {
+		return err
+	}
+	for _, row := range receipts {
+		req, due := privacyDeadline(row.ReceivedAt, row.Extended, row.AppealReceivedAt)
+		_, _, notice := s.privacyNotice(row.ID, row.Kind, req, due, "received")
+		if err := s.privacyInAppOnce(ctx, row.ID, notice.Tag, notice); err != nil && !errors.Is(err, errPrivacyInAppInFlight) {
+			slog.Error("privacy receipt retry failed", "privacy_request_id", row.ID)
+		}
+	}
 	rows, err := s.q.ListPrivacyNoticeCandidates(ctx, now)
 	if err != nil {
 		return err
@@ -81,7 +99,7 @@ func (s *Server) notifyPrivacyDeadlines(ctx context.Context, now time.Time) erro
 	return nil
 }
 
-// メールの再送期間にかかわらず請求と一緒に記録を保持する。中断した処理は10分後に再取得できる。
+// メールの再送期間にかかわらず請求と一緒に記録を保持する。未送信なら10分後にtickが再取得する。
 func (s *Server) privacyInAppOnce(ctx context.Context, id uuid.UUID, key string, n operatorInAppNotice) error {
 	var claimed time.Time
 	err := s.pool.QueryRow(ctx, `INSERT INTO privacy_in_app_notices(request_id,notice_key) VALUES ($1,$2)
@@ -89,6 +107,13 @@ func (s *Server) privacyInAppOnce(ctx context.Context, id uuid.UUID, key string,
  WHERE NOT privacy_in_app_notices.sent AND privacy_in_app_notices.claimed_at<now()-interval '10 minutes'
  RETURNING claimed_at`, id, key).Scan(&claimed)
 	if errors.Is(err, pgx.ErrNoRows) {
+		var sent bool
+		if err := s.pool.QueryRow(ctx, "SELECT sent FROM privacy_in_app_notices WHERE notice_key=$1", key).Scan(&sent); err != nil {
+			return err
+		}
+		if !sent {
+			return errPrivacyInAppInFlight
+		}
 		return nil
 	}
 	if err != nil {
@@ -97,6 +122,9 @@ func (s *Server) privacyInAppOnce(ctx context.Context, id uuid.UUID, key string,
 	if err = s.notifyOperatorInApp(ctx, n, key, "privacy_request_id", id.String()); err != nil {
 		return err
 	}
-	_, err = s.pool.Exec(ctx, "UPDATE privacy_in_app_notices SET sent=true WHERE notice_key=$1 AND claimed_at=$2", key, claimed)
+	tag, err := s.pool.Exec(ctx, "UPDATE privacy_in_app_notices SET sent=true WHERE notice_key=$1 AND claimed_at=$2", key, claimed)
+	if err == nil && tag.RowsAffected() != 1 {
+		return errPrivacyInAppInFlight
+	}
 	return err
 }

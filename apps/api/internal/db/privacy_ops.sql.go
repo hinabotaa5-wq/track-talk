@@ -418,6 +418,48 @@ func (q *Queries) ListPrivacyPropagationRecords(ctx context.Context, requestID u
 	return items, nil
 }
 
+const listPrivacyReceiptCandidates = `-- name: ListPrivacyReceiptCandidates :many
+SELECT id, kind, received_at, extended, appeal_received_at
+FROM privacy_rights_requests
+WHERE status IN ('received','processing','appealed')
+  AND coalesce(appeal_received_at,received_at) BETWEEN $1::timestamptz - interval '336 hours' AND $1::timestamptz
+`
+
+type ListPrivacyReceiptCandidatesRow struct {
+	ID               uuid.UUID  `json:"id"`
+	Kind             string     `json:"kind"`
+	ReceivedAt       time.Time  `json:"received_at"`
+	Extended         bool       `json:"extended"`
+	AppealReceivedAt *time.Time `json:"appeal_received_at"`
+}
+
+// 現在の局面の受付から14日以内だけ、アプリ内通知を再確認する。
+func (q *Queries) ListPrivacyReceiptCandidates(ctx context.Context, asOf time.Time) ([]ListPrivacyReceiptCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, listPrivacyReceiptCandidates, asOf)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPrivacyReceiptCandidatesRow
+	for rows.Next() {
+		var i ListPrivacyReceiptCandidatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.ReceivedAt,
+			&i.Extended,
+			&i.AppealReceivedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markPrivacyDeadlineNotice = `-- name: MarkPrivacyDeadlineNotice :exec
 UPDATE privacy_rights_requests
 SET reminded_deadline = CASE WHEN NOT $1::boolean THEN $2::timestamptz ELSE reminded_deadline END,
