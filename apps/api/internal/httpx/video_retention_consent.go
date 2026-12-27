@@ -57,6 +57,7 @@ func (s *Server) requireRetentionDecision(next http.Handler) http.Handler {
 			path == "/v1/me/promotional-email" && r.Method == http.MethodGet,
 			path == "/v1/me/promotional-email/opt-out" && r.Method == http.MethodPost,
 			path == "/v1/me/locale" && r.Method == http.MethodPatch,
+			path == "/v1/me/residence/google-registration" && r.Method == http.MethodPost,
 			r.Method == http.MethodPost && isPrivacyAppealPath(path),
 			path == "/v1/me" && (r.Method == http.MethodGet || r.Method == http.MethodDelete),
 			path == "/v1/me/residence" && r.Method == http.MethodGet,
