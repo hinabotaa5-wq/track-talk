@@ -580,3 +580,81 @@ func TestHealthIssue1931(t *testing.T) {
 		t.Errorf("katakana case = %+v", got)
 	}
 }
+
+func TestHealthAmbiguousItaiKega(t *testing.T) {
+	for _, tc := range []struct {
+		text  string
+		level FilterLevel
+		terms string
+	}{
+		{"もっと速く走っていたいです", FilterClear, ""},
+		{"ずっと上位にいたい", FilterClear, ""},
+		{"練習を続けていたかった", FilterClear, ""},
+		{"かけがえのない存在", FilterClear, ""},
+		{"見ていたい", FilterClear, ""},
+		{"続けていたくて", FilterClear, ""},
+		{"笑顔でいたい", FilterClear, ""},
+		{"上位にいたかった", FilterClear, ""},
+		{"ここにいたい", FilterClear, ""},
+		{"ここいたい", FilterClear, ""},
+		{"言いたいことがあります", FilterClear, ""},
+		{"会いたくて", FilterClear, ""},
+		{"買いたかった", FilterClear, ""},
+		{"使いたい", FilterClear, ""},
+		{"笑いたい", FilterClear, ""},
+		{"いいたい", FilterClear, ""},
+		{"あいたい", FilterClear, ""},
+		{"つかいたい", FilterClear, ""},
+		{"本をかいたい", FilterClear, ""},
+		{"膝がいたくない", FilterClear, ""},
+		{"いたくなかった", FilterClear, ""},
+		{"言いたくない", FilterClear, ""},
+		{"耳がいたい話", FilterClear, ""},
+		{"いたいほど嬉しい", FilterClear, ""},
+		{"いたく感動しました", FilterClear, ""},
+		{"病院の先生ではなくコーチに聞きたい", FilterClear, ""},
+		{"フォームの癖を治療したい", FilterClear, ""},
+		{"スパイクのピンが故障した", FilterClear, ""},
+		{"けが明けです", FilterClear, ""},
+		{"膝がいたい", FilterYellow, ""},
+		{"ひざがいたいです", FilterYellow, ""},
+		{"足首がいたくて走れません", FilterYellow, ""},
+		{"腰がいたかった", FilterYellow, ""},
+		{"頭がいたい", FilterYellow, ""},
+		{"あたまいたい", FilterYellow, ""},
+		{"おなかいたい", FilterYellow, ""},
+		{"せなかいたい", FilterYellow, ""},
+		{"膝いたい", FilterYellow, ""},
+		{"関節いたい", FilterYellow, ""},
+		{"筋肉いたい", FilterYellow, ""},
+		{"傷いたい", FilterYellow, ""},
+		{"右膝の内側がいたい", FilterYellow, ""},
+		{"いたいです、走れません", FilterYellow, ""},
+		{"いたくて走れない", FilterYellow, ""},
+		{"走るといたい", FilterYellow, ""},
+		{"曲げると足首がいたい", FilterYellow, ""},
+		{"膝がいたくないわけではない", FilterYellow, ""},
+		{"けがをしました", FilterYellow, ""},
+		{"ケガをして走れません", FilterYellow, ""},
+		{"足首のけがが痛い", FilterYellow, ""},
+		{"けがが治りません", FilterYellow, ""},
+		{"病院の先生に診てもらいました", FilterRed, ""},
+		{"膝を治療したい", FilterRed, ""},
+		{"故障中です", FilterYellow, ""},
+		{"膝が故障した", FilterYellow, ""},
+		{"もっと速く走っていたいけど膝がいたい", FilterYellow, "いたい"},
+		{"かけがえのない仲間と走りたいが、けがをしました", FilterYellow, "けが"},
+		{"病院の先生ではなく病院で診断されました", FilterRed, "病院,診断"},
+		{"フォームの癖を治療したいし、膝も治療中です", FilterRed, "治療"},
+		{"スパイクのピンが故障して、膝がいたい", FilterYellow, "いたい"},
+		{"しびれていたい", FilterYellow, "しびれ"},
+	} {
+		r := ScanHealthText(tc.text)
+		if r.Level != tc.level || (r.MaskedText == tc.text) != (tc.level == FilterClear) || tc.level == FilterClear && r.YellowHits+r.RedCount != 0 {
+			t.Errorf("%s: %+v", tc.text, r)
+		}
+		if tc.terms != "" && (strings.Join(r.Terms, ",") != tc.terms || r.YellowHits+r.RedCount != len(r.Terms) || tc.level == FilterRed && r.YellowHits != 0) {
+			t.Errorf("%s: %+v", tc.text, r)
+		}
+	}
+}

@@ -446,6 +446,36 @@ func healthNeedles(term string) []string {
 // can also be literal symptoms (頭が痛い, 痛いところ, pain in the neck)
 // are deliberately absent: the safer side is detection.
 var healthExceptionPhrases = []string{
+	"かけがえ",
+	"ぬけがら",
+	"いいたい", "いいたく", "いいたかっ",
+	"あいたい", "あいたく", "あいたかっ",
+	"つかいたい", "つかいたく", "つかいたかっ",
+	"うたいたい", "うたいたく", "うたいたかっ",
+	"ならいたい", "ならいたく", "ならいたかっ",
+	"わらいたい", "わらいたく", "わらいたかっ",
+	"さそいたい", "さそいたく", "さそいたかっ",
+	"をかいたい", "をかいたく", "をかいたかっ",
+	"ここいたい", "ここいたく", "ここいたかっ",
+	"そこいたい", "そこいたく", "そこいたかっ",
+	"あそこいたい", "あそこいたく", "あそこいたかっ",
+	"そばいたい", "そばいたく", "そばいたかっ",
+	"いたいほど",
+	"耳がいたい",
+	"耳のいたい",
+	"心がいたい",
+	"財布がいたい",
+	"いたい目",
+	"いたい出費",
+	"いたい敗北",
+	"いたいミス",
+	"いたい失点",
+	"いたく感動",
+	"いたく感謝",
+	"いたく恐縮",
+	"病院の先生ではなく", "病院の先生じゃなく", "医師ではなく", "医師じゃなく", "医者ではなく", "医者じゃなく",
+	"癖を治療", "くせを治療", "フォームを治療",
+	"スパイクが故障", "スパイクの故障", "ピンが故障", "ピンの故障", "シューズが故障", "シューズの故障",
 	// けが inside another word + particle が (だけが is the PR #1877 case).
 	"だけが", "きっかけが", "わけが", "見かけが", "見掛けが", "心がけが",
 	"心掛けが", "仕掛けが", "呼びかけが", "働きかけが", "負けが",
@@ -603,6 +633,30 @@ var healthBodyPartsJP = normalizeHealthList([]string{
 	"皮膚", "目", "耳", "体", "身体", "股", "尻", "お尻",
 })
 
+// 違和感の判定には短いひらがな部位を追加しない。
+var painParts = append(normalizeHealthList([]string{
+	"あたま", "おなか", "はら", "せなか", "あし", "こし", "かた", "くび", "むね", "うで", "ゆび", "ひざ", "ひじ", "もも", "しり", "おしり", "みみ", "め", "は", "歯", "鼻", "舌", "顎", "頬", "額", "傷", "神経", "全身",
+}), healthBodyPartsJP...)
+
+func adjacentPainPart(prefix string) bool {
+	base := prefix
+	for _, particle := range []string{"が", "は", "も"} {
+		if strings.HasSuffix(prefix, particle) {
+			base = strings.TrimSuffix(prefix, particle)
+			for _, pos := range []string{"内側", "外側", "裏", "前", "後ろ", "上", "下", "付け根"} {
+				base = strings.TrimSuffix(base, "の"+pos)
+			}
+			break
+		}
+	}
+	for _, part := range painParts {
+		if strings.HasSuffix(prefix, part) || strings.HasSuffix(base, part) {
+			return true
+		}
+	}
+	return false
+}
+
 func japaneseHealthFalsePositive(lower, term string, start, end int) bool {
 	suffix := lower[end:]
 	// Clause containing the match (for hypothetical / healed context).
@@ -612,6 +666,14 @@ func japaneseHealthFalsePositive(lower, term string, start, end int) bool {
 		clauseEnd = end + i
 	}
 	clause := lower[clauseStart:clauseEnd]
+	switch term {
+	case "いたい", "いたく", "いたかっ":
+		prefix := lower[clauseStart:start]
+		last, _ := utf8.DecodeLastRuneInString(prefix)
+		if (strings.ContainsRune("てでに", last) || unicode.Is(unicode.Han, last)) && !adjacentPainPart(prefix) {
+			return true
+		}
+	}
 	// 違和感 only counts with a body part in the same clause: a bare
 	// 違和感があります and form/gear targets (接地に違和感) pass
 	// (boundary 2, issue #1931).
