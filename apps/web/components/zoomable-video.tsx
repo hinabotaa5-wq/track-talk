@@ -11,7 +11,11 @@ type Props = {
 
 const MAX_SCALE = 4;
 
-export function ZoomableVideo({ src, poster, className }: Props) {
+export function ZoomableVideo(props: Props) {
+  return <VideoPlayer key={props.src} {...props} />;
+}
+
+function VideoPlayer({ src, poster, className }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ scale: 1, x: 0, y: 0 });
   const viewRef = useRef(view);
