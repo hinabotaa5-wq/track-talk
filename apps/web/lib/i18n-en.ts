@@ -4292,7 +4292,7 @@ export const en: Readonly<Record<string, string>> = {
   "このやりとりの閲覧期間は終了しました。": "The viewing period for this exchange ended.",
   "動画は削除済みです。回答の文章は引き続き見られます。動画は復元できません。": "The videos were deleted. You can still view the written response. Video deletion can't be undone.",
   "選択を記録できませんでした": "Couldn't record your choice",
-  "同意しない場合、本サービスを利用できません。退会の手続きとお問い合わせは、同意しなくても利用できます。すでに購入したサービスで保管しているデータは、購入時の条件に従って処理を終えます。": "If you do not accept, you cannot use this service. Account closure and contacting us are available without accepting. Data kept for services you already purchased will be processed under the terms at the time of purchase.",
+  "同意しない場合、本サービスを利用できません。退会の手続き、プライバシーの請求、お問い合わせは、同意しなくても利用できます。すでに購入したサービスで保管しているデータは、購入時の条件に従って処理を終えます。": "If you do not accept, you cannot use this service. Account closure, privacy requests, and contacting us are available without accepting. Data kept for services you already purchased will be processed under the terms at the time of purchase.",
   "{when}、このやりとりの通常閲覧は終了します。": "{when}, ordinary access to this exchange ends.",
   "同意せず退会の手続きへ": "Close your account without accepting",
   "退会すると、やりとりの動画を見返せなくなります。相手が退会した場合も同じです。": "Closing your account means you can no longer view the exchange's videos. The same applies if the other party closes their account.",

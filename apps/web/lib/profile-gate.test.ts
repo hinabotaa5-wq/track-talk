@@ -101,3 +101,13 @@ describe("同意待ちでも開けるコーチ向け文書", () => {
     }
   });
 });
+
+it.each([
+  { event: "100m", documents_consent: false },
+  { event: "100m", overseas_consent: false },
+  { event: null, birth_year_known: false },
+])("未同意・未登録でもプライバシー請求を開ける %o", (profile) => {
+  expect(profileGateRedirecting("/me/privacy", profile)).toBe(false);
+  expect(profileGateRedirecting("/me/privacy-other", profile)).toBe(true);
+  expect(profileGateRedirecting("/me/settings", profile)).toBe(true);
+});
