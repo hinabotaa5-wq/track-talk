@@ -40,6 +40,9 @@ func TestGoogleRegistrationResidence(t *testing.T) {
 	path := "/v1/me/residence/google-registration"
 	nonGoogle := token(t, id)
 	execSQLArgs(t, `DELETE FROM profile_residences WHERE user_id=$1`, id)
+	if rec := doJSON(t, h, "POST", "/v1/me/consents/documents/refuse", googleToken, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("refuse documents: %d %s", rec.Code, rec.Body.String())
+	}
 	if rec := doJSON(t, h, "POST", path, nonGoogle, nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("missing Google identity: %d", rec.Code)
 	}

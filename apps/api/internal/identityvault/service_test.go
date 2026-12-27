@@ -160,7 +160,7 @@ func TestIdentityIsolation(t *testing.T) {
 	machine := strings.Repeat("r", 32)
 	cleanup := strings.Repeat("c", 32)
 	end := strings.Repeat("e", 32)
-	svc, err := New(readDB, vault, verifier, auth.Admin{BaseURL: authServer.URL, APIKey: "synthetic-publishable"}, base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{5}, 32)), machine, cleanup, end, "https://example.test")
+	svc, err := New(readDB, vault, verifier, auth.Admin{BaseURL: authServer.URL, APIKey: "synthetic-publishable"}, base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{5}, 32)), machine, cleanup, end, "https://main.example.test", strings.Repeat("n", 32), "https://example.test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -421,7 +421,7 @@ func TestIdentityBulkPublish(t *testing.T) {
 	issuer := authServer.URL + "/auth/v1"
 	coachToken := makeToken(coachSubject, "aal2", issuer)
 	machine := strings.Repeat("r", 32)
-	svc, err := New(main, vault, verifier, auth.Admin{BaseURL: authServer.URL, APIKey: "synthetic-publishable"}, base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{5}, 32)), machine, strings.Repeat("c", 32), strings.Repeat("e", 32), "https://example.test")
+	svc, err := New(main, vault, verifier, auth.Admin{BaseURL: authServer.URL, APIKey: "synthetic-publishable"}, base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{5}, 32)), machine, strings.Repeat("c", 32), strings.Repeat("e", 32), "https://main.example.test", strings.Repeat("n", 32), "https://example.test")
 	if err != nil {
 		t.Fatal(err)
 	}

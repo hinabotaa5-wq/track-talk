@@ -29,6 +29,7 @@ SET status = 'appealed', appeal_received_at = now(), updated_at = now()
 WHERE id = $1::uuid
   AND user_id = $2::uuid
   AND status = 'denied'
+  AND appeal_received_at IS NULL
 `
 
 type AppealPrivacyRightsRequestParams struct {
@@ -158,7 +159,8 @@ func (q *Queries) CreatePrivacyRightsRequest(ctx context.Context, arg CreatePriv
 const denyPrivacyRightsRequest = `-- name: DenyPrivacyRightsRequest :execrows
 UPDATE privacy_rights_requests
 SET status = 'denied', denial_note = $1::text,
-    denied_at = now(), updated_at = now()
+    denied_at = now(), updated_at = now(),
+    appeal_decided_at = CASE WHEN status = 'appealed' THEN now() ELSE appeal_decided_at END
 WHERE id = $2::uuid
   AND status IN ('received', 'processing', 'appealed')
 `
@@ -170,6 +172,28 @@ type DenyPrivacyRightsRequestParams struct {
 
 func (q *Queries) DenyPrivacyRightsRequest(ctx context.Context, arg DenyPrivacyRightsRequestParams) (int64, error) {
 	result, err := q.db.Exec(ctx, denyPrivacyRightsRequest, arg.DenialNote, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const extendPrivacyRightsRequest = `-- name: ExtendPrivacyRightsRequest :execrows
+UPDATE privacy_rights_requests
+SET extended = true, reminded_deadline = NULL, overdue_notified_deadline = NULL, updated_at = now()
+WHERE id = $1::uuid
+  AND status IN ('received', 'processing')
+  AND NOT extended
+  AND received_at + interval '45 days' > $2::timestamptz
+`
+
+type ExtendPrivacyRightsRequestParams struct {
+	ID  uuid.UUID `json:"id"`
+	Now time.Time `json:"now"`
+}
+
+func (q *Queries) ExtendPrivacyRightsRequest(ctx context.Context, arg ExtendPrivacyRightsRequestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, extendPrivacyRightsRequest, arg.ID, arg.Now)
 	if err != nil {
 		return 0, err
 	}
@@ -487,6 +511,20 @@ func (q *Queries) MarkPrivacyDeadlineNotice(ctx context.Context, arg MarkPrivacy
 		arg.AppealReceivedAt,
 	)
 	return err
+}
+
+const processingPrivacyRightsRequest = `-- name: ProcessingPrivacyRightsRequest :execrows
+UPDATE privacy_rights_requests
+SET status = 'processing', updated_at = now()
+WHERE id = $1::uuid AND status = 'received'
+`
+
+func (q *Queries) ProcessingPrivacyRightsRequest(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, processingPrivacyRightsRequest, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const suppressPromotionalEmail = `-- name: SuppressPromotionalEmail :exec

@@ -73,7 +73,7 @@ func TestOperatorRequiredFlipNeedsCoachConfirmation(t *testing.T) {
 	coachToken, staffToken := makeToken(coachSubject), makeToken(staff)
 	machine := strings.Repeat("r", 32)
 	svc, err := New(main, vault, verifier, auth.Admin{BaseURL: authServer.URL, APIKey: "synthetic-publishable"},
-		base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)), machine, strings.Repeat("c", 32), strings.Repeat("e", 32), "https://example.test")
+		base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)), machine, strings.Repeat("c", 32), strings.Repeat("e", 32), "https://main.example.test", strings.Repeat("n", 32), "https://example.test")
 	if err != nil {
 		t.Fatal(err)
 	}

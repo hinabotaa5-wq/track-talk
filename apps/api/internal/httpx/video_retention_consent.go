@@ -56,6 +56,8 @@ func (s *Server) requireRetentionDecision(next http.Handler) http.Handler {
 			path == "/v1/me/privacy-requests" && (r.Method == http.MethodGet || r.Method == http.MethodPost),
 			path == "/v1/me/promotional-email" && r.Method == http.MethodGet,
 			path == "/v1/me/promotional-email/opt-out" && r.Method == http.MethodPost,
+			path == "/v1/me/locale" && r.Method == http.MethodPatch,
+			path == "/v1/me/residence/google-registration" && r.Method == http.MethodPost,
 			r.Method == http.MethodPost && isPrivacyAppealPath(path),
 			path == "/v1/me" && (r.Method == http.MethodGet || r.Method == http.MethodDelete),
 			path == "/v1/me/residence" && r.Method == http.MethodGet,
@@ -71,7 +73,7 @@ func (s *Server) requireRetentionDecision(next http.Handler) http.Handler {
 		}
 		var refused bool
 		err := s.pool.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM video_retention_document_refusals
-WHERE user_id = $1 AND version = $2)`, identity.UserID, termsDocumentVersion).Scan(&refused)
+WHERE user_id = $1)`, identity.UserID).Scan(&refused)
 		if err != nil {
 			MapDBError(w, err)
 			return

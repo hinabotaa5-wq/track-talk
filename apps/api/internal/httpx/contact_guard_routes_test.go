@@ -68,6 +68,7 @@ var contactUnguardedWriteRoutes = map[string]string{
 	"POST /internal/auth/before-user-created":  noGuardInternal,
 	"POST /internal/coaching/tick":             noGuardInternal,
 	"POST /internal/daily-usage-summary":       noGuardInternal,
+	"POST /internal/identity-view-notice":      noGuardInternal,
 	"POST /internal/monthly-reminder":          noGuardInternal,
 	"POST /internal/security/check":            noGuardInternal,
 	"POST /internal/storage/retention-notices": noGuardInternal,
