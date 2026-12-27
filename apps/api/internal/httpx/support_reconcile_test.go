@@ -276,3 +276,19 @@ func TestInPersonRemainingSnapshot(t *testing.T) {
 		t.Fatalf("remaining refund: %d", rec.Code)
 	}
 }
+
+func TestSupportPendingAlert(t *testing.T) {
+	for _, prior := range []string{"", "3000"} {
+		h, f, id := settlementFixture(t, false, prior)
+		execSQLArgs(t, "UPDATE coaching_contracts SET ends_at=now()-interval '49 hours' WHERE id=$1", id)
+		for i, hours := range []int{23, 23, 25, 25} {
+			f.mu.Lock()
+			f.refundResultStatus = "pending"
+			f.refundCreated = time.Now().Add(-time.Duration(hours) * time.Hour).Unix()
+			f.mu.Unlock()
+			if tick(t, h, "tick-secret").Code != 200 || len(identityViewMails(uuid.MustParse(id))) != i/2 || len(f.refundList()) != 1 {
+				t.Fatalf("pending alert step %d", i)
+			}
+		}
+	}
+}

@@ -346,6 +346,7 @@ func (s *Server) runContractRefund(ctx context.Context, id uuid.UUID, version in
 	operation := prefix + before.ct.SupportRefundAttemptID.String()
 	intent := *before.pay.PaymentIntentID
 	refunds, err := s.stripe.ListPaymentIntentRefunds(ctx, intent)
+	s.alertPendingRefunds(ctx, before.pay, refunds)
 	if err != nil {
 		return fmt.Errorf("%w: %w", errStripe, err)
 	}
