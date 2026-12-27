@@ -189,6 +189,7 @@ WHERE (u.state = 'unconfirmed' AND u.kind = 'group' AND o.paid_at IS NOT NULL)
 ORDER BY u.updated_at LIMIT 500;
 
 -- 返金実行待ちの USD 単位（US配線 A12）。tick が拾って返金を実行する。
+-- 条件変更時は admin_ops.sql の OpsRefunds も更新する。
 -- name: ListCommerceRefundAwaitingUnits :many
 SELECT u.* FROM commerce_units u
 JOIN commerce_us_checkouts c ON c.order_id = u.order_id

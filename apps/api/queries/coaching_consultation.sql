@@ -115,6 +115,7 @@ SELECT * FROM coaching_consultation_refunds WHERE consultation_id=$1 ORDER BY cr
 -- name: ListPendingConsultationRefunds :many
 SELECT * FROM coaching_consultation_refunds WHERE status='pending' ORDER BY updated_at LIMIT 50;
 
+-- 条件変更時は admin_ops.sql の OpsRefunds も更新する。
 -- name: ListFailedConsultationRefunds :many
 SELECT c.id AS consultation_id, c.price_yen, count(r.id)::int AS failed_count, max(r.updated_at)::timestamptz AS last_failed_at
 FROM coaching_consultations c

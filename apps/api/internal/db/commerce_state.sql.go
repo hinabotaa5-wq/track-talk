@@ -700,6 +700,7 @@ ORDER BY u.updated_at LIMIT 50
 `
 
 // 返金実行待ちの USD 単位（US配線 A12）。tick が拾って返金を実行する。
+// 条件変更時は admin_ops.sql の OpsRefunds も更新する。
 func (q *Queries) ListCommerceRefundAwaitingUnits(ctx context.Context) ([]CommerceUnit, error) {
 	rows, err := q.db.Query(ctx, listCommerceRefundAwaitingUnits)
 	if err != nil {
