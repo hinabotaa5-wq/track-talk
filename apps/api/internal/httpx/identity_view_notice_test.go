@@ -30,7 +30,7 @@ func identityViewMails(coach uuid.UUID) []sentMail {
 func TestIdentityViewNoticeSendsOneMailWithoutValues(t *testing.T) {
 	h := setup(t)
 	coach := uuid.New()
-	viewedAt := time.Now().UTC().Truncate(time.Second)
+	viewedAt := time.Now().Add(-48 * time.Hour).UTC().Truncate(time.Second)
 	path := "/internal/identity-view-notice"
 	body := map[string]any{"access_log_id": 12345, "coach_id": coach.String(), "viewed_at": viewedAt.Format(time.RFC3339)}
 	if rec := doJSON(t, h, http.MethodPost, path, "", body); rec.Code != http.StatusUnauthorized {
@@ -84,7 +84,7 @@ func TestIdentityViewNoticeRejectsIdentityValues(t *testing.T) {
 	for _, bad := range []map[string]any{
 		{},
 		{"access_log_id": 12347, "coach_id": coach.String(), "viewed_at": "not-a-time"},
-		{"access_log_id": 12347, "coach_id": coach.String(), "viewed_at": time.Now().Add(-2 * time.Hour).UTC().Format(time.RFC3339)},
+		{"access_log_id": 12347, "coach_id": coach.String(), "viewed_at": time.Now().Add(2 * time.Hour).UTC().Format(time.RFC3339)},
 		{"access_log_id": 12347, "coach_id": coach.String(), "viewed_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)},
 	} {
 		if rec := doJSON(t, h, http.MethodPost, path, admin, bad); rec.Code != http.StatusBadRequest && rec.Code != http.StatusUnprocessableEntity {
