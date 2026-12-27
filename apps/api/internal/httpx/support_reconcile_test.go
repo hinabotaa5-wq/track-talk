@@ -255,7 +255,7 @@ func TestSupportRefundBalanceChangedAfterReservation(t *testing.T) {
 }
 
 func TestInPersonRemainingSnapshot(t *testing.T) {
-	start := time.Now()
+	start := time.Now().UTC().Truncate(time.Second)
 	var advanced atomic.Bool
 	h, f, id := settlementFixture(t, true, "", func() time.Time {
 		if advanced.Load() {
@@ -263,7 +263,7 @@ func TestInPersonRemainingSnapshot(t *testing.T) {
 		}
 		return start
 	})
-	execSQLArgs(t, "UPDATE coaching_contracts SET starts_at=now()-interval '10 days', ends_at=now()+interval '20 days' WHERE id=$1", id)
+	execSQLArgs(t, "UPDATE coaching_contracts SET starts_at=$2, ends_at=$3, duration_days=30 WHERE id=$1", id, start.Add(-15*24*time.Hour), start.Add(15*24*time.Hour))
 	f.mu.Lock()
 	f.onRefundRequest = func(method string) {
 		if method == "GET" {
@@ -272,7 +272,8 @@ func TestInPersonRemainingSnapshot(t *testing.T) {
 	}
 	f.mu.Unlock()
 	rec := doJSON(t, h, "POST", "/v1/admin/coaching/contracts/"+id+"/refund", adminToken(t, h), map[string]any{"kind": "remaining"})
-	if rec.Code != 200 || !advanced.Load() || len(f.refundList()) != 1 {
+	refunds := f.refundList()
+	if rec.Code != 200 || !advanced.Load() || len(refunds) != 1 || refunds[0].Get("amount") != "4500" {
 		t.Fatalf("remaining refund: %d", rec.Code)
 	}
 }
