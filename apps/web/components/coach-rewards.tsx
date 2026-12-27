@@ -1,6 +1,7 @@
 "use client";
+import { SectionLoadStatus, useSectionList } from "./use-section-list";
 
-import { useEffect, useState } from "react";
+import { useCallback } from "react";
 import { apiFetch } from "@/lib/api";
 import { formatBasePrice, type BaseCurrency } from "@/lib/base-price";
 import { L } from "@/lib/i18n";
@@ -85,21 +86,18 @@ export function CoachRewardLines({ lines }: { lines: CoachRewardLine[] }) {
 }
 
 export function CoachRewardsSection({ token }: { token: string | null }) {
-  const [lines, setLines] = useState<CoachRewardLine[] | null>(null);
-  useEffect(() => {
-    if (!token) return;
-    let alive = true;
-    apiFetch<{ rewards: CoachRewardLine[] }>("/v1/coach/me/rewards", { token })
-      .then((d) => { if (alive) setLines(d.rewards); })
-      .catch(() => { if (alive) setLines([]); });
-    return () => { alive = false; };
+  const load = useCallback(async () => {
+    if (!token) return [];
+    const d = await apiFetch<{ rewards: CoachRewardLine[] }>("/v1/coach/me/rewards", { token });
+    return d.rewards;
   }, [token]);
+  const { items: lines, reload } = useSectionList(load);
+  if (!token) return null;
+  if (!lines) return <SectionLoadStatus label={L("合意通貨の報酬明細")} failed={lines === null} reload={reload} />;
   return (
     <section className="space-y-2">
       <h2 className="text-base font-bold">{L("合意通貨の報酬明細")}</h2>
-      {lines === null
-        ? <p className="text-sm text-slate-300">{L("読み込み中...")}</p>
-        : <CoachRewardLines lines={lines} />}
+      <CoachRewardLines lines={lines} />
     </section>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+import { SectionLoadStatus, useSectionList } from "./use-section-list";
 import { L } from "@/lib/i18n";
 
 import { CoachAvatar } from "@/components/coach-photo";
@@ -12,7 +13,7 @@ import { consultNotContractNote, type SupportConsult } from "@/lib/support-consu
 import type { CoachingContract } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 // 保護者のページの「パーソナル指導」。コーチが引き受けた申し込みに契約ごとに同意し、期間中はやりとりに参加する。
 // 支払いがある申し込みは、同意したら Stripe の支払い画面へ進み、支払いが済んだ時から期間が始まる。
@@ -115,30 +116,12 @@ function ConsentCard({ contract, token, onDone }: { contract: CoachingContract; 
 
 // GuardianPersonalSection は、保護者のページに出すお子さんのパーソナル指導の一覧。
 export function GuardianPersonalSection({ token }: { token: string }) {
-  const [contracts, setContracts] = useState<CoachingContract[] | null>(null);
-  const [error, setError] = useState("");
-  const [reload, setReload] = useState(0);
-
-  const fetchContracts = useCallback(
-    () => apiFetch<{ contracts: CoachingContract[] }>(`/v1/guardian/${encodeURIComponent(token)}/contracts`),
-    [token],
-  );
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchContracts()
-      .then((d) => {
-        if (!cancelled) setContracts(d.contracts);
-      })
-      .catch(() => {
-        if (!cancelled) setError(L("パーソナル指導を読み込めませんでした"));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [fetchContracts, reload]);
-
-  if (!contracts) return error ? <p className="text-sm text-red-400">{error}</p> : null;
+  const load = useCallback(async () => {
+    const d = await apiFetch<{ contracts: CoachingContract[] }>(`/v1/guardian/${encodeURIComponent(token)}/contracts`);
+    return d.contracts;
+  }, [token]);
+  const { items: contracts, reload } = useSectionList(load);
+  if (!contracts) return <SectionLoadStatus label={L("パーソナル指導")} failed={contracts === null} reload={reload} />;
   if (contracts.length === 0) return null;
 
   return (
@@ -158,7 +141,7 @@ export function GuardianPersonalSection({ token }: { token: string }) {
               </div>
             </div>
             {c.status === "accepted" ? (
-              <ConsentCard contract={c} token={token} onDone={() => setReload((n) => n + 1)} />
+              <ConsentCard contract={c} token={token} onDone={reload} />
             ) : (
               <>
                 <p className="text-sm text-slate-100">{planTitleText(c.plan_title)}</p>
@@ -231,16 +214,13 @@ function ConsultCard({ consult, token, onDone }: { consult: SupportConsult & { c
 }
 
 export function GuardianSupportConsultSection({ token }: { token: string }) {
-  const [consults, setConsults] = useState<(SupportConsult & { coach_name?: string; coach_photo_url?: string | null })[] | null>(null);
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch<{ consults: (SupportConsult & { coach_name?: string; coach_photo_url?: string | null })[] }>(`/v1/guardian/${encodeURIComponent(token)}/support-consults`)
-      .then((d) => { if (!cancelled) setConsults(d.consults); })
-      .catch(() => { if (!cancelled) setConsults([]); });
-    return () => { cancelled = true; };
-  }, [token, reload]);
-  const waiting = (consults ?? []).filter((c) => c.status === "sent_to_guardian");
+  const load = useCallback(async () => {
+    const d = await apiFetch<{ consults: (SupportConsult & { coach_name?: string; coach_photo_url?: string | null })[] }>(`/v1/guardian/${encodeURIComponent(token)}/support-consults`);
+    return d.consults;
+  }, [token]);
+  const { items: consults, reload } = useSectionList(load);
+  if (!consults) return <SectionLoadStatus label={L("1ヶ月プランの提案")} failed={consults === null} reload={reload} />;
+  const waiting = consults.filter((c) => c.status === "sent_to_guardian");
   if (waiting.length === 0) return null;
   return (
     <section className="space-y-3" aria-label={L("お子さんから届いた1ヶ月プランの提案")}>
@@ -255,7 +235,7 @@ export function GuardianSupportConsultSection({ token }: { token: string }) {
               <CoachAvatar url={c.coach_photo_url ?? ""} name={c.coach_name ?? null} size={44} />
               <p className="font-semibold text-white">{c.coach_name ?? L("コーチ")}</p>
             </div>
-            <ConsultCard consult={c} token={token} onDone={() => setReload((n) => n + 1)} />
+            <ConsultCard consult={c} token={token} onDone={reload} />
           </li>
         ))}
       </ul>
