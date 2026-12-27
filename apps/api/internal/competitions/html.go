@@ -43,3 +43,9 @@ func nodeText(n *html.Node) string {
 	walk(n)
 	return b.String()
 }
+
+// HTTP のみの大会もある。相対 URL や認証情報付き URL は採用しない。
+func validOfficialURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil
+}

@@ -179,7 +179,7 @@ func ParseJAAFDetail(r io.Reader, detailURL string, listedYear int) (DomesticMaj
 
 	if files := findElement(doc, func(n *html.Node) bool { return n.Data == "ul" && hasClass(n, "compeFile") }); files != nil {
 		for a := firstElement(files, "a"); a != nil; a = nextElement(a, files, "a") {
-			if cleanText(nodeText(a)) == "公式HP" && strings.HasPrefix(attr(a, "href"), "http") {
+			if cleanText(nodeText(a)) == "公式HP" && validOfficialURL(attr(a, "href")) {
 				major.SiteURL = attr(a, "href")
 				break
 			}

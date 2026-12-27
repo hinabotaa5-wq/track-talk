@@ -233,3 +233,28 @@ func TestBaseMeetName(t *testing.T) {
 		}
 	}
 }
+
+func TestDomesticOfficialURLs(t *testing.T) {
+	const fallback = "https://example.jp/detail"
+	for _, tc := range []struct {
+		raw   string
+		valid bool
+	}{
+		{"http://meet.jp/", true}, {"https://meet.jp/", true}, {"javascript:alert(1)", false}, {"https://user@meet.jp/", false}, {"https:///path", false}, {"http://:80", false}, {"httpx://meet.jp/", false},
+	} {
+		want := fallback
+		if tc.valid {
+			want = tc.raw
+		}
+		files := `<ul class="compeFile"><li><a href="` + tc.raw + `">公式HP</a></li></ul>`
+		page := jaafDetailHTML("陸上競技大会", "2026年8月20日（木）～23日（日）", "山口", files)
+		j, err := ParseJAAFDetail(strings.NewReader(page), fallback, 2026)
+		if err != nil || j.SiteURL != want {
+			t.Errorf("JAAF %q: %q %v", tc.raw, j.SiteURL, err)
+		}
+		i, err := ParseRegionalIncare(strings.NewReader(strings.ReplaceAll(incarePageHTML, "https://kgrr.org/", tc.raw)), 2026, fallback)
+		if err != nil || i.SiteURL != want {
+			t.Errorf("iuau %q: %q %v", tc.raw, i.SiteURL, err)
+		}
+	}
+}
