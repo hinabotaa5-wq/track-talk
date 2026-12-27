@@ -13,6 +13,7 @@ cat > "$work/bin/gcloud" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$STUB_LOG"
 case "$*" in
+  "secrets create"*|"secrets add-iam-policy-binding"*) [[ "$2" != "${STUB_FAIL:-}" ]] || exit 1 ;;
   "run services describe track-talk-api"*) cat "$STUB_SERVICE" ;;
   "secrets versions access"*) printf '%s\n' "ref-secret-test-value" ;;
   "scheduler jobs describe"*) [ "${STUB_JOB_EXISTS:-1}" = 1 ] || exit 1 ;;
@@ -21,7 +22,7 @@ STUB
 chmod +x "$work/bin/gcloud"
 
 service() { # $1: env の JSON 配列
-  printf '{"spec":{"template":{"spec":{"containers":[{"env":%s}]}}},"status":{"url":"https://api.example.test"}}' "$1" > "$work/service.json"
+  printf '{"spec":{"template":{"spec":{"serviceAccountName":"test-runner","containers":[{"env":%s}]}}},"status":{"url":"https://api.example.test"}}' "$1" > "$work/service.json"
 }
 
 # run <ケース名> <期待する終了コード> [引数...]：出力は $work/out、呼び出しは $work/log
@@ -69,6 +70,16 @@ has "run services update track-talk-api" create
 has "scheduler jobs create http track-talk-storage-cleanup" create
 has "--headers X-Storage-Cleanup-Secret=" create
 if grep -q "X-Storage-Cleanup-Secret=" "$work/out"; then ng "create: 秘密の値が出力に出た"; fi
+
+has "--data-file=-" create
+has "roles/secretmanager.secretAccessor" create
+has "--set-secrets STORAGE_CLEANUP_SECRET=track-talk-api-storage-cleanup-secret:1" create
+lacks "--update-env-vars" create
+for stage in create add-iam-policy-binding; do
+  STUB_FAIL=$stage run "$stage" 1 --create-secret
+  lacks "run services update" "$stage"
+  lacks "scheduler jobs" "$stage"
+done
 
 # 5. --retry-only：再試行だけを更新し、API・ヘッダーには触れない。
 service '[{"name":"STORAGE_CLEANUP_SECRET","valueFrom":{"secretKeyRef":{"name":"storage-cleanup-secret"}}}]'

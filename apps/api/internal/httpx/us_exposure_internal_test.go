@@ -77,7 +77,7 @@ func TestUSExposureCounter(t *testing.T) {
 		if err != nil {
 			t.Fatalf("claim %d: %v", i, err)
 		}
-		if warn {
+		if warn > 0 {
 			warns++
 			if i != 8 {
 				t.Fatalf("warn at %d, want 8", i)
@@ -104,7 +104,7 @@ func TestUSExposureCounter(t *testing.T) {
 	}
 	for i := 0; i < 3; i++ {
 		warn, err := s.claimUSExposureIntent(ctx, s.q, uuid.New(), fmt.Sprintf("late-%d", i), edge)
-		if err != nil || warn != (i == 0) {
+		if err != nil || (warn > 0) != (i == 0) {
 			t.Fatalf("re-entry %d warn=%v err=%v", i, warn, err)
 		}
 	}
@@ -218,7 +218,7 @@ func TestUSExposureConcurrentClaims(t *testing.T) {
 			order := fmt.Sprintf("order-%d", i%30)
 			err := s.tx(ctx, func(q *db.Queries) error {
 				warn, err := s.claimUSExposureIntent(ctx, q, uuid.New(), order, now)
-				if warn {
+				if warn > 0 {
 					mu.Lock()
 					warnings++
 					mu.Unlock()

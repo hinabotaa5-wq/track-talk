@@ -80,3 +80,22 @@ func TestLocalizeLocation(t *testing.T) {
 		}
 	}
 }
+
+func TestCountryCityNames(t *testing.T) {
+	for input, want := range map[string]string{
+		"San Jose, CA (USA)":         "サンノゼ（アメリカ）",
+		"St. Petersburg, FL (USA)":   "セントピーターズバーグ（アメリカ）",
+		"St Petersburg, FL (USA)":    "セントピーターズバーグ（アメリカ）",
+		"Saint Petersburg, FL (USA)": "セントピーターズバーグ（アメリカ）",
+		"Birmingham, AL (USA)":       "バーミングハム（アメリカ）",
+		"San Jose (CRC)":             "サンホセ（コスタリカ）",
+		"Saint Petersburg (RUS)":     "サンクトペテルブルク（ロシア）",
+		"Birmingham (GBR)":           "バーミンガム（イギリス）",
+	} {
+		for _, prefix := range []string{"", "Memorial Stadium, "} {
+			if got := localizeLocation(prefix + input); got != want {
+				t.Errorf("%s: %s want %s", input, got, want)
+			}
+		}
+	}
+}

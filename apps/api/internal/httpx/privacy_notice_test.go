@@ -31,8 +31,21 @@ func TestPrivacyNoticesAndCounts(t *testing.T) {
 		}
 	}
 	id := create()
-	mails := func(n int) {
+	bells := func(want int) {
 		t.Helper()
+		if got := scalar(t, `SELECT count(*) FROM notifications WHERE url='/admin/privacy' AND body LIKE '種類：%回答期限：%'`); got != want {
+			t.Fatalf("privacy bells %d want %d", got, want)
+		}
+		execSQLArgs(t, "UPDATE notifications SET read_at=now() WHERE url='/admin/privacy' AND read_at IS NULL")
+	}
+	mails := func(n int) {
+		if n > 0 && scalar(t, "SELECT count(*) FROM privacy_in_app_notices WHERE request_id=$1 AND sent", id) != n {
+			t.Fatalf("in-app notices want %d", n)
+		}
+		t.Helper()
+		if n > 0 {
+			bells(n)
+		}
 		got := identityViewMails(id)
 		if len(got) != n {
 			t.Fatalf("mail count %d want %d", len(got), n)
@@ -90,9 +103,19 @@ func TestPrivacyNoticesAndCounts(t *testing.T) {
 	run()
 	count(0)
 	mails(7)
+	execSQLArgs(t, "DELETE FROM notifications WHERE url='/admin/privacy'")
 	testMailDown.Store(true)
 	defer testMailDown.Store(false)
 	id = create()
 	count(1)
+	bells(1)
+	execSQLArgs(t, "UPDATE privacy_rights_requests SET received_at=now()-interval '38 days' WHERE id=$1", id)
+	run()
+	bells(2)
+	run()
+	bells(2)
 	mails(0)
+	if scalar(t, "SELECT count(*) FROM privacy_in_app_notices WHERE request_id=$1 AND sent", id) != 2 || scalar(t, "SELECT count(*) FROM notifications WHERE url='/admin/privacy' AND (body LIKE '%private-fixture%' OR body LIKE $1)", "%"+user.String()+"%") != 0 {
+		t.Fatal("invalid in-app delivery")
+	}
 }

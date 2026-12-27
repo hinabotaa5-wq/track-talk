@@ -23,7 +23,7 @@ func operatorMailsWithSubject(sub string) []sentMail {
 	return out
 }
 
-// 実行プロンプト A（2026-12-23）：露出カウンタの10件到達で米国注文が止まったら、運営者へ1回だけ知らせ、
+// 実行プロンプト A（2026-12-23）：露出カウンタの上限到達で米国注文が止まったら、運営者へ1回だけ知らせ、
 // 管理画面の API で停止の有無・理由・解除の条件が分かる。窓から外れて再び止まれば新たに知らせる。
 // 日本の注文は影響を受けない。
 func TestUSExposureLimitHaltNotifiesOperatorOnce(t *testing.T) {
@@ -45,7 +45,7 @@ func TestUSExposureLimitHaltNotifiesOperatorOnce(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/us-exposure/start", admin, nil); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "window_ends_at") {
 		t.Fatalf("start %d %s", rec.Code, rec.Body)
 	}
-	// 今の件数を上限にして、次の新規注文が10件到達と同じ扱いで止まるようにする（閾値の判定は変えない）。
+	// 今の件数を上限にして、次の新規注文が上限到達と同じ扱いで止まるようにする（閾値の判定は変えない）。
 	execSQLArgs(t, `INSERT INTO us_exposure_intents (order_id) VALUES ($1)`, "halt-test-"+uuid.NewString())
 	execSQLArgs(t, `UPDATE us_exposure_state SET started_at=now()-interval '30 days', warned_at=now(),
 		limit_count=(SELECT count(*) FROM us_exposure_intents WHERE counted_at > now()-interval '168 hours') WHERE id=1`)
@@ -82,14 +82,14 @@ func TestUSExposureLimitHaltNotifiesOperatorOnce(t *testing.T) {
 		}
 	}
 
-	// 1: 10件到達で止まり、運営者通知が1回だけ出て、理由が「10件到達」と分かる。
+	// 1: 上限到達で止まり、運営者通知が1回だけ出て、理由が「上限到達」と分かる。
 	expectHalted()
 	mails := operatorMailsWithSubject(limitSubject)
 	if len(mails) != before+1 {
 		t.Fatalf("limit mails=%d, want %d", len(mails), before+1)
 	}
 	last := mails[len(mails)-1]
-	if !strings.Contains(last.Text, "停止理由：10件到達") || !strings.Contains(last.Text, "解除の条件：") || strings.Contains(last.Text, "集計障害") {
+	if !strings.Contains(last.Text, "停止理由：上限到達") || !strings.Contains(last.Text, "解除の条件：") || strings.Contains(last.Text, "集計障害") {
 		t.Fatalf("limit mail text %q", last.Text)
 	}
 	// 4: 停止が続いても通知は増えない。

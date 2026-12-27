@@ -20,10 +20,10 @@ func supportUnlimited(ct db.CoachingContract) bool {
 	return ct.VideoReviews != nil && *ct.VideoReviews == 0
 }
 
-func supportRemaining(ct db.CoachingContract, usage db.SupportUsageRow) int32 {
+func supportRemaining(ct db.CoachingContract, usage db.SupportUsageRow, now time.Time) int32 {
 	if supportUnlimited(ct) {
 		// 途中で終えた契約は終了の日、それ以外は今日を経過扱いにする。
-		return supportUnprovidedAsOf(ct, supportAsOf(ct, time.Now()))
+		return supportUnprovidedAsOf(ct, supportAsOf(ct, now))
 	}
 	total := int64(ct.CallCount)
 	if ct.VideoReviews != nil {
@@ -70,6 +70,7 @@ func markContractSettled(ctx context.Context, q *db.Queries, ct db.CoachingContr
 }
 
 func (s *Server) prepareContractSettlement(ctx context.Context, id uuid.UUID, kind string, version int16) error {
+	now := s.now()
 	var reconciled *db.CoachingContract
 	var before *refundSnapshot
 	var capped int32
@@ -155,7 +156,7 @@ func (s *Server) prepareContractSettlement(ctx context.Context, id uuid.UUID, ki
 				if ct.Status != "active" && ct.Status != "suspended" {
 					return &ticketRuleError{"conflict", "残りの日数分は、期間中のものだけ返金できます"}
 				}
-				amount, reason = remainingRefund(ct, pay, time.Now()), "admin_remaining"
+				amount, reason = remainingRefund(ct, pay, now), "admin_remaining"
 				if amount <= 0 {
 					return &ticketRuleError{"conflict", "残りの日数がありません"}
 				}
@@ -165,7 +166,7 @@ func (s *Server) prepareContractSettlement(ctx context.Context, id uuid.UUID, ki
 			if err != nil {
 				return err
 			}
-			amount = supportRemaining(ct, usage)
+			amount = supportRemaining(ct, usage, now)
 		}
 		if kind == "end" {
 			// 運営が途中で終えた1ヶ月プラン。解約料は取らず、未経過分を日割りで全額返金する。
@@ -260,6 +261,14 @@ func (s *Server) processSupportRefund(ctx context.Context, id uuid.UUID) error {
 
 // refund_pending と保存済みの操作IDが返金の予約。外部通信中は送金・契約・支払のロックを持たない。
 func (s *Server) processContractRefund(ctx context.Context, id uuid.UUID, version int16, prefix string) error {
+	return s.runContractRefund(ctx, id, version, prefix, false)
+}
+
+var errBalanceChanged = errors.New("support refund balance changed")
+
+func (s *Server) runContractRefund(ctx context.Context, id uuid.UUID, version int16, prefix string, manual bool) error {
+	var replacement int32
+
 	if !s.stripe.Configured() {
 		return nil
 	}
@@ -311,6 +320,13 @@ func (s *Server) processContractRefund(ctx context.Context, id uuid.UUID, versio
 			return errRefundChanged
 		}
 		switch result {
+		case "reconcile":
+			if replacement == 0 {
+				return settleAlreadyRefunded(ctx, q, ct, pay, before.reason)
+			}
+			next := uuid.New()
+			_, err := q.PrepareSupportRefund(ctx, db.PrepareSupportRefundParams{ID: id, SupportRefundAmountYen: &replacement, SupportRefundReason: &before.reason, SupportRefundAttemptID: &next})
+			return err
 		case "failed", "canceled":
 			return q.FailSupportRefund(ctx, id)
 		case "succeeded":
@@ -330,6 +346,7 @@ func (s *Server) processContractRefund(ctx context.Context, id uuid.UUID, versio
 	operation := prefix + before.ct.SupportRefundAttemptID.String()
 	intent := *before.pay.PaymentIntentID
 	refunds, err := s.stripe.ListPaymentIntentRefunds(ctx, intent)
+	s.alertPendingRefunds(ctx, before.pay, refunds)
 	if err != nil {
 		return fmt.Errorf("%w: %w", errStripe, err)
 	}
@@ -347,7 +364,19 @@ func (s *Server) processContractRefund(ctx context.Context, id uuid.UUID, versio
 			return err
 		}
 		if before.amount > before.pay.AmountYen-total {
-			return errors.New("support refund balance changed: reconciliation required")
+			if !manual {
+				return errBalanceChanged
+			}
+			result = "reconcile"
+			replacement = before.pay.AmountYen - total
+			if err := s.tx(ctx, check); err != nil {
+				return err
+			}
+			if replacement == 0 {
+				s.alertSupportAlreadyRefunded(ctx, before.ct)
+				return nil
+			}
+			return s.processContractRefund(ctx, id, version, prefix)
 		}
 
 		// 検索中に他の処理が確定していないか再確認。同時作成時も同じ冪等キーを使う。
@@ -406,6 +435,10 @@ func (s *Server) settleContracts(ctx context.Context, version int16) (int, error
 			return settled, rotateErr
 		}
 		if err != nil {
+			if errors.Is(err, errBalanceChanged) {
+				s.alertOps(ctx, "継続プランの返金残額が変わりました", "返金履歴を確認し、管理画面から返金を再実行してください。契約: "+id.String(), "support-balance-"+id.String())
+				continue
+			}
 			if errors.Is(err, errRefundChanged) || errors.Is(err, errExternalRefundPending) || errors.Is(err, errRefundListPending) {
 				continue
 			}
@@ -432,15 +465,15 @@ func (s *Server) settleContracts(ctx context.Context, version int16) (int, error
 }
 
 func (s *Server) adminRefundSupport(w http.ResponseWriter, r *http.Request, id uuid.UUID, kind string, inPerson bool) {
-	prepare, process := s.prepareSupportSettlement, s.processSupportRefund
+	prepare, version, prefix := s.prepareSupportSettlement, int16(1), "support-"
 	if inPerson {
-		prepare, process = s.prepareInPersonSettlement, s.processInPersonRefund
+		prepare, version, prefix = s.prepareInPersonSettlement, 2, "in-person-"
 	}
 	if err := prepare(r.Context(), id, kind); err != nil {
 		writeCheckoutError(w, err)
 		return
 	}
-	if err := process(r.Context(), id); err != nil {
+	if err := s.runContractRefund(r.Context(), id, version, prefix, true); err != nil {
 		slog.Error("support refund", "contract", id, "err", err)
 	}
 	ct, err := s.q.GetCoachingContract(r.Context(), id)

@@ -57,7 +57,7 @@ func brokenQueries(t *testing.T) *db.Queries {
 	return db.New(pool)
 }
 
-// 2・4: 集計が失敗する状態では米国注文を止め（fail-closed のまま）、通知は「集計障害」で10件到達と区別する。
+// 2・4: 集計が失敗する状態では米国注文を止め（fail-closed のまま）、通知は「集計障害」で上限到達と区別する。
 // 障害が続いても通知は1回で、集計が回復したあと再び失敗したら新たに送る。
 func TestUSExposureAggregationFailureNotifiesOnce(t *testing.T) {
 	s, pool, sent := haltTestServer(t)
@@ -93,7 +93,7 @@ func TestUSExposureAggregationFailureNotifiesOnce(t *testing.T) {
 		t.Fatalf("mails=%d, want 1: %+v", len(mails), mails)
 	}
 	if !strings.Contains(mails[0].Subject, "集計できず") || !strings.Contains(mails[0].Text, "停止理由：集計障害") ||
-		!strings.Contains(mails[0].Text, "10件到達ではありません") || !strings.Contains(mails[0].Text, "解除の条件：") {
+		!strings.Contains(mails[0].Text, "上限到達ではありません") || !strings.Contains(mails[0].Text, "解除の条件：") {
 		t.Fatalf("aggregation mail %+v", mails[0])
 	}
 	if since, failing := s.usExposureAgg.failingSince(); !failing || since.IsZero() {

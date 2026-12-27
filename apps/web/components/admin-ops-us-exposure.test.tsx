@@ -14,7 +14,7 @@ let root: Root;
 
 const base: USExposureStatus = {
   count: 3,
-  limit_count: 10,
+  limit_count: 12,
   warn_at: 8,
   warned_at: null,
   started_at: "2026-12-20T15:01:45Z",
@@ -50,28 +50,28 @@ it("shows the current count and that nothing is stopped", async () => {
   await render(Promise.resolve(base));
   expect(apiFetch).toHaveBeenCalledWith("/v1/admin/us-exposure", { token: "admin-token" });
   const text = container.textContent ?? "";
-  expect(text).toContain("件数: 3／上限 10件（8件で警告）");
+  expect(text).toContain("件数: 3／上限 12件（8件で警告）");
   expect(text).toContain("露出カウンタによる停止はありません。");
   expect(container.querySelector("[data-halt-reason]")).toBeNull();
 });
 
-it("shows the 10-order stop with its release condition", async () => {
-  await render(Promise.resolve({ ...base, count: 10, warned_at: "2026-12-22T00:00:00Z", halted: true, halt_reason: "limit_reached" }));
+it("shows the configured limit stop with its release condition", async () => {
+  await render(Promise.resolve({ ...base, count: base.limit_count, warned_at: "2026-12-22T00:00:00Z", halted: true, halt_reason: "limit_reached" }));
   const halt = container.querySelector("[data-halt-reason]");
   expect(halt?.getAttribute("data-halt-reason")).toBe("limit_reached");
-  expect(halt?.textContent).toContain("停止理由: 10件到達");
+  expect(halt?.textContent).toContain("停止理由: 上限到達");
   expect(halt?.textContent).toContain("直近168時間の件数が上限を下回ると、自動で再開します");
   expect(container.textContent).toContain("8件で警告・送信済み");
 });
 
-it("tells a counting failure apart from the 10-order limit", async () => {
+it("tells a counting failure apart from the purchase intent limit", async () => {
   await render(Promise.resolve({
     ...base, halted: true, halt_reason: "aggregation_error", aggregation_error_since: "2026-12-23T12:00:00Z",
   }));
   const halt = container.querySelector("[data-halt-reason]");
   expect(halt?.getAttribute("data-halt-reason")).toBe("aggregation_error");
-  expect(halt?.textContent).toContain("集計障害（10件到達ではありません）");
-  expect(halt?.textContent).not.toContain("停止理由: 10件到達");
+  expect(halt?.textContent).toContain("集計障害（上限到達ではありません）");
+  expect(halt?.textContent).not.toContain("停止理由: 上限到達");
   expect(container.textContent).toContain("集計障害を観測しています");
 });
 

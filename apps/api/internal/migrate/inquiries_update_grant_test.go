@@ -90,6 +90,9 @@ func TestInquiriesUpdateGrantMigration(t *testing.T) {
 
 	// ロール不在：ロールの無い環境でも up・down・up が通る。
 	if !roleExisted {
+		migrateTo(333)
+		migrateTo(332)
+		migrateTo(333)
 		migrateTo(323)
 		migrateTo(322)
 		// 本番の実行ロールは BYPASSRLS（RLS を有効にした方針0件の表も更新する）。
@@ -177,5 +180,20 @@ func TestInquiriesUpdateGrantMigration(t *testing.T) {
 	migrateTo(323)
 	if table, seen, responded := canUpdate(); !table || !seen || !responded {
 		t.Fatalf("up again: UPDATE missing table=%t admin_seen_at=%t responded_at=%t", table, seen, responded)
+	}
+
+	// 同じ実行ロールで既定の権限に頼らず請求を処理できること。
+	migrateTo(333)
+	if _, err := c.Exec(ctx, `BEGIN;
+SET LOCAL ROLE track_talk_api;
+INSERT INTO privacy_rights_requests(id,user_id,kind) VALUES(gen_random_uuid(),gen_random_uuid(),'access'),(gen_random_uuid(),gen_random_uuid(),'deletion');
+UPDATE privacy_rights_requests SET reminded_deadline=now(), overdue_notified_deadline=now();
+UPDATE privacy_rights_requests SET status='denied',denied_at=now() WHERE kind='access';
+INSERT INTO privacy_propagation_records(request_id,target,executor,method,completed_at)
+SELECT id,'backup','fixture','fixture',now() FROM privacy_rights_requests WHERE kind='deletion';
+UPDATE privacy_rights_requests SET status='completed',completed_at=now() WHERE kind='deletion';
+SELECT anonymize_privacy_requests(now()+interval '5 years');
+ROLLBACK;`); err != nil {
+		t.Fatal(err)
 	}
 }

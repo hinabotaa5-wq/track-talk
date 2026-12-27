@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
@@ -41,6 +42,7 @@ func (s *Server) capSupportRefund(ctx context.Context, pay db.CoachingPayment, a
 		return amount, nil
 	}
 	refunds, err := s.stripe.ListPaymentIntentRefunds(ctx, *pay.PaymentIntentID)
+	s.alertPendingRefunds(ctx, pay, refunds)
 	if err != nil {
 		return 0, fmt.Errorf("%w: %w", errStripe, err)
 	}
@@ -85,6 +87,7 @@ func (s *Server) alertSupportAlreadyRefunded(ctx context.Context, ct db.Coaching
 // 成功した返金が一覧に反映されるまで確定を待つ。再試行は同じ操作IDを検索する。
 func (s *Server) confirmedSupportTotal(ctx context.Context, pay db.CoachingPayment, created stripe.Refund) (int32, error) {
 	refunds, err := s.stripe.ListPaymentIntentRefunds(ctx, *pay.PaymentIntentID)
+	s.alertPendingRefunds(ctx, pay, refunds)
 	if err != nil {
 		return 0, fmt.Errorf("%w: %w", errStripe, err)
 	}
@@ -101,4 +104,16 @@ func (s *Server) confirmedSupportTotal(ctx context.Context, pay db.CoachingPayme
 		}
 	}
 	return 0, errRefundListPending
+}
+
+func (s *Server) alertPendingRefunds(ctx context.Context, pay db.CoachingPayment, refunds []stripe.Refund) {
+	if pay.ContractID == nil {
+		return
+	}
+	contract := pay.ContractID.String()
+	for _, r := range refunds {
+		if (r.Status == "pending" || r.Status == "requires_action") && r.ID != "" && r.Created > 0 && s.now().Sub(time.Unix(r.Created, 0)) >= 24*time.Hour {
+			s.alertOps(ctx, "返金が24時間以上未確定です", "契約: "+contract+"\n返金: "+r.ID, "support-pending-"+contract+"-"+r.ID)
+		}
+	}
 }

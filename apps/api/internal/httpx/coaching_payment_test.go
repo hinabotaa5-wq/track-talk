@@ -49,6 +49,7 @@ type fakeStripe struct {
 	// （差分監査 M-2 の確かめ。既定の false は従来どおり、そのときの refundResultStatus を返す）。
 	refundKeepStatus bool
 	refundStatuses   map[string]string
+	refundCreated    int64
 	// 仮押さえの確定・取り消しを受けた PaymentIntent。
 	captured []string
 	canceled []string
@@ -407,7 +408,7 @@ func setupStripeConfigWithProviders(t *testing.T, mutate func(*config.Config), r
 						}
 						f.failedRefunds[i] = true
 					}
-					refunds = append(refunds, map[string]any{"id": f.refundIDs[i], "amount": json.Number(form.Get("amount")), "status": refundStatus, "metadata": map[string]string{"ticket_refund_id": form.Get("metadata[ticket_refund_id]")}})
+					refunds = append(refunds, map[string]any{"created": f.refundCreated, "id": f.refundIDs[i], "amount": json.Number(form.Get("amount")), "status": refundStatus, "metadata": map[string]string{"ticket_refund_id": form.Get("metadata[ticket_refund_id]")}})
 				}
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": refunds, "has_more": false})

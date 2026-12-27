@@ -143,3 +143,17 @@ func TestUSLastPageAndRepeatedEditions(t *testing.T) {
 		t.Fatal(calls, len(rows), err)
 	}
 }
+
+func TestDueUSMajors(t *testing.T) {
+	a := usEdition{slug: "a", year: 2027, start: "03-12", end: "03-13"}
+	b := a
+	b.slug = "b"
+	next := b
+	next.year++
+	for _, day := range []int{12, 13} {
+		got, err := dueUSMajors(time.Date(2027, 11, day, 0, 0, 0, 0, time.UTC), []usEdition{next, a, b})
+		if err != nil || len(got) != day-12 || len(got) > 0 && got[0].Slug != "a" {
+			t.Fatalf("day %d: %v %v", day, got, err)
+		}
+	}
+}

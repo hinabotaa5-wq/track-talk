@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,9 +14,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func settlementFixture(t *testing.T, inPerson bool, prior string) (http.Handler, *fakeStripe, string) {
+func settlementFixture(t *testing.T, inPerson bool, prior string, clock ...func() time.Time) (http.Handler, *fakeStripe, string) {
 	t.Helper()
-	h, f := setupStripeConfig(t, func(c *config.Config) { c.OpsAlertEmail = testOperatorNoticeTo })
+	h, f := setupStripeConfig(t, func(c *config.Config) {
+		c.OpsAlertEmail = testOperatorNoticeTo
+		if len(clock) > 0 {
+			c.Clock = clock[0]
+		}
+	})
 	var id string
 	if inPerson {
 		coach, plan := inPersonPlan(t, h)
@@ -218,17 +224,72 @@ func TestExternalRefundWaitsForFinalStatus(t *testing.T) {
 }
 
 func TestSupportRefundBalanceChangedAfterReservation(t *testing.T) {
-	h, f, id := settlementFixture(t, false, "3000")
-	execSQLArgs(t, `UPDATE coaching_contracts SET fulfillment_state='refund_pending',status='refunded',
+	for _, person := range []bool{false, true} {
+		for _, prior := range []string{"3000", "9000"} {
+			h, f, id := settlementFixture(t, person, prior)
+			execSQLArgs(t, `UPDATE coaching_contracts SET fulfillment_state='refund_pending',status='refunded',
  support_refund_amount_yen=9000,support_refund_attempt_id=gen_random_uuid(),support_refund_reason='support_unprovided',
  updated_at=now()-interval '2 days' WHERE id=$1`, id)
-	rec := tick(t, h, "tick-secret")
-	if rec.Code != 500 || !strings.Contains(rec.Body.String(), "settle_support_contracts") {
-		t.Fatalf("expected failed stage: %d %s", rec.Code, rec.Body.String())
+			for range 2 {
+				if tick(t, h, "tick-secret").Code != 200 {
+					t.Fatal("tick")
+				}
+			}
+			if len(identityViewMails(uuid.MustParse(id))) != 1 {
+				t.Fatal("expected one alert")
+			}
+			var rotated bool
+			queryRowArgs(t, "SELECT fulfillment_state='refund_pending' AND updated_at>now()-interval '1 hour' FROM coaching_contracts WHERE id=$1", []any{id}, &rotated)
+			if !rotated || len(f.refundList()) != 1 {
+				t.Fatal("must rotate without submitting an excessive refund")
+			}
+			rec := doJSON(t, h, "POST", "/v1/admin/coaching/contracts/"+id+"/refund", adminToken(t, h), map[string]any{"kind": "full"})
+			var settled bool
+			queryRowArgs(t, "SELECT fulfillment_state='settled' FROM coaching_contracts WHERE id=$1", []any{id}, &settled)
+			r := f.refundList()
+			if rec.Code != 200 || !settled || prior == "9000" && len(r) != 1 || prior == "3000" && (len(r) != 2 || r[1].Get("amount") != "6000") {
+				t.Fatalf("manual %v %s: %d", person, prior, rec.Code)
+			}
+		}
 	}
-	var rotated bool
-	queryRowArgs(t, "SELECT fulfillment_state='refund_pending' AND updated_at>now()-interval '1 hour' FROM coaching_contracts WHERE id=$1", []any{id}, &rotated)
-	if !rotated || len(f.refundList()) != 1 {
-		t.Fatal("must rotate without submitting an excessive refund")
+}
+
+func TestInPersonRemainingSnapshot(t *testing.T) {
+	start := time.Now().UTC().Truncate(time.Second)
+	var advanced atomic.Bool
+	h, f, id := settlementFixture(t, true, "", func() time.Time {
+		if advanced.Load() {
+			return start.Add(24 * time.Hour)
+		}
+		return start
+	})
+	execSQLArgs(t, "UPDATE coaching_contracts SET starts_at=$2, ends_at=$3, duration_days=30 WHERE id=$1", id, start.Add(-15*24*time.Hour), start.Add(15*24*time.Hour))
+	f.mu.Lock()
+	f.onRefundRequest = func(method string) {
+		if method == "GET" {
+			advanced.Store(true)
+		}
+	}
+	f.mu.Unlock()
+	rec := doJSON(t, h, "POST", "/v1/admin/coaching/contracts/"+id+"/refund", adminToken(t, h), map[string]any{"kind": "remaining"})
+	refunds := f.refundList()
+	if rec.Code != 200 || !advanced.Load() || len(refunds) != 1 || refunds[0].Get("amount") != "4500" {
+		t.Fatalf("remaining refund: %d", rec.Code)
+	}
+}
+
+func TestSupportPendingAlert(t *testing.T) {
+	for _, prior := range []string{"", "3000"} {
+		h, f, id := settlementFixture(t, false, prior)
+		execSQLArgs(t, "UPDATE coaching_contracts SET ends_at=now()-interval '49 hours' WHERE id=$1", id)
+		for i, hours := range []int{23, 23, 25, 25} {
+			f.mu.Lock()
+			f.refundResultStatus = "pending"
+			f.refundCreated = time.Now().Add(-time.Duration(hours) * time.Hour).Unix()
+			f.mu.Unlock()
+			if tick(t, h, "tick-secret").Code != 200 || len(identityViewMails(uuid.MustParse(id))) != i/2 || len(f.refundList()) != 1 {
+				t.Fatalf("pending alert step %d", i)
+			}
+		}
 	}
 }

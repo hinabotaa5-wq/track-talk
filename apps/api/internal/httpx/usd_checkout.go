@@ -203,8 +203,8 @@ func (s *Server) createUSDReviewCheckout(w http.ResponseWriter, r *http.Request,
 		writeUSDCheckoutError(w, err)
 		return
 	}
-	if warnExposure {
-		s.notifyUSExposureOperator(r.Context(), "米国露出が8件に達しました", "露出上限10件のうち8件に達しました。10件で新規購入意図を止めます。")
+	if warnExposure > 0 {
+		s.notifyUSExposureOperator(r.Context(), fmt.Sprintf("米国露出が%d件に達しました", usExposureWarnAt), fmt.Sprintf("米国の新規購入意図が上限%d件のうち%d件に達しました。上限で新規購入意図を止めます。", warnExposure, usExposureWarnAt))
 	}
 	// 検証済みの請求先住所は保存せず、このリクエストの中だけで Stripe の Customer に渡す（本体 #2248）。
 	session, err := s.openUSDCheckout(r.Context(), orderID.String(), p.ID, req.Plan, input.BillingAddress)
@@ -255,7 +255,7 @@ const usdResidenceWait = 24 * time.Hour
 
 var errResidenceRecentlyChanged = errors.New("residence recently changed")
 
-func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUID, req reviewRequestReq, digest, application []byte, videos []string, source string) (bool, error) {
+func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUID, req reviewRequestReq, digest, application []byte, videos []string, source string) (int32, error) {
 	input := req.USDCheckout
 	coachID := *req.RequestedCoachID
 	isTest, _ := s.stripe.KeyMode()
@@ -263,7 +263,7 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 	if isTest {
 		testFlag = commerce.Yes
 	}
-	warn := false
+	var warn int32
 	err := s.tx(ctx, func(q *db.Queries) error {
 		if err := q.LockReviewRequester(ctx, owner); err != nil {
 			return err

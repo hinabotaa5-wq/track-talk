@@ -16,8 +16,9 @@
 set -euo pipefail
 : "${PROJECT_ID:?PROJECT_ID を指定してください}"
 export PROJECT_ID
+export SCHEDULER_HELPER="$(dirname "$0")/scheduler-secret.sh"
 python3 - "$@" <<'PY'
-import json, os, secrets, subprocess, sys
+import json, os, subprocess, sys
 
 project = os.environ['PROJECT_ID']
 region = 'asia-northeast1'
@@ -74,9 +75,16 @@ elif ref and ref.get('name'):
         raise SystemExit('Secret Manager の参照先から値を読めませんでした。API と Scheduler は変更していません')
     source = 'secret-manager'
 elif create_secret:
-    secret = secrets.token_urlsafe(32)
-    run('run', 'services', 'update', 'track-talk-api', '--project', project, '--region', region,
-        '--update-env-vars', 'STORAGE_CLEANUP_SECRET=' + secret, '--quiet')
+    result = subprocess.run(['bash', '-ec', """
+        source "$SCHEDULER_HELPER"
+        REGION=asia-northeast1
+        API=track-talk-api
+        load_scheduler_secret STORAGE_CLEANUP_SECRET
+        printf '%s' "$SECRET"
+    """], stdout=subprocess.PIPE, text=True)
+    if result.returncode or not result.stdout:
+        raise SystemExit(1)
+    secret = result.stdout
     source = 'created'
 else:
     print('STORAGE_CLEANUP_SECRET が API（track-talk-api）に設定されていません（平文・Secret Manager 参照のどちらも無い）。', file=sys.stderr)
@@ -94,6 +102,7 @@ argv = ['scheduler', 'jobs', action, 'http', job, '--project', project, '--locat
         headers_flag, 'X-Storage-Cleanup-Secret=' + secret, '--attempt-deadline', '180s', '--quiet']
 if mode == 'cleanup':
     argv += retry
-run(*argv)
+if subprocess.run(['gcloud', *argv], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+    raise SystemExit("Scheduler の更新に失敗しました")
 print(f'{job}: {schedule} (Asia/Tokyo), secret source: {source}')
 PY
