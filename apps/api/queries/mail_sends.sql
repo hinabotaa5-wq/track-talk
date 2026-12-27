@@ -18,4 +18,5 @@ DELETE FROM mail_sends WHERE idempotency_key = sqlc.arg(idempotency_key) AND cla
 
 -- name: DeleteOldMailSends :execrows
 -- 7日より古い送信記録を消す（日次の storage cleanup）。
+-- 冪等は7日間だけ。7日を超えて一度だけにしたいメールは、期間や状態をキーに含めるか、送信済み状態を本体側に残すこと。
 DELETE FROM mail_sends WHERE coalesce(sent_at, claimed_at) < now() - interval '7 days';
