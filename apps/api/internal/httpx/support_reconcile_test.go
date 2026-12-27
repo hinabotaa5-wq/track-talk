@@ -238,6 +238,10 @@ func TestSupportRefundBalanceChangedAfterReservation(t *testing.T) {
 			if len(identityViewMails(uuid.MustParse(id))) != 1 {
 				t.Fatal("expected one alert")
 			}
+			list := doJSON(t, h, "GET", "/v1/admin/coaching/contracts", adminToken(t, h), nil)
+			if list.Code != 200 || !strings.Contains(list.Body.String(), `"refund_amount_yen":9000`) {
+				t.Fatal("保存金額が一覧にない", list.Code)
+			}
 			var rotated bool
 			queryRowArgs(t, "SELECT fulfillment_state='refund_pending' AND updated_at>now()-interval '1 hour' FROM coaching_contracts WHERE id=$1", []any{id}, &rotated)
 			if !rotated || len(f.refundList()) != 1 {
@@ -292,4 +296,33 @@ func TestSupportPendingAlert(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestSupportRefundBalanceChangedAgain(t *testing.T) {
+	h, f, id := settlementFixture(t, false, "3000")
+	execSQLArgs(t, `UPDATE coaching_contracts SET fulfillment_state='refund_pending',status='refunded',support_refund_amount_yen=9000,support_refund_attempt_id=gen_random_uuid(),support_refund_reason='support_unprovided' WHERE id=$1`, id)
+	check := func(n int, saved, left string) {
+		t.Helper()
+		for range 2 {
+			if tick(t, h, "tick-secret").Code != 200 {
+				t.Fatal("tick")
+			}
+		}
+		m := identityViewMails(uuid.MustParse(id))
+		if len(m) != n || !strings.Contains(m[n-1].Text, "保存済み返金額: "+saved+"円") || !strings.Contains(m[n-1].Text, "返金可能残額: "+left+"円") {
+			t.Fatal("残額通知", len(m), n)
+		}
+	}
+	add := func(key string) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.refunds = append(f.refunds, url.Values{"payment_intent": {f.refunds[0].Get("payment_intent")}, "amount": {"1000"}})
+		f.refundIDs = append(f.refundIDs, key)
+	}
+	check(1, "9000", "6000")
+	execSQLArgs(t, "UPDATE coaching_contracts SET support_refund_amount_yen=6000,support_refund_attempt_id=gen_random_uuid() WHERE id=$1", id)
+	add("re_second")
+	check(2, "6000", "5000")
+	add("re_third")
+	check(3, "6000", "4000")
 }

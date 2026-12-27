@@ -119,3 +119,46 @@ func TestPrivacyNoticesAndCounts(t *testing.T) {
 		t.Fatal("invalid in-app delivery")
 	}
 }
+
+func TestPrivacyNoticeRetry(t *testing.T) {
+	for _, complete := range []bool{false, true} {
+		h := setupConfig(t, func(c *config.Config) { c.CoachingTickSecret = "tick-secret" })
+		admin, _ := auditAdmin(t, h)
+		disable := func() { execSQLArgs(t, "UPDATE profiles SET is_admin=false WHERE is_admin") }
+		disable()
+		tok := token(t, uuid.New())
+		doJSON(t, h, "GET", "/v1/me", tok, nil)
+		rec := doJSON(t, h, "POST", "/v1/me/privacy-requests", tok, map[string]any{"kind": "access", "detail": "private-fixture"})
+		var row struct{ ID uuid.UUID }
+		if rec.Code != 201 || json.Unmarshal(rec.Body.Bytes(), &row) != nil {
+			t.Fatal(rec.Code)
+		}
+		id := row.ID
+		run := func(bells, mails, marked int) {
+			t.Helper()
+			if tick(t, h, "tick-secret").Code != 200 || scalar(t, "SELECT count(*) FROM notifications WHERE url='/admin/privacy'") != bells || len(identityViewMails(id)) != mails || scalar(t, "SELECT count(*) FROM privacy_rights_requests WHERE id=$1 AND reminded_deadline IS NOT NULL", id) != marked {
+				t.Fatal("再送結果が不一致", bells, mails, marked)
+			}
+		}
+		expire := func() {
+			execSQLArgs(t, "UPDATE privacy_in_app_notices SET claimed_at=now()-interval '11 minutes' WHERE request_id=$1 AND NOT sent", id)
+		}
+		setAdmin(t, admin)
+		expire()
+		if complete {
+			execSQLArgs(t, "UPDATE privacy_rights_requests SET status='completed' WHERE id=$1", id)
+			run(0, 1, 0)
+			continue
+		}
+		run(1, 1, 0)
+		execSQLArgs(t, "UPDATE notifications SET read_at=now() WHERE url='/admin/privacy'")
+		disable()
+		execSQLArgs(t, "UPDATE privacy_rights_requests SET received_at=now()-interval '39 days' WHERE id=$1", id)
+		run(1, 2, 0)
+		setAdmin(t, admin)
+		run(1, 2, 0)
+		expire()
+		run(2, 2, 1)
+		run(2, 2, 1)
+	}
+}

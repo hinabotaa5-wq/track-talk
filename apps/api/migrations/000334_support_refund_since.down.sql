@@ -1,0 +1,1 @@
+ALTER TABLE coaching_contracts DROP COLUMN support_refund_pending_since;

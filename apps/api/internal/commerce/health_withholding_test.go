@@ -68,3 +68,10 @@ func TestTranslationRunBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitWithheldAmbiguousPain(t *testing.T) {
+	s := SplitWithheldSentences("もっと速く走っていたいです。膝がいたいです。")
+	if len(s) != 2 || s[0].Withheld || !s[1].Withheld || TranslatableText(s) != "もっと速く走っていたいです。" {
+		t.Fatal(s)
+	}
+}

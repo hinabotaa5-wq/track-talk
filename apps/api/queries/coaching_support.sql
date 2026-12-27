@@ -57,10 +57,12 @@ UPDATE coaching_calls SET status='cancelled',cancelled_at=now(),updated_at=now()
 WHERE contract_id=$1 AND status IN ('proposed','confirmed','completion_pending');
 
 -- name: MarkSupportSettled :exec
-UPDATE coaching_contracts SET fulfillment_state='settled',delivered_video_count=(SELECT count(*)::int FROM coaching_video_reviews v WHERE v.contract_id=coaching_contracts.id AND v.answer_id IS NOT NULL),delivered_call_count=(SELECT count(*)::int FROM coaching_calls c WHERE c.contract_id=coaching_contracts.id AND c.status='completed'),updated_at=now() WHERE coaching_contracts.id=$1;
+UPDATE coaching_contracts SET fulfillment_state='settled',support_refund_pending_since=NULL,delivered_video_count=(SELECT count(*)::int FROM coaching_video_reviews v WHERE v.contract_id=coaching_contracts.id AND v.answer_id IS NOT NULL),delivered_call_count=(SELECT count(*)::int FROM coaching_calls c WHERE c.contract_id=coaching_contracts.id AND c.status='completed'),updated_at=now() WHERE coaching_contracts.id=$1;
 
 -- name: PrepareSupportRefund :one
-UPDATE coaching_contracts SET fulfillment_state='refund_pending',support_refund_amount_yen=$2,support_refund_attempt_id=$3,
+UPDATE coaching_contracts SET fulfillment_state='refund_pending',
+ support_refund_pending_since=CASE WHEN fulfillment_state='open' THEN now() ELSE support_refund_pending_since END,
+ support_refund_amount_yen=$2,support_refund_attempt_id=$3,
  support_refund_reason=$4,status='refunded',ends_at=LEAST(COALESCE(ends_at,now()),now()),updated_at=now()
 WHERE id=$1 RETURNING *;
 

@@ -25,12 +25,19 @@ export type SalesGate = {
   resume_checklist: string[];
 };
 
+type RefundGroup = { source: string; label: string; count: number; oldest_days: number; unknown_start?: boolean };
+
 export type OpsMonitoring = {
+  open_orders_breakdown: {us: number; jpy_review: number; contracts: number};
+  pending_refunds_breakdown: RefundGroup[];
+  failed_refunds: number;
+  failed_refunds_breakdown: RefundGroup[];
+  support_oldest_days: number;
   open_orders: number;
   pending_refunds: number;
   oldest_refund_wait_days: number;
   support_awaiting_reply: number;
-  warnings: { kind: string; target: string; age_days: number; message: string }[];
+  warnings: { source: string; kind: string; target: string; age_days: number; message: string }[];
   sales_gate: SalesGate;
 };
 
@@ -48,7 +55,7 @@ export type OpsRecord = {
 
 const checklistLabels: Record<string, string> = {
   cause_resolved: "停止理由が解消した",
-  refunds_reviewed: "承認済み返金と滞留を確認した",
+  refunds_reviewed: "日本円・米ドルの返金待ちと滞留を確認した",
   fulfillment_reviewed: "既存注文の履行状態を確認した",
   coaches_notified: "影響するコーチへ再開を伝えた",
   monitoring_checked: "監視指標に未対応の警告が残っていない",
@@ -56,13 +63,23 @@ const checklistLabels: Record<string, string> = {
 
 export function OpsMonitoringView({ data }: { data: OpsMonitoring }) {
   const gate = data.sales_gate;
+  const orders = data.open_orders_breakdown;
+  const groups = (rows: RefundGroup[]) => rows.map(row =>
+    L("{v0} {v1}件（{v2}）", {
+      v0: row.label, v1: row.count,
+      v2: row.unknown_start ? L("起点不明あり") : L("最長 {v0}日", { v0: row.oldest_days }),
+    })
+  ).join("／");
   return (
     <div className="space-y-2 text-sm">
-      <p>
-        {L("進行中注文 {v0}件／返金待ち {v1}件（最長 {v2}日）", {
-          v0: data.open_orders, v1: data.pending_refunds, v2: data.oldest_refund_wait_days,
-        })}
-      </p>
+      <p>{L("進行中注文 {v0}件（米国 {v1}注文／円建て添削 {v2}件／契約 {v3}件）", {
+        v0: data.open_orders, v1: orders.us, v2: orders.jpy_review, v3: orders.contracts,
+      })}</p>
+      <p>{L("返金待ち {v0}件", { v0: data.pending_refunds })}　{groups(data.pending_refunds_breakdown)}</p>
+      <p>{L("要手動対応 {v0}件", { v0: data.failed_refunds })}　{groups(data.failed_refunds_breakdown)}</p>
+      <p>{L("未返信サポート {v0}件（最長 {v1}日）", {
+        v0: data.support_awaiting_reply, v1: data.support_oldest_days,
+      })}</p>
       <p>
         {L("販売状態: {v0}／新規販売 {v1}／履行 {v2}／返金 {v3}", {
           v0: gate.stopped ? L("停止中（理由: {v0}）", { v0: gate.reason }) : L("販売中"),
@@ -400,7 +417,7 @@ export function AdminOps({ token }: { token: string }) {
           <Button className="shrink-0 whitespace-nowrap" onClick={() => void search()}>{L("検索")}</Button>
         </div>
         <p className="text-sm">
-          {L("CSV出力は許可リスト列のみです。出力操作は監査ログに記録されます。")}
+          {L("注文検索・CSV出力は米国注文のみです。CSV出力は許可リスト列のみです。出力操作は監査ログに記録されます。")}
         </p>
         <ul className="space-y-1 text-sm">
           {records.map((record) => (
@@ -437,6 +454,7 @@ export function AdminOps({ token }: { token: string }) {
       {gate && gate.stopped ? (
         <div className="space-y-2">
           <h2 className="font-semibold">{L("販売の再開")}</h2>
+          {data && <OpsMonitoringView data={data} />}
           {gate.resume_checklist.map((item) => (
             <label key={item} className="flex items-center gap-2 text-sm">
               <input

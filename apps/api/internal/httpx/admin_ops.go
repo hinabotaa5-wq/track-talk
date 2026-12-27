@@ -23,7 +23,7 @@ import (
 //     代行担当の確定・停止受入試験は B7 で、ここでは行わない。
 //   - 停止状態は新規テーブルを作らず、最新の admin_actions 停止/再開記録
 //     から導出する。操作は admin_actions に記録し、秘密・個人情報を
-//     過剰に残さない (理由とチェックリスト項目名だけ)。
+//     過剰に残さない (理由、チェックリスト項目名と集計値だけ)。
 //   - 本体 #1960: ops の新規販売停止は全販売 (日本・米国) の緊急停止として
 //     販売経路へ実配線する。新規申込作成と未払い Checkout の開き直しは
 //     requireSalesOpen で拒否し、停止/再開は launch_gate_state.tier1_stopped
@@ -101,44 +101,64 @@ func (s *Server) adminOpsMonitoring(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusForbidden, "forbidden", "権限がありません")
 		return
 	}
-	openOrders, err := s.q.CountOpenCommerceOrders(r.Context())
+	data, err := opsSnapshot(r.Context(), s.q)
 	if err != nil {
 		MapDBError(w, err)
 		return
 	}
-	pending, err := s.q.ListPendingRefundUnits(r.Context())
-	if err != nil {
-		MapDBError(w, err)
-		return
-	}
-	refunds := make([]adminops.RefundWait, 0, len(pending))
-	for _, row := range pending {
-		refunds = append(refunds, adminops.RefundWait{
-			OrderID: row.OrderID, ApprovedAt: row.ApprovedAt,
-		})
-	}
-	// 未返信サポート件数の正本テーブルが無いため 0 を渡す (捏造しない)。
-	metrics := adminops.Snapshot(time.Now(), int(openOrders), 0, refunds)
 	gate, err := s.salesGate(r.Context(), s.q)
 	if err != nil {
 		MapDBError(w, err)
 		return
 	}
-	warnings := make([]map[string]any, 0, len(metrics.Warnings))
-	for _, warning := range metrics.Warnings {
-		warnings = append(warnings, map[string]any{
-			"kind": warning.Kind, "target": warning.Target,
-			"age_days": int(warning.Age.Hours() / 24), "message": warning.Message,
-		})
+	data["sales_gate"] = salesGateJSON(gate)
+	JSON(w, http.StatusOK, data)
+}
+
+func opsSnapshot(ctx context.Context, q *db.Queries) (map[string]any, error) {
+	c, err := q.OpsCounts(ctx)
+	if err != nil {
+		return nil, err
 	}
-	JSON(w, http.StatusOK, map[string]any{
-		"open_orders":            metrics.OpenOrders,
-		"pending_refunds":        metrics.PendingRefunds,
-		"oldest_refund_wait_days": int(metrics.OldestRefundWait.Hours() / 24),
-		"support_awaiting_reply": metrics.SupportAwaitingReply,
-		"warnings":               warnings,
-		"sales_gate":             salesGateJSON(gate),
-	})
+	rows, err := q.OpsRefunds(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pending, failed := int64(0), int64(0)
+	var oldest int32
+	breakdown, manual := []map[string]any{}, []map[string]any{}
+	var waits []adminops.RefundWait
+	for _, row := range rows {
+		entry := map[string]any{"source": row.Category, "label": adminops.RefundLabel(row.Category), "count": row.Total, "oldest_days": row.Oldest, "unknown_start": row.UnknownStart}
+		if row.Manual {
+			failed += row.Total
+			manual = append(manual, entry)
+		} else {
+			pending += row.Total
+			oldest = max(oldest, row.Oldest)
+			breakdown = append(breakdown, entry)
+		}
+		var alerts []struct {
+			Target string
+			Since  time.Time
+		}
+		if err := json.Unmarshal(row.Alerts, &alerts); err != nil {
+			return nil, err
+		}
+		for _, a := range alerts {
+			waits = append(waits, adminops.RefundWait{Source: row.Category, OrderID: a.Target, ApprovedAt: a.Since})
+		}
+	}
+	warnings := []map[string]any{}
+	for _, w := range adminops.Snapshot(time.Now(), 0, 0, waits).Warnings {
+		warnings = append(warnings, map[string]any{"source": w.Source, "kind": w.Kind, "target": w.Target, "age_days": int(w.Age.Hours() / 24), "message": w.Message})
+	}
+	return map[string]any{
+		"open_orders": c.Us + c.JpyReview + c.Contracts, "open_orders_breakdown": map[string]int64{"us": c.Us, "jpy_review": c.JpyReview, "contracts": c.Contracts},
+		"pending_refunds": pending, "pending_refunds_breakdown": breakdown, "oldest_refund_wait_days": oldest,
+		"failed_refunds": failed, "failed_refunds_breakdown": manual,
+		"support_awaiting_reply": c.Awaiting, "support_oldest_days": c.Oldest, "warnings": warnings, "warning_count": len(warnings),
+	}, nil
 }
 
 func (s *Server) adminOrderRecords(ctx context.Context) ([]adminops.Record, error) {
@@ -347,10 +367,15 @@ func (s *Server) adminOpsResumeSales(w http.ResponseWriter, r *http.Request) {
 		}); err != nil {
 			return err
 		}
+		snapshot, err := opsSnapshot(r.Context(), q)
+		if err != nil {
+			return err
+		}
+		delete(snapshot, "warnings")
 		return recordAdminActionKey(r.Context(), q, r, admin.ID, opsSalesResumeAction,
 			"sales", "sales",
 			map[string]any{"stopped": true},
-			map[string]any{"stopped": false, "checklist": adminops.ResumeChecklist})
+			map[string]any{"stopped": false, "checklist": adminops.ResumeChecklist, "monitoring": snapshot})
 	})
 	if errors.Is(err, adminops.ErrNotStopped) {
 		Error(w, http.StatusConflict, "not_stopped", "販売は停止していません")

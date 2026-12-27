@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase";
 import { clearGoogleJapanRegistration } from "@/lib/registration-residence";
 import { useActionLock } from "@/lib/use-action-lock";
 import { Button } from "@/components/ui/button";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 function GoogleLogo() {
   return (
@@ -47,6 +47,14 @@ export function GoogleSignInButton({
   const [error, setError] = useState("");
   const { pending, acquire, release } = useActionLock();
 
+  useEffect(() => {
+    function restored(event: PageTransitionEvent) {
+      if (event.persisted) release();
+    }
+    window.addEventListener("pageshow", restored);
+    return () => window.removeEventListener("pageshow", restored);
+  }, [release]);
+
   async function signIn() {
     const supabase = createClient();
     if (!supabase) {
@@ -74,7 +82,7 @@ export function GoogleSignInButton({
         release();
         setError(authErrorMessage(err));
       }
-      // 成功時は Google へ移るので、ロックは解放しない（戻ってきた画面で作り直される）。
+      // 成功時は Google へ移るので、ロックは解放しない（キャッシュ復元時に解放する）。
     } catch {
       clearGoogleJapanRegistration();
       release();

@@ -99,3 +99,10 @@ WHERE id = sqlc.arg(id)::uuid AND status = sqlc.arg(status)::text AND extended =
 
 -- name: AnonymizePrivacyRequests :one
 SELECT anonymize_privacy_requests(sqlc.arg(as_of)::timestamptz)::bigint AS affected;
+
+-- name: ListPrivacyReceiptCandidates :many
+-- 現在の局面の受付から14日以内だけ、アプリ内通知を再確認する。
+SELECT id, kind, received_at, extended, appeal_received_at
+FROM privacy_rights_requests
+WHERE status IN ('received','processing','appealed')
+  AND coalesce(appeal_received_at,received_at) BETWEEN sqlc.arg(as_of)::timestamptz - interval '336 hours' AND sqlc.arg(as_of)::timestamptz;

@@ -1,0 +1,1 @@
+ALTER TABLE coaching_contracts ADD COLUMN support_refund_pending_since timestamptz;

@@ -39,7 +39,7 @@ UPDATE coaching_in_person_sessions SET status='cancelled',cancelled_at=now(),upd
 WHERE contract_id=$1 AND status IN ('proposed','confirmed','completion_pending');
 
 -- name: MarkInPersonSettled :exec
-UPDATE coaching_contracts SET fulfillment_state='settled',delivered_session_count=(SELECT count(*)::int FROM coaching_in_person_sessions s WHERE s.contract_id=coaching_contracts.id AND s.status='completed'),updated_at=now() WHERE coaching_contracts.id=$1;
+UPDATE coaching_contracts SET fulfillment_state='settled',support_refund_pending_since=NULL,delivered_session_count=(SELECT count(*)::int FROM coaching_in_person_sessions s WHERE s.contract_id=coaching_contracts.id AND s.status='completed'),updated_at=now() WHERE coaching_contracts.id=$1;
 
 -- name: ListInPersonSettlements :many
 SELECT ct.id FROM coaching_contracts ct WHERE ct.fulfillment_version=2

@@ -14,6 +14,15 @@ func TestHealthParaphraseEvaluation(t *testing.T) {
 		text     string
 		want     FilterLevel
 	}{
+		{"通常", "もっと速く走っていたいです", FilterClear},
+		{"通常", "ずっと上位にいたい", FilterClear},
+		{"通常", "練習を続けていたかった", FilterClear},
+		{"通常", "かけがえのない存在", FilterClear},
+		{"通常", "言いたいことがあります", FilterClear},
+		{"通常", "病院の先生ではなくコーチに聞きたい", FilterClear},
+		{"通常", "フォームの癖を治療したい", FilterClear},
+		{"通常", "スパイクのピンが故障した", FilterClear},
+		{"直接", "足首がいたくて", FilterYellow}, {"直接", "腰がいたかった", FilterYellow},
 		// 直接の語（基準。現行で検知）
 		{"直接", "右膝を手術しました", FilterRed},
 		{"直接", "膝が痛いです", FilterYellow},

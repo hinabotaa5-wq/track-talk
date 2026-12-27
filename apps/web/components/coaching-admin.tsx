@@ -64,6 +64,15 @@ const paymentLabels: Record<AdminCoachingContract["payment_status"], string> = {
   partially_refunded: "一部返金済み",
 };
 
+function retrying(c: AdminCoachingContract) {
+  return (c.fulfillment_version === 1 || c.fulfillment_version === 2) &&
+    (c.fulfillment_state === "refund_pending" || c.fulfillment_state === "refund_failed");
+}
+
+function savedAmount(c: AdminCoachingContract) {
+  return c.refund_amount_yen == null ? "金額不明" : formatYen(c.refund_amount_yen);
+}
+
 // RefundButtons は、運営の返金。全額か、期間中なら残りの日数分。返金すると期間中のものは終わる。
 function RefundButtons({
   contract,
@@ -80,19 +89,21 @@ function RefundButtons({
   const running = contract.status === "active" || contract.status === "suspended";
 
   async function refund(kind: "full" | "remaining") {
-    const ask =
-      kind === "full"
+    const ask = retrying(contract)
+      ? `保存済みの返金額 ${savedAmount(contract)} で照合・再試行します。新たに全額を返金するものではありません。Stripe上で返金できる残額が不足している場合は、その残額に合わせて再試行します。`
+      : kind === "full"
         ? `${formatYen(contract.price_yen)}を全額返金しますか？${running ? "期間中のものは、ここで終わります。" : ""}`
         : contract.fulfillment_version === 1 ? "未提供の動画回答・通話の単位数に応じて返金し、ここで終了しますか？" : "残りの日数分を返金して、ここで終わりにしますか？";
     if (!confirm(ask)) return;
     if (!acquire()) return;
     setError("");
     try {
-      const d = await apiFetch<{ contract: { status: CoachingContractStatus }; payment: CoachingPayment }>(
+      const d = await apiFetch<{ contract: Pick<AdminCoachingContract, "status" | "fulfillment_state" | "refund_amount_yen">; payment: CoachingPayment }>(
         `/v1/admin/coaching/contracts/${contract.id}/refund`,
         { method: "POST", token, body: JSON.stringify({ kind }) },
       );
-      onChange({ status: d.contract.status, payment_status: d.payment.status, refunded_yen: d.payment.refunded_yen });
+      onChange({ status: d.contract.status, fulfillment_state: d.contract.fulfillment_state,
+        refund_amount_yen: d.contract.refund_amount_yen, payment_status: d.payment.status, refunded_yen: d.payment.refunded_yen });
     } catch (err) {
       setError(err instanceof ApiRequestError ? err.message : "返金できませんでした");
     } finally {
@@ -103,9 +114,9 @@ function RefundButtons({
   return (
     <span className="flex flex-wrap items-center gap-3">
       <Button type="button" variant="danger" disabled={pending} onClick={() => void refund("full")} className="px-3 py-1.5 text-xs">
-        全額を返金
+        {retrying(contract) ? "返金を照合・再試行" : "全額を返金"}
       </Button>
-      {running || contract.fulfillment_version === 1 ? (
+      {!retrying(contract) && (running || contract.fulfillment_version === 1) ? (
         <Button type="button" variant="danger" disabled={pending} onClick={() => void refund("remaining")} className="px-3 py-1.5 text-xs">
           {contract.fulfillment_version === 1 ? "未提供分を返金・再試行" : "残りの日数分を返金"}
         </Button>
@@ -228,7 +239,7 @@ export function CoachingContractsAdmin({ token }: { token: string | null }) {
               </p>
               {c.payment_required ? (
                 <p className="text-xs text-slate-300">
-                  {paymentLabels[c.payment_status]}
+                  {retrying(c) ? `${c.fulfillment_state === "refund_failed" ? "返金失敗" : "返金処理中"}（保存済み ${savedAmount(c)}）` : paymentLabels[c.payment_status]}
                   {c.refunded_yen > 0 ? `（返金 ${formatYen(c.refunded_yen)}）` : ""}
                 </p>
               ) : null}
