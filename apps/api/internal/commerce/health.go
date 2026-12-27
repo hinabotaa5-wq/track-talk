@@ -632,6 +632,7 @@ var painParts = append(normalizeHealthList([]string{
 	"あたま", "おなか", "はら", "せなか", "あし", "こし", "かた", "くび", "むね", "うで", "ゆび", "ひざ", "ひじ", "もも", "しり", "おしり", "みみ", "め", "は", "歯", "鼻", "舌", "顎", "頬", "額", "傷", "神経", "全身",
 }), healthBodyPartsJP...)
 
+// 呼び出しは直前が「て・で・に」か漢字のときだけ。「め」「は」単独の直後は部位照合なしで痛みを検知する。
 func adjacentPainPart(prefix string) bool {
 	base := prefix
 	for _, particle := range []string{"が", "は", "も"} {
