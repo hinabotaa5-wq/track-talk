@@ -219,7 +219,8 @@ export function GuardianSupportConsultSection({ token }: { token: string }) {
     return d.consults;
   }, [token]);
   const { items: consults, reload } = useSectionList(load);
-  if (!consults) return <SectionLoadStatus label={L("1ヶ月プランの提案")} failed={consults === null} reload={reload} />;
+  if (consults === undefined) return null;
+  if (consults === null) return <SectionLoadStatus label={L("1ヶ月プランの提案")} failed reload={reload} />;
   const waiting = consults.filter((c) => c.status === "sent_to_guardian");
   if (waiting.length === 0) return null;
   return (

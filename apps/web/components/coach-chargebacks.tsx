@@ -64,7 +64,8 @@ export function CoachChargebackSection({ token }: { token: string | null }) {
   }
 
   if (!token) return null;
-  if (!items) return <SectionLoadStatus label={L("チャージバックによる報酬の差引き")} failed={items === null} reload={reload} />;
+  if (items === undefined) return null;
+  if (items === null) return <SectionLoadStatus label={L("チャージバックによる報酬の差引き")} failed reload={reload} />;
   if (items.length === 0) return null;
   return (
     <section aria-label={L("チャージバックによる報酬の差引き")} className="space-y-3 rounded-2xl border border-white/20 glass bg-white/10 p-4">
