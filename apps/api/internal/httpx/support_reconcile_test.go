@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,9 +14,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func settlementFixture(t *testing.T, inPerson bool, prior string) (http.Handler, *fakeStripe, string) {
+func settlementFixture(t *testing.T, inPerson bool, prior string, clock ...func() time.Time) (http.Handler, *fakeStripe, string) {
 	t.Helper()
-	h, f := setupStripeConfig(t, func(c *config.Config) { c.OpsAlertEmail = testOperatorNoticeTo })
+	h, f := setupStripeConfig(t, func(c *config.Config) {
+		c.OpsAlertEmail = testOperatorNoticeTo
+		if len(clock) > 0 {
+			c.Clock = clock[0]
+		}
+	})
 	var id string
 	if inPerson {
 		coach, plan := inPersonPlan(t, h)
@@ -230,5 +236,28 @@ func TestSupportRefundBalanceChangedAfterReservation(t *testing.T) {
 	queryRowArgs(t, "SELECT fulfillment_state='refund_pending' AND updated_at>now()-interval '1 hour' FROM coaching_contracts WHERE id=$1", []any{id}, &rotated)
 	if !rotated || len(f.refundList()) != 1 {
 		t.Fatal("must rotate without submitting an excessive refund")
+	}
+}
+
+func TestInPersonRemainingSnapshot(t *testing.T) {
+	start := time.Now()
+	var advanced atomic.Bool
+	h, f, id := settlementFixture(t, true, "", func() time.Time {
+		if advanced.Load() {
+			return start.Add(24 * time.Hour)
+		}
+		return start
+	})
+	execSQLArgs(t, "UPDATE coaching_contracts SET starts_at=now()-interval '10 days', ends_at=now()+interval '20 days' WHERE id=$1", id)
+	f.mu.Lock()
+	f.onRefundRequest = func(method string) {
+		if method == "GET" {
+			advanced.Store(true)
+		}
+	}
+	f.mu.Unlock()
+	rec := doJSON(t, h, "POST", "/v1/admin/coaching/contracts/"+id+"/refund", adminToken(t, h), map[string]any{"kind": "remaining"})
+	if rec.Code != 200 || !advanced.Load() || len(f.refundList()) != 1 {
+		t.Fatalf("remaining refund: %d", rec.Code)
 	}
 }

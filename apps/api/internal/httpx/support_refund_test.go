@@ -17,18 +17,18 @@ func TestSupportRemaining(t *testing.T) {
 	ct := db.CoachingContract{PriceYen: 9000, VideoReviews: &zero, StartsAt: &start, CompetitionDate: &comp, CallCount: 0}
 	// 通話0回でも日割りで返る（回数の按分は使わない）。通話があっても同じ。
 	ct.CallCount = 2
-	if got := supportRemaining(ct, db.SupportUsageRow{CallsCompleted: 2}); got < 0 {
+	if got := supportRemaining(ct, db.SupportUsageRow{CallsCompleted: 2}, time.Now()); got < 0 {
 		t.Errorf("remaining %d", got)
 	}
 	// 始まっていない契約は全額。
 	ct.StartsAt = nil
-	if got := supportRemaining(ct, db.SupportUsageRow{}); got != 9000 {
+	if got := supportRemaining(ct, db.SupportUsageRow{}, time.Now()); got != 9000 {
 		t.Errorf("not started: %d", got)
 	}
 	// 動画の回数がある従来の契約は、これまでどおり回数で按分する。
 	one := int16(1)
 	old := db.CoachingContract{PriceYen: 9000, VideoReviews: &one, CallCount: 1}
-	if got := supportRemaining(old, db.SupportUsageRow{VideoAnswered: 1}); got != 4500 {
+	if got := supportRemaining(old, db.SupportUsageRow{VideoAnswered: 1}, time.Now()); got != 4500 {
 		t.Errorf("old: %d", got)
 	}
 }

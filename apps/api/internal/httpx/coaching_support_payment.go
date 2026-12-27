@@ -20,10 +20,10 @@ func supportUnlimited(ct db.CoachingContract) bool {
 	return ct.VideoReviews != nil && *ct.VideoReviews == 0
 }
 
-func supportRemaining(ct db.CoachingContract, usage db.SupportUsageRow) int32 {
+func supportRemaining(ct db.CoachingContract, usage db.SupportUsageRow, now time.Time) int32 {
 	if supportUnlimited(ct) {
 		// 途中で終えた契約は終了の日、それ以外は今日を経過扱いにする。
-		return supportUnprovidedAsOf(ct, supportAsOf(ct, time.Now()))
+		return supportUnprovidedAsOf(ct, supportAsOf(ct, now))
 	}
 	total := int64(ct.CallCount)
 	if ct.VideoReviews != nil {
@@ -70,6 +70,7 @@ func markContractSettled(ctx context.Context, q *db.Queries, ct db.CoachingContr
 }
 
 func (s *Server) prepareContractSettlement(ctx context.Context, id uuid.UUID, kind string, version int16) error {
+	now := s.now()
 	var reconciled *db.CoachingContract
 	var before *refundSnapshot
 	var capped int32
@@ -155,7 +156,7 @@ func (s *Server) prepareContractSettlement(ctx context.Context, id uuid.UUID, ki
 				if ct.Status != "active" && ct.Status != "suspended" {
 					return &ticketRuleError{"conflict", "残りの日数分は、期間中のものだけ返金できます"}
 				}
-				amount, reason = remainingRefund(ct, pay, time.Now()), "admin_remaining"
+				amount, reason = remainingRefund(ct, pay, now), "admin_remaining"
 				if amount <= 0 {
 					return &ticketRuleError{"conflict", "残りの日数がありません"}
 				}
@@ -165,7 +166,7 @@ func (s *Server) prepareContractSettlement(ctx context.Context, id uuid.UUID, ki
 			if err != nil {
 				return err
 			}
-			amount = supportRemaining(ct, usage)
+			amount = supportRemaining(ct, usage, now)
 		}
 		if kind == "end" {
 			// 運営が途中で終えた1ヶ月プラン。解約料は取らず、未経過分を日割りで全額返金する。
