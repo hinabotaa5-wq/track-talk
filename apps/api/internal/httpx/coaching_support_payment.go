@@ -264,7 +264,12 @@ func (s *Server) processContractRefund(ctx context.Context, id uuid.UUID, versio
 	return s.runContractRefund(ctx, id, version, prefix, false)
 }
 
-var errBalanceChanged = errors.New("support refund balance changed")
+type balanceChanged struct {
+	attempt                           uuid.UUID
+	saved, refundable, refunded, paid int32
+}
+
+func (*balanceChanged) Error() string { return "support refund balance changed" }
 
 func (s *Server) runContractRefund(ctx context.Context, id uuid.UUID, version int16, prefix string, manual bool) error {
 	var replacement int32
@@ -365,7 +370,7 @@ func (s *Server) runContractRefund(ctx context.Context, id uuid.UUID, version in
 		}
 		if before.amount > before.pay.AmountYen-total {
 			if !manual {
-				return errBalanceChanged
+				return &balanceChanged{attempt: *before.ct.SupportRefundAttemptID, saved: before.amount, refundable: before.pay.AmountYen - total, refunded: total, paid: before.pay.AmountYen}
 			}
 			result = "reconcile"
 			replacement = before.pay.AmountYen - total
@@ -435,8 +440,11 @@ func (s *Server) settleContracts(ctx context.Context, version int16) (int, error
 			return settled, rotateErr
 		}
 		if err != nil {
-			if errors.Is(err, errBalanceChanged) {
-				s.alertOps(ctx, "継続プランの返金残額が変わりました", "返金履歴を確認し、管理画面から返金を再実行してください。契約: "+id.String(), "support-balance-"+id.String())
+			var change *balanceChanged
+			if errors.As(err, &change) {
+				key := fmt.Sprintf("support-balance-%s-%s-%d-%d", id, change.attempt, change.saved, change.refundable)
+				body := fmt.Sprintf("返金履歴を確認し、管理画面から返金を再実行してください。契約: %s\n保存済み返金額: %d円\n返金可能残額: %d円\n既返金合計: %d円\n支払額: %d円", id, change.saved, change.refundable, change.refunded, change.paid)
+				s.alertOps(ctx, "継続プランの返金残額が変わりました", body, key)
 				continue
 			}
 			if errors.Is(err, errRefundChanged) || errors.Is(err, errExternalRefundPending) || errors.Is(err, errRefundListPending) {
