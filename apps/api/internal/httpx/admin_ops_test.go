@@ -212,17 +212,19 @@ INSERT INTO review_payments(id,status,request_id,authorized_at)
  SELECT gen_random_uuid(),'authorized',id,now()-d*interval '1 day' FROM review_requests CROSS JOIN generate_series(1,2) d WHERE status='in_review';
 INSERT INTO coach_profiles(profile_id,is_test) SELECT coach_id,true FROM review_requests WHERE status='offered';
 INSERT INTO commerce_orders(order_id,is_test) SELECT id::text,false FROM review_requests WHERE status='queued';
--- 契約件数: v0はactive/suspendedだけ、v1/v2はfulfillment_state=openだけを数える。
+-- 契約件数: v0はactive/suspendedだけ、v1/v2はfulfillment_state=openかつactive/suspended/endedだけを数える。
 INSERT INTO coaching_contracts(id,fulfillment_version,fulfillment_state,status)
 SELECT gen_random_uuid(),0,'open',s FROM unnest(ARRAY['active','suspended','ended','refunded','applied','accepted','declined','guardian_declined','cancelled']) s;
 INSERT INTO coaching_contracts(id,fulfillment_version,fulfillment_state,status)
 SELECT gen_random_uuid(),v,'open','active' FROM generate_series(1,2) v;
 INSERT INTO coaching_contracts(id,fulfillment_version,fulfillment_state,status)
+SELECT gen_random_uuid(),v,'open',s FROM generate_series(1,2) v CROSS JOIN unnest(ARRAY['suspended','ended','applied','accepted','declined','guardian_declined','expired','cancelled','refunded']) s;
+INSERT INTO coaching_contracts(id,fulfillment_version,fulfillment_state,status)
 SELECT gen_random_uuid(),v,'settled','ended' FROM generate_series(1,2) v;
 `)
 	q := db.New(tx)
 	c, err := q.OpsCounts(ctx)
-	if err != nil || c.Us != 1 || c.JpyReview != 1 || c.Contracts != 4 || c.Awaiting != 2 || c.Oldest != 3 {
+	if err != nil || c.Us != 1 || c.JpyReview != 1 || c.Contracts != 8 || c.Awaiting != 2 || c.Oldest != 3 {
 		t.Fatal(c, err)
 	}
 	for _, failed := range []bool{false, true} {
