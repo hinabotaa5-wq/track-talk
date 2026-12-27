@@ -4,6 +4,7 @@ CREATE TABLE privacy_in_app_notices (
     claimed_at timestamptz NOT NULL DEFAULT now(),
     sent boolean NOT NULL DEFAULT false
 );
+ALTER TABLE privacy_in_app_notices ENABLE ROW LEVEL SECURITY;
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'track_talk_api') THEN
