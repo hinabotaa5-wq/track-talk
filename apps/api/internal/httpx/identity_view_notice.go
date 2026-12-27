@@ -20,8 +20,7 @@ import (
 // ここは身元情報の値を受け取らない（未知の項目は 400 で拒否する）ので、メール・ログ・エラーにも値は出ない。
 const (
 	identityViewNoticeSubject = "身元情報の閲覧通知"
-	// 表示時刻として受け付ける幅。画面の時計ずれと再送を見込み、明らかに古い・未来の時刻は受け付けない。
-	identityViewNoticePast   = time.Hour
+	// 未来の表示時刻だけ受け付けない。古い閲覧も、再送で必ず通知できるよう受け付ける。
 	identityViewNoticeFuture = 5 * time.Minute
 )
 
@@ -56,7 +55,7 @@ func (s *Server) notifyIdentityView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	if in.ViewedAt.IsZero() || in.ViewedAt.Before(now.Add(-identityViewNoticePast)) || in.ViewedAt.After(now.Add(identityViewNoticeFuture)) {
+	if in.ViewedAt.IsZero() || in.ViewedAt.After(now.Add(identityViewNoticeFuture)) {
 		FieldError(w, map[string]string{"viewed_at": "表示時刻を確認してください"})
 		return
 	}
