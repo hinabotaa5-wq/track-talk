@@ -41,7 +41,7 @@ func localizeLocation(location string) string {
 	if !ok {
 		body = original
 	}
-	cities := joinCities(body)
+	cities := joinCountryCities(body, country)
 	if cities == "" {
 		if !ok {
 			return original
@@ -143,6 +143,10 @@ func cutSeries(name, en string) (string, string, bool) {
 }
 
 func joinCities(text string) string {
+	return joinCountryCities(text, "")
+}
+
+func joinCountryCities(text, country string) string {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return ""
@@ -158,6 +162,16 @@ func joinCities(text string) string {
 		if !ok {
 			i++
 			continue
+		}
+		if country == "アメリカ" {
+			switch strings.ToLower(string(runes[i : i+n])) {
+			case "san jose":
+				ja = "サンノゼ"
+			case "st. petersburg", "st petersburg", "saint petersburg":
+				ja = "セントピーターズバーグ"
+			case "birmingham":
+				ja = "バーミングハム"
+			}
 		}
 		spans = append(spans, citySpan{start: i, end: i + n, ja: ja})
 		i += n
