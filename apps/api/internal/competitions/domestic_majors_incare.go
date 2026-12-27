@@ -106,7 +106,7 @@ func incareRow(tr *html.Node, fiscalYear int, pageURL string) (DomesticMajor, st
 		return DomesticMajor{}, "", false
 	}
 	siteURL := pageURL
-	if a := firstElement(cells[5], "a"); a != nil && strings.HasPrefix(attr(a, "href"), "http") {
+	if a := firstElement(cells[5], "a"); a != nil && validOfficialURL(attr(a, "href")) {
 		siteURL = attr(a, "href")
 	}
 	return DomesticMajor{

@@ -145,13 +145,16 @@ WITH support AS (
  FROM coaching_consultations c LEFT JOIN coaching_consultation_refunds r ON r.consultation_id=c.id
  WHERE c.payment_state='refund_pending' AND c.funding='cash' GROUP BY c.id
 ), obligations AS (
+ -- ListCommerceRefundAwaitingUnits
  SELECT 'us'::text AS source,u.unit_id::text AS target,false AS failed,
  coalesce((SELECT min(t.occurred_at) FROM commerce_unit_transitions t WHERE t.unit_id=u.unit_id AND t.to_state IN ('canceled_before_start','unfulfilled_awaiting_refund','refund_approved_awaiting_execution')),u.updated_at) AS since_at
  FROM commerce_units u JOIN commerce_orders o ON o.order_id=u.order_id
  WHERE NOT o.is_test AND o.paid_at IS NOT NULL AND u.state IN ('canceled_before_start','unfulfilled_awaiting_refund','refund_approved_awaiting_execution')
+ -- support: CoachingReconciliation / GetPaidCoachingPayment
  UNION ALL SELECT 'support',s.id::text,s.failed,s.since_at FROM support s
+ -- consultation: CoachingReconciliation / ListFailedConsultationRefunds
  UNION ALL SELECT 'consultation',c.id::text,c.failed,c.since_at FROM consult c
- -- 相談本体に集約した分を除き、個々の返金記録を優先。
+ -- captured_payment_refunds (settleCapturedRefunds): 相談本体に集約した分を除き、個々の返金記録を優先。
  UNION ALL SELECT f.source,f.id::text,f.status='failed',f.created_at FROM captured_payment_refunds f
  WHERE f.status IN ('pending','failed') AND NOT (f.source='consultation' AND EXISTS (SELECT 1 FROM consult c WHERE c.id=f.payment_id))
  -- ListReviewPaymentsToRelease

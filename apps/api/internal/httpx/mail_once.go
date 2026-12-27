@@ -19,6 +19,7 @@ const mailRecordTimeout = 3 * time.Second
 var errMailInFlight = errors.New("mail: same idempotency key is being sent")
 
 // sendMailOnce は、冪等キー付きのメールを送信経路（Gmail SMTP／Resend）によらず1回だけ送る（本体 #1998）。
+// 冪等は7日間だけ。7日を超えて一度だけにしたいメールは、期間や状態をキーに含めるか、送信済み状態を本体側に残すこと。
 //
 //  1. キーを mail_sends に claim する。
 //  2. 送信済みなら送らずに成功を返す。claim から10分以内の未送信（送信中）なら errMailInFlight。10分を過ぎた claim は奪い直す。

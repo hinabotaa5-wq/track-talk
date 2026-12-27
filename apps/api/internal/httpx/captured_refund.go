@@ -611,6 +611,7 @@ func (s *Server) syncStripeRefund(ctx context.Context, remote stripe.Refund) (bo
 }
 
 // Retry pending operations in bounded batches from the existing local tick.
+// 返金状態の変更時は admin_ops.sql の OpsRefunds も更新する。
 func (s *Server) settleCapturedRefunds(ctx context.Context) error {
 	if !s.stripe.Configured() {
 		return nil

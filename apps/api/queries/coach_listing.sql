@@ -1,6 +1,6 @@
 -- name: ListCoachListingCandidates :many
 -- 特集コーチの掲載候補。承認済み・特集指定ありだけを返す。
--- active_singles は対応中の単発依頼数 (offered / in_review / clarifying)。
+-- active_singles は対応中の単発依頼数 (offered / in_review / clarifying / needs_info)。
 SELECT
     c.profile_id,
     c.reviewed_at,
@@ -14,7 +14,7 @@ SELECT
             WHERE p.coach_id = c.profile_id AND p.plan = 'premium') AS premium_price_set,
     (SELECT count(*) FROM review_requests rr
      WHERE rr.coach_id = c.profile_id
-       AND rr.status IN ('offered', 'in_review', 'clarifying'))::int AS active_singles
+       AND rr.status IN ('offered', 'in_review', 'clarifying', 'needs_info'))::int AS active_singles
 FROM coach_profiles c
 WHERE c.status = 'approved' AND c.is_featured AND NOT c.is_test
 ORDER BY c.featured_order ASC, c.profile_id ASC;

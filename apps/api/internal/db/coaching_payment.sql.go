@@ -100,6 +100,7 @@ ORDER BY paid_at DESC
 LIMIT 1
 `
 
+// 条件変更時は admin_ops.sql の OpsRefunds も更新する。
 // 返金できる（まだ返金していない）支払い。始めないと決めた支払い（must_refund）は契約の代金ではないので含めない。
 func (q *Queries) GetPaidCoachingPayment(ctx context.Context, contractID *uuid.UUID) (CoachingPayment, error) {
 	row := q.db.QueryRow(ctx, getPaidCoachingPayment, contractID)

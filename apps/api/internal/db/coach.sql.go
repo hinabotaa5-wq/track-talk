@@ -542,7 +542,7 @@ SELECT
     c.capacity_limit,
     (SELECT count(*) FROM review_requests rr
      WHERE rr.coach_id = c.profile_id
-       AND rr.status IN ('offered', 'in_review', 'clarifying'))::int AS active_singles
+       AND rr.status IN ('offered', 'in_review', 'clarifying', 'needs_info'))::int AS active_singles
 FROM coach_profiles c
 CROSS JOIN LATERAL (
     -- 添削の★とパーソナル指導の★を合わせて数える。打診の順番から外す判定(SelectReviewCoach など)は添削の★だけを使う。

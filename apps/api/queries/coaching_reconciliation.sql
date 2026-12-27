@@ -1,3 +1,4 @@
+-- 条件変更時は admin_ops.sql の OpsRefunds も更新する。
 -- name: CoachingReconciliation :one
 -- 一つのスナップショットで確認し、回答・決済の同時処理による見かけの不一致を避ける。
 SELECT

@@ -1,4 +1,5 @@
 "use client";
+import { SectionLoadStatus, useSectionList } from "./use-section-list";
 import { validateLength } from "@/lib/validate-length";
 import { L } from "@/lib/i18n";
 
@@ -7,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { formatDateTime, formatYen } from "@/lib/format";
 import { useActionLock } from "@/lib/use-action-lock";
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 // チャージバック（引戻し）による報酬の差引きの判定と異議申立て（本体 #1982）。
 // 判定はコーチ起因と判断されたものだけが届く。通知から7日間と、異議の回答待ちの間は差し引かない。
@@ -34,20 +35,17 @@ const stateLabels: Record<ChargebackDetermination["state"], string> = {
 };
 
 export function CoachChargebackSection({ token }: { token: string | null }) {
-  const [items, setItems] = useState<ChargebackDetermination[] | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const { pending, acquire, release } = useActionLock();
 
-  useEffect(() => {
-    if (!token) return;
-    let cancelled = false;
-    apiFetch<{ determinations: ChargebackDetermination[] }>("/v1/coach/chargeback-determinations", { token })
-      .then((d) => { if (!cancelled) setItems(d.determinations); })
-      .catch(() => { if (!cancelled) setItems([]); });
-    return () => { cancelled = true; };
+  const load = useCallback(async () => {
+    if (!token) return [];
+    const d = await apiFetch<{ determinations: ChargebackDetermination[] }>("/v1/coach/chargeback-determinations", { token });
+    return d.determinations;
   }, [token]);
+  const { items, reload, update } = useSectionList(load);
 
   async function object(item: ChargebackDetermination) {
     const objection = (drafts[item.id] ?? "").trim();
@@ -56,7 +54,7 @@ export function CoachChargebackSection({ token }: { token: string | null }) {
     setError(""); setMessage("");
     try {
       const d = await apiFetch<{ determination: ChargebackDetermination }>(`/v1/coach/chargeback-determinations/${item.id}/objection`, { method: "POST", token, body: JSON.stringify({ objection }) });
-      setItems((old) => (old ?? []).map((x) => (x.id === item.id ? d.determination : x)));
+      update((old) => old.map((x) => (x.id === item.id ? d.determination : x)));
       setMessage(L("異議を受け付けました。運営者の回答まで差し引きを止めます。"));
     } catch (err) {
       setError(err instanceof ApiRequestError ? err.message : L("異議を送れませんでした"));
@@ -65,7 +63,9 @@ export function CoachChargebackSection({ token }: { token: string | null }) {
     }
   }
 
-  if (!items || items.length === 0) return null;
+  if (!token) return null;
+  if (!items) return <SectionLoadStatus label={L("チャージバックによる報酬の差引き")} failed={items === null} reload={reload} />;
+  if (items.length === 0) return null;
   return (
     <section aria-label={L("チャージバックによる報酬の差引き")} className="space-y-3 rounded-2xl border border-white/20 glass bg-white/10 p-4">
       <h2 className="font-bold">{L("チャージバックによる報酬の差引き")}</h2>

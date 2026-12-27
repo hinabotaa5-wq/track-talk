@@ -425,3 +425,17 @@ func TestHealthAmbiguousItaiKega(t *testing.T) {
 		}
 	}
 }
+
+// #2568 の境界を記録する。希望表現や痛みの意味から期待値を推測しない。
+func TestKanaPainBoundaries(t *testing.T) {
+	for _, text := range []string{"着地でいたいです", "走るときにいたい", "練習後にいたくなる", "右足でいたい", "走っていたい", "上位にいたい", "かけがえのない"} {
+		if got := ScanHealthText(text); got.Level != FilterClear {
+			t.Errorf("%q: %v", text, got.Level)
+		}
+	}
+	for _, text := range []string{"このチームに長くいたい", "強くいたい", "膝がいたい", "ここがいたい", "いたい", "めいたい", "はいたい"} {
+		if got := ScanHealthText(text); got.Level == FilterClear {
+			t.Errorf("%q: unexpected clear", text)
+		}
+	}
+}

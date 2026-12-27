@@ -8,6 +8,7 @@ func TestMeetResourcesExternalURLs(t *testing.T) {
 		valid bool
 	}{
 		{"", true}, {" https://example.jp/timetable.pdf ", true}, {"http://example.jp/", true},
+		{"http://:80", false}, {"https:///path", false},
 		{"javascript:alert(1)", false}, {"data:text/html,test", false}, {"//example.jp", false}, {"https://user:password@example.jp", false},
 	} {
 		if _, ok := meetExternalURL(test.raw); ok != test.valid {

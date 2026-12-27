@@ -894,6 +894,7 @@ type ListFailedConsultationRefundsRow struct {
 	LastFailedAt   time.Time `json:"last_failed_at"`
 }
 
+// 条件変更時は admin_ops.sql の OpsRefunds も更新する。
 func (q *Queries) ListFailedConsultationRefunds(ctx context.Context) ([]ListFailedConsultationRefundsRow, error) {
 	rows, err := q.db.Query(ctx, listFailedConsultationRefunds)
 	if err != nil {

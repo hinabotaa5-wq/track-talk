@@ -34,6 +34,7 @@ WHERE ct.id = $1 AND ct.payment_required AND ct.status = 'accepted'
       SELECT 1 FROM coaching_contract_consents c WHERE c.contract_id = ct.id AND c.party = 'guardian'))
 RETURNING *;
 
+-- 条件変更時は admin_ops.sql の OpsRefunds も更新する。
 -- name: GetPaidCoachingPayment :one
 -- 返金できる（まだ返金していない）支払い。始めないと決めた支払い（must_refund）は契約の代金ではないので含めない。
 SELECT * FROM coaching_payments

@@ -29,7 +29,7 @@ func meetExternalURL(raw string) (string, bool) {
 		return "", true
 	}
 	u, err := url.Parse(raw)
-	if err != nil || utf8.RuneCountInString(raw) > 2048 || u.Host == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
+	if err != nil || utf8.RuneCountInString(raw) > 2048 || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
 		return "", false
 	}
 	return raw, true

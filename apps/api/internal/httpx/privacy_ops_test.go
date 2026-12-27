@@ -3,6 +3,7 @@ package httpx_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -144,6 +145,31 @@ func TestPrivacyOpsDenyAndAppeal(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodGet, "/v1/me", tu, nil); rec.Code != http.StatusOK {
 		t.Fatalf("me %d", rec.Code)
 	}
+	if rec := doJSON(t, h, "POST", "/v1/me/consents/documents/refuse", tu, nil); rec.Code != 204 {
+		t.Fatalf("refuse: %d %s", rec.Code, rec.Body)
+	}
+	for _, path := range []string{"/v1/coach/me", "/v1/me/privacy-requests"} {
+		if rec := doJSON(t, h, "GET", path, tu, nil); rec.Code != 200 {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+	}
+	for _, route := range []struct {
+		method, path string
+		want         int
+	}{
+		{"PATCH", "/v1/coach/me", 403},
+		{"PATCH", "/v1/me", 403},
+		{"GET", "/v1/me/coaching/requests", 403},
+		{"POST", "/v1/me/privacy-requests/invalid/appeal", 403},
+		{"POST", "/v1/me/privacy-requests/" + strings.ReplaceAll(uuid.NewString(), "-", "") + "/appeal", 403},
+		// 未登録のパスとメソッドはミドルウェアの前にルーターが拒否する。
+		{"POST", "/v1/me/privacy-requests/" + uuid.NewString() + "/appeal/extra", 404},
+		{"DELETE", "/v1/me/privacy-requests", 405},
+	} {
+		if rec := doJSON(t, h, route.method, route.path, tu, nil); rec.Code != route.want {
+			t.Errorf("%s %s: %d, want %d", route.method, route.path, rec.Code, route.want)
+		}
+	}
 	tadmin := adminToken(t, h)
 	rec := doJSON(t, h, http.MethodPost, "/v1/me/privacy-requests", tu,
 		map[string]any{"kind": "access"})
@@ -164,5 +190,11 @@ func TestPrivacyOpsDenyAndAppeal(t *testing.T) {
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/v1/me/privacy-requests/"+id+"/appeal", tu, nil); rec.Code != http.StatusOK {
 		t.Fatalf("appeal %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, h, "POST", "/v1/me/consents/documents", tu, map[string]any{"versions": documentVersions()}); rec.Code != 204 {
+		t.Fatalf("accept: %d %s", rec.Code, rec.Body)
+	}
+	if rec := doJSON(t, h, "GET", "/v1/me/coaching/requests", tu, nil); rec.Code != 200 {
+		t.Fatalf("after acceptance: %d %s", rec.Code, rec.Body)
 	}
 }
