@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/config"
+	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -424,4 +425,35 @@ func TestFeaturedUSAppendsAfterSnapshot(t *testing.T) {
 	if ids := featuredEndpointIDs(t, h, ""); len(ids) != 3 || ids[0] != a.String() || ids[1] != b.String() || ids[2] != c.String() {
 		t.Fatalf("JP %v", ids)
 	}
+}
+
+func TestActiveSinglesIncludesNeedsInfo(t *testing.T) {
+	setup(t)
+	coach, pending := uuid.New(), uuid.New()
+	execSQLArgs(t, "INSERT INTO profiles(id) VALUES ($1)", coach)
+	seedStatsCoach(t, coach, false)
+	execSQLArgs(t, "UPDATE coach_profiles SET is_featured=true, featured_order=1 WHERE profile_id=$1", coach)
+	seedStatsReview(t, pending, &coach, nil, false)
+	execSQLArgs(t, `UPDATE review_requests SET status='needs_info', info_requested_at=now(),
+        info_request='補足してください', info_from_status='in_review', resubmit_by=now()+interval '1 day'
+        WHERE id=$1`, pending)
+	seedStatsReview(t, uuid.New(), &coach, nil, true)
+	q := db.New(openPool(t))
+	public, err := q.ListPublicCoaches(t.Context(), &coach)
+	if err != nil || len(public) != 1 || public[0].ActiveSingles != 1 {
+		t.Fatalf("public: %+v %v", public, err)
+	}
+	candidates, err := q.ListCoachListingCandidates(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range candidates {
+		if c.ProfileID == coach {
+			if c.ActiveSingles != 1 {
+				t.Errorf("active singles = %d", c.ActiveSingles)
+			}
+			return
+		}
+	}
+	t.Fatal("featured coach missing")
 }
