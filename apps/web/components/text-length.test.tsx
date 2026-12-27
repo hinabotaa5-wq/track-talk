@@ -25,7 +25,7 @@ async function render(node: ReactNode) {
   };
 }
 
-// 本体 #2287：選手側カウンタは接近で警告色、満杯で赤。超過分は文字数付きで出す。
+// 本体 #2287・#2586：選手側カウンタは接近と満杯で警告色、赤は超過だけ。超過分は文字数付きで出す。
 it("CharCounter shows count, warning color near the limit, and the overflow notice", async () => {
   const view = await render(<CharCounter value={"あ".repeat(100)} max={300} />);
   try {
@@ -33,6 +33,9 @@ it("CharCounter shows count, warning color near the limit, and the overflow noti
     expect(view.host.querySelector("p")?.className).toContain("text-slate-300");
     await view.rerender(<CharCounter value={"あ".repeat(270)} max={300} />);
     expect(view.host.querySelector("p")?.className).toContain("text-amber-300");
+    await view.rerender(<CharCounter value={"あ".repeat(300)} max={300} />);
+    expect(view.host.querySelector("p")?.className).toContain("text-amber-300");
+    expect(view.host.querySelector("p")?.className).not.toContain("text-red-400");
     await view.rerender(<CharCounter value={"あ".repeat(325)} max={300} />);
     expect(view.host.querySelector("p")?.className).toContain("text-red-400");
     expect(view.host.querySelector('[role="status"]')?.textContent).toBe(

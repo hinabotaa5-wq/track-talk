@@ -311,7 +311,7 @@ export function SetPasswordSection({ email, returnToEmail = false }: { email: st
         <Button type="button" variant="secondary" className="w-full" disabled={pending} onClick={sendCode}>{L("確認コードを送る")}</Button>
         <label className="block space-y-1 text-sm">
           <span className="text-slate-300">{L("確認コード")}</span>
-          <Input type="text" inputMode="numeric" charLimit={8} autoComplete="one-time-code" aria-label={L("確認コード")} placeholder={L("確認コード")} value={code} onChange={(e) => setCode(e.target.value)} />
+          <Input type="text" inputMode="numeric" charLimit={8} hideCounter autoComplete="one-time-code" aria-label={L("確認コード")} placeholder={L("確認コード")} value={code} onChange={(e) => setCode(e.target.value)} />
         </label>
         <label className="block space-y-1 text-sm">
           <span className="text-slate-300">{L("パスワード(8文字以上)")}</span>

@@ -9,9 +9,9 @@ import { answerWordCount } from "@/lib/answer-min-length";
 // AnswerLengthCounter を上限・下限の値を差し替えてそのまま使う想定。
 // ルート要素は div にする（label > span を前提にした既存の取得を壊さないため）。
 
-function counterColor(near: boolean, fullOrOver: boolean): string {
-  if (fullOrOver) return "text-red-400";
-  if (near) return "text-amber-300";
+function counterColor(nearOrFull: boolean, over: boolean): string {
+  if (over) return "text-red-400";
+  if (nearOrFull) return "text-amber-300";
   return "text-slate-300";
 }
 
@@ -19,7 +19,7 @@ export function CharCounter({ value, max }: { value: string; max: number }) {
   const state = charLimitState(value, max);
   return (
     <div className="space-y-0.5">
-      <p className={`text-xs ${counterColor(state.near, state.full || state.over)}`}>
+      <p className={`text-xs ${counterColor(state.near || state.full, state.over)}`}>
         {L("{length}/{max}文字", { length: state.length, max })}
       </p>
       {state.over ? (
@@ -70,7 +70,7 @@ export function AnswerLengthCounter({
         <span className="text-slate-300">
           {minHint ?? ""}
         </span>
-        <span className={counterColor(state.near, state.full || state.over)}>
+        <span className={counterColor(state.near || state.full, state.over)}>
           {japanese ? (
             L("{length}/{max}文字", { length: state.length, max: maxChars })
           ) : (

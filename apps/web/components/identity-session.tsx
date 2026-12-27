@@ -210,7 +210,7 @@ export function IdentitySession({ children }: { children: (token: string) => Rea
     return (
       <form onSubmitCapture={validateLength} method="post" className="space-y-2" onSubmit={verify}>
         {factor.setupKey && <p>{L("認証アプリに次の設定キーを登録してください。")}<code className="block break-all">{factor.setupKey}</code></p>}
-        <label className="block">{L("認証アプリのコード")}<Input charLimit={8} autoComplete="one-time-code" inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value)} required /></label>
+        <label className="block">{L("認証アプリのコード")}<Input charLimit={8} hideCounter autoComplete="one-time-code" inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value)} required /></label>
         <Button disabled={pending}>{L("認証する")}</Button>
         <Button type="button" variant="secondary" onClick={signOut}>{L("最初に戻る")}</Button>
         {error && <p role="alert">{error}</p>}

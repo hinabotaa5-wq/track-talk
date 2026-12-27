@@ -5,7 +5,7 @@ import { CharCounter } from "@/components/text-length";
 import { cn } from "@/lib/utils";
 import type { InputHTMLAttributes } from "react";
 
-export function Input({ className, charLimit, ...props }: InputHTMLAttributes<HTMLInputElement> & { charLimit?: number }) {
+export function Input({ className, charLimit, hideCounter, ...props }: InputHTMLAttributes<HTMLInputElement> & { charLimit?: number; hideCounter?: boolean }) {
   const [draft, setDraft] = useState(String(props.defaultValue ?? ""));
   const text = String(props.value ?? draft);
   return (<>
@@ -23,6 +23,6 @@ export function Input({ className, charLimit, ...props }: InputHTMLAttributes<HT
       aria-invalid={charLimit && [...text.trim()].length > charLimit ? true : props["aria-invalid"]}
     />
     {/* メール欄は文字数カウンターを出さない（本体 #2551）。254文字の上限自体は data-char-limit・aria-invalid・各フォームの検証で残す。 */}
-    {charLimit != null && props.type !== "email" && <CharCounter value={text} max={charLimit} />}
+    {charLimit != null && props.type !== "email" && !hideCounter && <CharCounter value={text} max={charLimit} />}
   </>);
 }

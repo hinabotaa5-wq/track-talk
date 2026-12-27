@@ -94,7 +94,7 @@ export function MfaEnrollSteps({
       </Step>
 
       <Step n={3} title={L("アプリに出た6桁の数字を入れる")}>
-        <Input inputMode="numeric" autoComplete="one-time-code" placeholder="123456" charLimit={8} value={code} onChange={(e) => onCode(e.target.value)} />
+        <Input inputMode="numeric" autoComplete="one-time-code" placeholder="123456" charLimit={8} hideCounter value={code} onChange={(e) => onCode(e.target.value)} />
         <Button type="submit" className="w-full" disabled={pending}>{L("設定する")}</Button>
       </Step>
     </form>

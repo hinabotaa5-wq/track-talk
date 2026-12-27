@@ -601,7 +601,7 @@ function CoachCountryForm({ application, onSubmit }: { application: AdminCoachAp
       <Input
         name="country_code" aria-label="国コード"
         value={code}
-        charLimit={2}
+        charLimit={2} hideCounter
         onChange={(e) => setCode(e.target.value)}
         className="w-14 rounded-md border border-white/25 bg-white/10 px-2 py-1 text-sm uppercase"
       />
