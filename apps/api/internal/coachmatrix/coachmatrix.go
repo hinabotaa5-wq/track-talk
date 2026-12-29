@@ -2,8 +2,7 @@
 // 最終同意の記録基盤です（US-07）。
 //
 // 設計前提（2026-12-12 運営者決定・Issue #1701 埋め込み仕様）:
-//   - 対象コーチは7名（松尾、Glenn、Cravon、Elliot、Nigel、Marcellus、
-//     黒木）。全員が米国販売の対象だが、販売可能化は本マトリクスの
+//   - 対象コーチは7名。全員が米国販売の対象だが、販売可能化は本マトリクスの
 //     全判定が揃ってからとする。
 //   - CA（カリフォルニア）在住・就労コーチは使わない。就労地が CA の
 //     コーチは判定結果にかかわらず販売可能にならない（fail-closed）。
@@ -116,7 +115,7 @@ type CoachRecord struct {
 	Name string
 	Work WorkLocation
 
-	// ResidenceCountry は居住国。就労国と異なる場合がある（例：Glenn）。
+	// ResidenceCountry は居住国。就労国と異なる場合がある。
 	// 空なら未確認。居住国自体は販売可否の直接条件にしないが、
 	// 税務身分確認の前提として記録する。
 	ResidenceCountry string
@@ -368,10 +367,9 @@ func (g *Registry) CompleteReassessment(id string, j Judgments, tax TaxStatus, a
 	return nil
 }
 
-// SeedCoaches は対象7名の初期記録を返します。就労地は現行の確認済み
-// 前提（松尾・黒木=日本、Glenn=FL、Cravon=AZ、Elliot=英国、
-// Nigel=NY、Marcellus=未確認）で、判定と税務身分は全員未了です。
-// 本人確認の実作業は運営者が行い、結果を本記録へ反映します。
+// SeedCoaches はテスト用の仮名データ7件を返します。構成は
+// 日本2件・米国3件（うちNY1件）・英国1件・未確認1件で、
+// 判定と税務身分は全員未了です。実在のコーチとは対応しません。
 func SeedCoaches() []CoachRecord {
 	pending := Judgments{
 		ABC: JudgmentPending, IRS: JudgmentPending, FLSA: JudgmentPending,
@@ -379,19 +377,19 @@ func SeedCoaches() []CoachRecord {
 		Contract: JudgmentPending, FinalConsent: JudgmentPending,
 	}
 	return []CoachRecord{
-		{ID: "matsuo", Name: "松尾", Work: WorkLocation{Country: "JP"},
+		{ID: "coach-jp-1", Name: "Coach JP One", Work: WorkLocation{Country: "JP"},
 			ResidenceCountry: "JP", TaxStatus: TaxStatusUnconfirmed, Judgments: pending},
-		{ID: "glenn", Name: "Glenn", Work: WorkLocation{Country: "US", State: "FL"},
+		{ID: "coach-us-tx", Name: "Coach US TX", Work: WorkLocation{Country: "US", State: "TX"},
 			TaxStatus: TaxStatusUnconfirmed, Judgments: pending},
-		{ID: "cravon", Name: "Cravon", Work: WorkLocation{Country: "US", State: "AZ"},
+		{ID: "coach-us-il", Name: "Coach US IL", Work: WorkLocation{Country: "US", State: "IL"},
 			TaxStatus: TaxStatusUnconfirmed, Judgments: pending},
-		{ID: "elliot", Name: "Elliot", Work: WorkLocation{Country: "GB"},
+		{ID: "coach-gb-1", Name: "Coach GB One", Work: WorkLocation{Country: "GB"},
 			ResidenceCountry: "GB", TaxStatus: TaxStatusUnconfirmed, Judgments: pending},
-		{ID: "nigel", Name: "Nigel", Work: WorkLocation{Country: "US", State: "NY"},
+		{ID: "coach-us-ny", Name: "Coach US NY", Work: WorkLocation{Country: "US", State: "NY"},
 			TaxStatus: TaxStatusUnconfirmed, Judgments: pending},
-		{ID: "marcellus", Name: "Marcellus", Work: WorkLocation{},
+		{ID: "coach-unknown-1", Name: "Coach Unknown One", Work: WorkLocation{},
 			TaxStatus: TaxStatusUnconfirmed, Judgments: pending},
-		{ID: "kuroki", Name: "黒木", Work: WorkLocation{Country: "JP"},
+		{ID: "coach-jp-2", Name: "Coach JP Two", Work: WorkLocation{Country: "JP"},
 			ResidenceCountry: "JP", TaxStatus: TaxStatusUnconfirmed, Judgments: pending},
 	}
 }

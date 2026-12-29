@@ -18,8 +18,8 @@ func passJudgments() Judgments {
 
 func sellableRecord() CoachRecord {
 	return CoachRecord{
-		ID: "glenn", Name: "Glenn",
-		Work:                WorkLocation{Country: "US", State: "FL", City: "Casselberry"},
+		ID: "coach-us-tx", Name: "Coach US TX",
+		Work:                WorkLocation{Country: "US", State: "TX", City: "Sample City"},
 		TaxStatus:           TaxStatusUSPerson,
 		Judgments:           passJudgments(),
 		FinalConsentVersion: "us-coach-addendum-2026-12-13",
@@ -35,13 +35,13 @@ func TestSeedSevenCoachesRecorded(t *testing.T) {
 		t.Fatalf("seed coaches = %d, want 7", got)
 	}
 	wantWork := map[string]WorkLocation{
-		"matsuo":    {Country: "JP"},
-		"glenn":     {Country: "US", State: "FL"},
-		"cravon":    {Country: "US", State: "AZ"},
-		"elliot":    {Country: "GB"},
-		"nigel":     {Country: "US", State: "NY"},
-		"marcellus": {},
-		"kuroki":    {Country: "JP"},
+		"coach-jp-1":      {Country: "JP"},
+		"coach-us-tx":     {Country: "US", State: "TX"},
+		"coach-us-il":     {Country: "US", State: "IL"},
+		"coach-gb-1":      {Country: "GB"},
+		"coach-us-ny":     {Country: "US", State: "NY"},
+		"coach-unknown-1": {},
+		"coach-jp-2":      {Country: "JP"},
 	}
 	for id, want := range wantWork {
 		r, ok := g.Get(id)
@@ -130,7 +130,7 @@ func TestWorkLocationUnconfirmedSellableButNotPaymentReady(t *testing.T) {
 		!contains(reasons, "work_location_unconfirmed") {
 		t.Errorf("PaymentReady = %v %v, want work_location_unconfirmed", ok, reasons)
 	}
-	r.Work = WorkLocation{Country: "US", State: "FL"}
+	r.Work = WorkLocation{Country: "US", State: "TX"}
 	if ok, reasons := r.PaymentReady(); !ok {
 		t.Errorf("PaymentReady after confirming work = %v %v, want true", ok, reasons)
 	}
@@ -185,16 +185,16 @@ func TestWorkLocationChangeStopsSalesUntilReassessment(t *testing.T) {
 // 最終同意の版・日時が記録されること。
 func TestFinalConsentRecorded(t *testing.T) {
 	g := SeedRegistry()
-	if err := g.RecordFinalConsent("matsuo", "", testAt); err == nil {
+	if err := g.RecordFinalConsent("coach-jp-1", "", testAt); err == nil {
 		t.Error("empty version accepted, want error")
 	}
-	if err := g.RecordFinalConsent("matsuo", "us-coach-addendum-2026-12-13", time.Time{}); err == nil {
+	if err := g.RecordFinalConsent("coach-jp-1", "us-coach-addendum-2026-12-13", time.Time{}); err == nil {
 		t.Error("zero time accepted, want error")
 	}
-	if err := g.RecordFinalConsent("matsuo", "us-coach-addendum-2026-12-13", testAt); err != nil {
+	if err := g.RecordFinalConsent("coach-jp-1", "us-coach-addendum-2026-12-13", testAt); err != nil {
 		t.Fatal(err)
 	}
-	r, _ := g.Get("matsuo")
+	r, _ := g.Get("coach-jp-1")
 	if r.FinalConsentVersion != "us-coach-addendum-2026-12-13" ||
 		!r.FinalConsentAt.Equal(testAt) ||
 		r.Judgments.FinalConsent != JudgmentPass {
@@ -215,7 +215,7 @@ func TestFinalConsentRecorded(t *testing.T) {
 // 販売可能にならないことを確認します。
 func TestNYWrittenContractGate(t *testing.T) {
 	r := sellableRecord()
-	r.ID, r.Name = "nigel", "Nigel"
+	r.ID, r.Name = "coach-us-ny", "Coach US NY"
 	r.Work = WorkLocation{Country: "US", State: "NY"}
 	r.NYPaymentAggregateCents = NYWrittenContractThresholdCents - 1
 	if ok, _ := r.Sellable(); !ok {
