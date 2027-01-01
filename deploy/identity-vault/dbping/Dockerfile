@@ -2,7 +2,7 @@
 # 値も暗号文も出さない・書かない・輸出しない。復号の鍵は持たない。鍵素材がある環境では起動しない。
 # 本体バックアップの backup.py を共用するため、ビルドの起点は deploy/ にする:
 #   docker build --platform linux/amd64 -f deploy/identity-vault/dbping/Dockerfile -t <イメージ> deploy
-FROM postgres:17.11-bookworm@sha256:665dc7b37ac52a17e298511414c21d23ffa4e6a6ef6225b3e5d59c7afb35e994
+FROM postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
 RUN apt-get update && apt-get install -y --no-install-recommends python3 ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY cloud-run/db-backup/backup.py /app/backup.py
